@@ -55,14 +55,24 @@ def write_fact(conn, entity, attribute, value, evidence, state, scope, writer, s
                 _slice(conn, old, old_start, start, recorded, old["state"])
             if end is not None and (old_end is None or end < old_end):
                 _slice(conn, old, end, old_end, recorded, old["state"])
-            retired.append(old["uri"])
+            overlap_start = max(start, old_start)
+            overlap_end = min(end, old_end) if end and old_end else end or old_end
             if state == "ratified":
-                overlap_end = min(end, old_end) if end and old_end else end or old_end
-                _slice(conn, old, max(start, old_start), overlap_end, recorded, "superseded")
+                _slice(conn, old, overlap_start, overlap_end, recorded, "superseded")
+                retired.append(old["uri"])
+            else:
+                fields = provenance(conn, writer, source, recorded, overlap_start, overlap_end)
+                retired.append(_insert(conn, entity, attribute, value, evidence, state, scope, fields,
+                                       supersedes=old["uri"]))
 
-    fields = provenance(conn, writer, source, recorded, start, end)
-    uri = _insert(conn, entity, attribute, value, evidence, state, scope, fields,
-                  supersedes=retired[0] if retired else None)
+    if state == "superseded":
+        if not retired:
+            raise ValueError("No matching assertion overlaps the supplied valid interval")
+        uri = retired[0]
+    else:
+        fields = provenance(conn, writer, source, recorded, start, end)
+        uri = _insert(conn, entity, attribute, value, evidence, state, scope, fields,
+                      supersedes=retired[0] if retired else None)
     return record(conn, conn.execute("SELECT * FROM facts WHERE uri = ?", (uri,)).fetchone(),
                   _JSON_FIELDS)
 
