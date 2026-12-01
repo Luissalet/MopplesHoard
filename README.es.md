@@ -1,0 +1,30 @@
+# Mopple's Hoard
+
+[English](README.md)
+
+Mopple es el servicio local de memoria y conocimiento de la familia Hoard. Cada instancia expone mediante FastAPI los módulos disponibles en su instalación e indica su estado en `GET /api/health`. Sirve la interfaz web desde `mopple_hoard/static/` cuando está compilada.
+
+## Arranque local
+
+Usa Python 3.11 o posterior. En Windows, ejecuta `Start.cmd` desde el repositorio. Prepara el entorno `.venv` y sirve la aplicación en `http://127.0.0.1:5255`.
+
+Para ejecutarla desde un entorno de Python, instala y arranca desde la raíz del repositorio.
+
+```sh
+python -m pip install -r requirements.txt
+python -m mopple_hoard --no-browser
+```
+
+El directorio de datos predeterminado es `data/`. Define `MOPPLE_DATA_DIR` y `MOPPLE_PORT` para arrancar otra instancia, o indica `--data-dir` y `--port` en la línea de comandos.
+
+## Conexión de agentes
+
+Clientes como Faustus pueden usar la definición MCP por stdio de `faustus-plugin.json`. Configura `python mcp_server.py` como comando stdio desde el mismo entorno de Python. Arranca la instancia de Mopple antes de conectar. Define `MOPPLE_URL` si usas una dirección personalizada y `MOPPLE_DATA_DIR` o `MOPPLE_TOKEN_FILE` para localizar el token de esa instancia.
+
+`GET /api/agent/tools` enumera las herramientas disponibles. `POST /api/agent/call` recibe el `name` y los `arguments` de la herramienta con el token Bearer que se guarda en `<directorio-de-datos>/mcp-token`. El puente usa esa misma API. La herramienta `mopple_status` devuelve el estado del servicio y de los módulos.
+
+## Estructura y licencia
+
+`mopple_hoard/` contiene la aplicación HTTP, los ajustes de instancia y la copia de Hoard Link. `mcp_server.py` es el punto de entrada por stdio. El [contrato de construcción](docs/BUILD.md) describe los módulos y sus interfaces.
+
+[Licencia MIT](LICENSE).

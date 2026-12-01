@@ -10,3 +10,6 @@ _wt/
 .pytest_cache/
 OBJETIVOS.md
 PENDIENTES.md
+*.egg-info/
+build/
+dist/
