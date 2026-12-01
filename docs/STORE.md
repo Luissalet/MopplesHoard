@@ -1,0 +1,77 @@
+# Store contract
+
+`mopple_hoard.store.open_store(data_dir, *, embedder=None) -> Store` opens and migrates
+`<data_dir>/mopple.db`. A Store can be shared across threads and holds no connection between calls.
+`embedder` is an optional provider object. It implements
+`embed_texts(texts, *, kind="document") -> {ok, model, dim, vectors}` and
+`embed_query(text) -> {ok, model, dim, vector}`. Batch size is at most 64.
+
+## Python API
+
+```python
+s.put_item(uri, kind, title, text="", scope=None, source=None, valid_from=None, meta=None,
+           *, valid_to=None, by_app=None, idempotency_key=None) -> dict
+s.get_item(uri, *, scope=None, as_of=None, include_silenced=False) -> dict | None
+s.silence(uri, *, scope=None, by_app=None, idempotency_key=None) -> dict | None
+s.restore(uri, *, scope=None, by_app=None, idempotency_key=None) -> dict | None
+s.link(from_uri, to_uri, rel, from_label="", to_label="", by_app="",
+       *, scope=None, source=None, valid_from=None, valid_to=None, idempotency_key=None) -> dict
+s.around(uri, depth=1, *, scope=None, as_of=None) -> dict
+s.put_fact(entity_uri, attribute, value, valid_from=None, valid_to=None, evidence=None, state="proposed",
+           *, scope=None, source=None, by_app=None, idempotency_key=None) -> dict
+s.facts(entity_uri, as_of=None, believed_at=None, *, scope=None, states=None) -> list[dict]
+s.add_document(uri, title, origin, chunks, scope=None,
+               *, valid_from=None, valid_to=None, by_app=None, idempotency_key=None) -> dict
+s.recall(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None) -> list[dict]
+s.recall_details(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None) -> dict
+s.log_usage(actor, uri, action, context=None, *, source=None, by_app=None, idempotency_key=None) -> dict
+```
+
+- URIs are canonicalized using the family artifact format `hoard://<app>/<kind>/<id>`. Scope matches the exact
+  triple `{sphere, project, world}`, defaulting to `{sphere: "personal", project: null, world: null}`. Spheres
+  are `personal`, `work` and `freelance`. Reads and visibility changes use this default. A fact write with
+  omitted scope inherits its entity's scope if registered. A link written with omitted scope inherits from its
+  known endpoints when they agree or only one is registered. Edges between registered items in different
+  scopes are rejected. An unregistered endpoint is represented by its URI and optional label in `around`.
+- Rows include `uri`, `by_app`, `source`, `created_at`, `recorded_from`, `valid_from` and `valid_to`.
+  Source accepts a JSON value, with the originating URI as the default. Item dictionaries include `kind`,
+  `title`, `text`, `scope`, `meta` and `silenced_at`. An item's URI identifies one scope at a time.
+  Silencing hides an item from item reads, facts, graph traversal and recall. Rewriting the item or its document
+  preserves silence. `around` returns `{nodes, edges}`, and includes the visible anchor at depth 0.
+- Valid and recorded intervals are half-open. Dates and ISO 8601 timestamps normalize to UTC. A date denotes
+  midnight, and timestamps with no offset use UTC. Omitted read times mean the current valid time and current
+  recorded view. Item, link and document updates retain their original valid start when omitted.
+- A proposal leaves existing ratifications intact. Ratification replaces competing ratified values for the same
+  entity, attribute and scope over just its valid interval and promotes matching proposals in that interval.
+  Unaffected valid intervals stay in force. An explicit `superseded` write retires matching assertions over
+  its interval. `believed_at` reconstructs the recorded view before or after a change. `facts` defaults to
+  `proposed` and `ratified`. Pass `states=["superseded"]` to see retired slices. Fact values and evidence
+  accept JSON. A fact result includes `entity_uri`, `attribute`, `value`, `evidence`, `state`,
+  `scope`, `recorded_to` and `supersedes` alongside provenance and valid times.
+- `add_document` indexes a document item and a complete list of chunks. Each chunk has a unique string
+  `locator` and string `text`. `origin` is citation data and is never opened. The result includes its
+  `revision`, `origin` and `chunk_count`. A new revision replaces indexed fragments atomically.
+- Recall returns one hit per item with `uri, kind, title, snippet, score, source, by_app, locator, why`.
+  `locator` identifies the best matching chunk when applicable. `source_app` filters by the app in the
+  item's URI. Hybrid recall fuses FTS5, cosine search within the matching model and dimension, and visible
+  one-hop neighbors of direct matches. `why` contains `mode`, `vector_status` and the signals that
+  contributed to the hit. Graph signals include the seed URI and relation. When vectors are unavailable,
+  lexical search supplies the hits and reports why. `recall_details` returns `{hits, mode, vector_status}`
+  so the caller can report the mode for zero hits too.
+- Write retries can supply `idempotency_key`. The same writer and key replay the original result, with
+  comparison of operation and normalized arguments. Reusing the key for a different request raises
+  `IdempotencyConflict`. The receipt and mutation commit together.
+
+## HTTP API
+
+Mount `mopple_hoard.store.routes.router` in FastAPI. It uses `app.state.store` when supplied. Otherwise it
+opens the data directory from `app.state.settings.data_dir`, `app.state.data_dir`, or `MOPPLE_DATA_DIR`
+(default `<repo>/data`). In the latter case the router uses `mopple_hoard.embed.provider()` when installed.
+
+`POST /api/store/<operation>` accepts the Python arguments as a JSON object. The operations are
+`put_item`, `get_item`, `silence`, `restore`, `link`, `around`, `put_fact`, `facts`,
+`add_document`, `recall` and `log_usage`. The response is the Python result as JSON. For `recall`
+it is the `recall_details` object. Reads also have `GET /api/store/item`, `/around` and `/facts`
+with `sphere`, `project` and `world` query parameters. Write operations accept the `Idempotency-Key`
+header or the JSON argument `idempotency_key`. Conflicting keys return HTTP 409 and invalid input returns
+HTTP 422.
