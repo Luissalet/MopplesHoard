@@ -238,3 +238,25 @@ def test_concurrent_open_replay_and_fact_writes(tmp_path):
     with closing(sqlite3.connect(store.path)) as conn:
         assert conn.execute("SELECT count(*) FROM usage").fetchone() == (1,)
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_explicit_retirement_only_supersedes_asserted_intervals(store):
+    first = store.put_fact(ENTITY, "status", "active", "2020-01-01", "2021-01-01", state="ratified")
+    second = store.put_fact(ENTITY, "status", "active", "2023-01-01", "2024-01-01", state="ratified")
+    args = (ENTITY, "status", "active", "2019-01-01", "2023-06-01")
+    retired = store.put_fact(*args, state="superseded", idempotency_key="retire-active")
+    assert store.put_fact(*args, state="superseded", idempotency_key="retire-active") == retired
+
+    def retired_from(valid):
+        return [row["supersedes"] for row in store.facts(ENTITY, valid, states=["superseded"])]
+
+    assert retired_from("2019-12-31") == []
+    assert retired_from("2020-01-01") == [first["uri"]]
+    assert retired_from("2021-01-01") == []
+    assert retired_from("2022-01-01") == []
+    assert retired_from("2023-05-01") == [second["uri"]]
+    assert retired_from("2023-06-01") == []
+    assert store.facts(ENTITY, "2023-06-01")[0]["value"] == "active"
+    assert store.facts(ENTITY, "2023-05-01", second["recorded_from"])[0]["uri"] == second["uri"]
+    with pytest.raises(ValueError, match="No matching assertion"):
+        store.put_fact(ENTITY, "status", "missing", "2020-01-01", state="superseded")

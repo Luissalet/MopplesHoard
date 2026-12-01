@@ -43,8 +43,9 @@ s.log_usage(actor, uri, action, context=None, *, source=None, by_app=None, idemp
   recorded view. Item, link and document updates retain their original valid start when omitted.
 - A proposal leaves existing ratifications intact. Ratification replaces competing ratified values for the same
   entity, attribute and scope over just its valid interval and promotes matching proposals in that interval.
-  Unaffected valid intervals stay in force. An explicit `superseded` write retires matching assertions over
-  its interval. `believed_at` reconstructs the recorded view before or after a change. `facts` defaults to
+  Unaffected valid intervals stay in force. An explicit `superseded` write retires only overlapping slices of
+  matching assertions and returns the first retired slice. A request without an overlap raises `ValueError`.
+  `believed_at` reconstructs the recorded view before or after a change. `facts` defaults to
   `proposed` and `ratified`. Pass `states=["superseded"]` to see retired slices. Fact values and evidence
   accept JSON. A fact result includes `entity_uri`, `attribute`, `value`, `evidence`, `state`,
   `scope`, `recorded_to` and `supersedes` alongside provenance and valid times.
