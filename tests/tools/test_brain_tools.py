@@ -97,3 +97,19 @@ def test_catalogue_reads_local_registry(tmp_path):
     result = call(client, "catalog", source="fixture")
     assert result["ok"] is True
     assert [table["name"] for table in result["source"]["tables"]] == ["records"]
+
+
+def test_ask_reports_empty_fallback_as_not_found(brain_client, monkeypatch):
+    client, host = brain_client
+    from mopple_hoard.brain import entities, graph_ask
+
+    async def invalid_plan(*args, **kwargs):
+        return "invalid plan"
+
+    monkeypatch.setattr(graph_ask, "default_llm", lambda owner: invalid_plan)
+    entities.upsert_entity(host.owner_id(), "Sample Person", type="person")
+    result = call(client, "ask", question="Quasar")
+    assert result["status"] == "degraded"
+    assert result["answer"] == "" and result["fragments"] == []
+    assert result["ok"] is False
+    assert result["kind"] == "not_found"
