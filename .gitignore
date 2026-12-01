@@ -1,0 +1,12 @@
+data/
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+client/dist/
+mopple_hoard/static/
+_wt/
+.pytest_cache/
+OBJETIVOS.md
+PENDIENTES.md
