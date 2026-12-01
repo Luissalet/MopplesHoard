@@ -4,11 +4,13 @@ from importlib import import_module
 from pathlib import Path
 from types import ModuleType
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from . import APP_ID, NAME, SERVICE, __version__
 from .hoard_link import family
 from .hoard_link.service import install_spa
+from .hoard_link.tokens import check_bearer, read_or_create_token, read_token
 from .settings import get_settings
 
 MODULES = ("store", "brain", "embed", "tools", "catalog")
@@ -57,9 +59,21 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
 
     app.add_api_route("/api/health", health, methods=["GET"])
     app.add_api_route("/api/agent/mopple_status", mopple_status, methods=["POST"])
-    # The installer calls family.configure with this instance's token file.
+    token_file = settings.data_dir / "mcp-token"
+    read_or_create_token(token_file, min_len=16)
+
+    @app.middleware("http")
+    async def require_agent_token(request: Request, call_next):
+        path = request.scope["path"].rstrip("/")
+        if request.method == "POST" and path.startswith("/api/agent/") and path != "/api/agent/tools":
+            token = read_token(token_file, min_len=16)
+            if not check_bearer(request.headers.get("authorization"), token):
+                return JSONResponse({"ok": False, "error": "Invalid MCP token."}, status_code=401)
+        return await call_next(request)
+
+    # The middleware authenticates against this app's profile.
     family.install_fastapi(
-        app, APP_ID, str(settings.data_dir), protect_tool_routes=True,
+        app, APP_ID, str(settings.data_dir), token=False,
         instructions="Use the available Mopple tools for this instance. "
         "mopple_status reports which modules are loaded.",
     )
