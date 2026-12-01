@@ -1,0 +1,199 @@
+"""Test the import against a disposable database with Darwin's 17-table schema."""
+
+import sqlite3
+
+import pytest
+
+from mopple_hoard.migrate.darwin import RECEIPT_URI, plan, run
+from mopple_hoard.store import open_store
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS sources(
+  id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL DEFAULT 'repo', url TEXT, repo TEXT, github_id INTEGER,
+  title TEXT, summary TEXT, license TEXT, stars TEXT, legacy_radar_no INTEGER, first_seen REAL, last_seen REAL,
+  captures INTEGER NOT NULL DEFAULT 0, created REAL, updated REAL, meta TEXT);
+CREATE INDEX IF NOT EXISTS sources_radar ON sources(legacy_radar_no);
+CREATE TABLE IF NOT EXISTS source_aliases(alias TEXT PRIMARY KEY, source_id INTEGER NOT NULL REFERENCES sources(id));
+CREATE TABLE IF NOT EXISTS captures(
+  id INTEGER PRIMARY KEY, capture_key TEXT NOT NULL UNIQUE, channel TEXT NOT NULL, source_id INTEGER REFERENCES sources(id),
+  at REAL, author TEXT, chat TEXT, text TEXT, url TEXT, attachment TEXT, provenance TEXT, declared TEXT, created REAL);
+CREATE INDEX IF NOT EXISTS captures_source ON captures(source_id);
+CREATE INDEX IF NOT EXISTS captures_channel ON captures(channel, at);
+CREATE TABLE IF NOT EXISTS capture_sources(capture_id INTEGER NOT NULL, source_id INTEGER NOT NULL, PRIMARY KEY(capture_id, source_id));
+CREATE TABLE IF NOT EXISTS ideas(
+  id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, source_id INTEGER REFERENCES sources(id), title TEXT, benefit TEXT,
+  created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS proposals(
+  id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, source_id INTEGER REFERENCES sources(id), idea_id INTEGER REFERENCES ideas(id),
+  target TEXT, capability_key TEXT, state TEXT NOT NULL DEFAULT 'pendiente', reason TEXT, origin TEXT,
+  agora_space TEXT, agora_task INTEGER, agora_thread INTEGER, declared TEXT, created REAL, updated REAL);
+CREATE INDEX IF NOT EXISTS proposals_source ON proposals(source_id);
+CREATE INDEX IF NOT EXISTS proposals_target ON proposals(target, state);
+CREATE TABLE IF NOT EXISTS deliveries(
+  id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, proposal_id INTEGER REFERENCES proposals(id), source_id INTEGER REFERENCES sources(id),
+  target TEXT, capability_key TEXT, repo TEXT, commit_sha TEXT, relation TEXT NOT NULL DEFAULT 'desconocida',
+  implementation TEXT NOT NULL DEFAULT 'sin_implementar', verification TEXT NOT NULL DEFAULT 'desconocida', evidence TEXT,
+  agora_space TEXT, agora_task INTEGER, declared TEXT, created REAL, updated REAL);
+CREATE INDEX IF NOT EXISTS deliveries_source ON deliveries(source_id);
+CREATE TABLE IF NOT EXISTS capabilities(
+  id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, parent_key TEXT, level TEXT NOT NULL, name TEXT, app_id TEXT, detail TEXT,
+  evidence TEXT NOT NULL DEFAULT 'declarada', operation TEXT NOT NULL DEFAULT 'desconocida', since REAL, seen REAL, meta TEXT);
+CREATE INDEX IF NOT EXISTS capabilities_parent ON capabilities(parent_key);
+CREATE INDEX IF NOT EXISTS capabilities_app ON capabilities(app_id);
+CREATE TABLE IF NOT EXISTS gaps(
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, detail TEXT, target TEXT, capability_key TEXT, state TEXT NOT NULL DEFAULT 'abierta',
+  watch TEXT, created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS history(
+  id INTEGER PRIMARY KEY, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, field TEXT NOT NULL, old TEXT, new TEXT,
+  at REAL NOT NULL, by TEXT, note TEXT);
+CREATE INDEX IF NOT EXISTS history_entity ON history(entity, entity_id);
+CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY, name TEXT, file TEXT, sha256 TEXT, at REAL, counts TEXT);
+CREATE TABLE IF NOT EXISTS capability_backing(
+  capability_key TEXT PRIMARY KEY, evidence TEXT NOT NULL, note TEXT, by TEXT, created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS suits(
+  id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, objective TEXT, inputs TEXT, concepts TEXT, operations TEXT,
+  views TEXT, acceptance TEXT, recipe TEXT, judgement TEXT, origin TEXT, proposal TEXT, created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS suit_evaluations(
+  id INTEGER PRIMARY KEY, suit_id INTEGER NOT NULL REFERENCES suits(id) ON DELETE CASCADE, eval_id TEXT NOT NULL, payload TEXT NOT NULL,
+  sha256 TEXT, backing_at_import TEXT, imported REAL, UNIQUE(suit_id, eval_id));
+CREATE TABLE IF NOT EXISTS gap_flags(
+  gap_id INTEGER PRIMARY KEY REFERENCES gaps(id) ON DELETE CASCADE, status TEXT NOT NULL, capability_key TEXT, evidence TEXT, reason TEXT,
+  matched TEXT, flagged REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS watches(
+  id INTEGER PRIMARY KEY, question TEXT NOT NULL, note TEXT, target TEXT, state TEXT NOT NULL DEFAULT 'activa',
+  seen TEXT, last_checked REAL, last_news TEXT, last_news_at REAL, created REAL, updated REAL);
+"""
+
+
+@pytest.fixture
+def source(tmp_path):
+    path = tmp_path / "synthetic # snapshot.db"
+    with sqlite3.connect(path) as db:
+        db.executescript(SCHEMA)
+        db.executescript("""
+            INSERT INTO sources (id, key, title, first_seen, created)
+                VALUES (1, 'source:example', 'Example source', 1600000000, 1600000005);
+            INSERT INTO source_aliases VALUES ('https://example.test/alias', 1);
+            INSERT INTO captures (id, capture_key, channel, source_id, at, text, created)
+                VALUES (2, 'seed', 'fixture', 1, 1600000010, 'Amber quotation', 1600000050);
+            INSERT INTO captures (id, capture_key, channel, declared)
+                VALUES (12, 'reply', 'fixture', '{"reply_to":{"capture_id":2}}');
+            INSERT INTO capture_sources VALUES (2, 1);
+            INSERT INTO ideas (id, key, source_id, title) VALUES (3, 'idea:example', 1, 'Example idea');
+            INSERT INTO proposals (id, key, source_id, idea_id, capability_key, state)
+                VALUES (4, 'proposal:example', 1, 3, 'branch', 'aceptada');
+            INSERT INTO deliveries (id, key, proposal_id, source_id, capability_key, verification, implementation)
+                VALUES (5, 'delivery:example', 4, 1, 'branch', 'probada', 'integrada');
+            INSERT INTO capabilities (id, key, parent_key, level, name, operation, since, seen)
+                VALUES (6, 'root', NULL, 'app', 'Example root', 'disponible', 1600000000, 1600000010),
+                       (7, 'branch', 'root', 'capability', 'Example branch', 'detenida', 1600000000, 1600000010);
+            INSERT INTO capability_backing (capability_key, evidence) VALUES ('branch', '{"example":true}');
+            INSERT INTO gaps (id, title, capability_key) VALUES (8, 'Example gap', 'missing-capability');
+            INSERT INTO gap_flags (gap_id, status, capability_key) VALUES (8, 'possibly_stale', 'branch');
+            INSERT INTO history (id, entity, entity_id, field, old, new, at, by)
+                VALUES (9, 'proposals', 4, 'state', 'pendiente', 'aceptada', 1600000400, 'fixture'),
+                       (19, 'sources', 99, 'correction', 'old', 'new', 1600000500, 'fixture');
+            INSERT INTO imports VALUES (1, 'example', 'fixture.md', 'abc', 1600000400, '{"sources":1}');
+            INSERT INTO suits (id, slug, name) VALUES (1, 'example', 'Example suit');
+            INSERT INTO suit_evaluations (id, suit_id, eval_id, payload) VALUES (1, 1, 'example', '{}');
+            INSERT INTO watches (id, question) VALUES (1, 'Example question?');
+            INSERT INTO meta VALUES ('saved_filters', '{"example":{"kind":"example"}}'), ('cursor', '"private"');
+        """)
+    return path
+
+
+def test_plan_and_dry_run_write_nothing(source, tmp_path):
+    before = source.read_bytes()
+    store = open_store(tmp_path / "destination")
+    details = plan(source)
+    assert len(details["source_rows"]) == 17
+    assert details["source_rows"]["captures"] == 2
+    assert details["excluded_meta_rows"] == 1
+    assert details["documents"] == details["chunks"] == 1
+    report = run(source, store)
+    assert report["status"] == "dry_run"
+    assert report["expected"]["items"] == details["items"]
+    assert report["differences"]["unresolved_links"] == {"gaps:capability": 1, "history:history-of": 1}
+    assert report["differences"]["items_before"]["captures"]["missing"] == 2
+    assert all(value == 0 for value in report["acknowledged"].values())
+    assert store.get_item(RECEIPT_URI) is None
+    assert source.read_bytes() == before
+
+
+def test_real_store_preserves_knowledge_and_replays(source, tmp_path):
+    store = open_store(tmp_path / "destination")
+    result = run(source, store, dry_run=False)
+    assert result["status"] == "complete", result
+    assert result["acknowledged"] == result["expected"]
+    discovery = store.get_item("hoard://darwin/source/1")
+    assert discovery["meta"]["legacy"]["key"] == "source:example"
+    assert discovery["valid_from"] == "2020-09-13T12:26:40.000000+00:00"
+    assert discovery["source"]["legacy_recorded_at"] == "2020-09-13T12:26:45.000000+00:00"
+    event = store.get_item("hoard://darwin/history/9")
+    assert event["meta"]["legacy"]["old"] == "pendiente"
+    assert event["meta"]["legacy"]["new"] == "aceptada"
+    assert store.get_item("hoard://darwin/entity/7")["meta"]["entity_type"] == "capability"
+
+    proposal = "hoard://darwin/proposal/4"
+    assert [(fact["attribute"], fact["value"]) for fact in store.facts(proposal)] == [
+        ("darwin.state", "aceptada")
+    ]
+    edges = store.around("hoard://darwin/capture/2")["edges"]
+    assert {"captured-source", "primary-source", "reply-to", "transcript"} <= {e["rel"] for e in edges}
+    assert any(hit["locator"] == "capture:text" for hit in store.recall("Amber", kinds=["document"]))
+
+    replay = run(source, store, dry_run=False)
+    assert replay["status"] == "complete", replay
+    assert replay["acknowledged"] == replay["expected"]
+    assert all(row["matched"] == result["items_by_table"][table]
+               for table, row in replay["differences"]["items_before"].items())
+    assert len(store.facts(proposal)) == 1
+    with sqlite3.connect(tmp_path / "destination" / "mopple.db") as db:
+        assert db.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM usage").fetchone()[0] == 0
+
+
+def test_resume_after_lost_document_reply_and_detect_snapshot_drift(source, tmp_path, monkeypatch):
+    store = open_store(tmp_path / "destination")
+    add_document = store.add_document
+
+    def missing_reply(**kwargs):
+        add_document(**kwargs)
+        raise TimeoutError("Do not echo this error or source information")
+
+    monkeypatch.setattr(store, "add_document", missing_reply)
+    interrupted = run(source, store, dry_run=False)
+    assert interrupted["status"] == "partial"
+    assert interrupted["error"] == "TimeoutError"
+    assert interrupted["failed_stage"] == "documents"
+    assert interrupted["acknowledged"]["documents"] == 0
+    monkeypatch.setattr(store, "add_document", add_document)
+
+    result = run(source, store, dry_run=False)
+    assert result["status"] == "complete", result
+    assert result["acknowledged"] == result["expected"]
+    with sqlite3.connect(source) as db:
+        db.execute("UPDATE sources SET title = 'Changed fixture' WHERE id = 1")
+    changed = run(source, store, dry_run=False)
+    assert changed["status"] == "conflict"
+    assert changed["differences"]["snapshot_mismatch"]
+    assert store.get_item("hoard://darwin/source/1")["title"] == "Example source"
+
+
+def test_rejects_conflicting_destination_without_reserving(source, tmp_path):
+    store = open_store(tmp_path / "destination")
+    store.put_item("hoard://darwin/source/1", "source", "Another snapshot")
+    result = run(source, store, dry_run=False)
+    assert result["status"] == "conflict"
+    assert result["differences"]["items_before"]["sources"]["different"] == 1
+    assert store.get_item(RECEIPT_URI) is None
+
+
+def test_missing_source_does_not_create_database(tmp_path):
+    absent = tmp_path / "absent.db"
+    with pytest.raises(FileNotFoundError):
+        plan(absent)
+    assert not absent.exists()
