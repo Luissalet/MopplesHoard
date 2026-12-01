@@ -91,3 +91,22 @@ def test_built_static_files_and_api_404(tmp_path, monkeypatch):
         assert client.get("/style.css").headers["content-type"].startswith("text/css")
         assert client.get("/assets/missing.js").status_code == 404
         assert client.get("/api/missing").status_code == 404
+
+
+def test_agent_tokens_stay_bound_to_each_app_instance(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOARD_EVENTS", "0")
+    profiles = [tmp_path / "first", tmp_path / "second"]
+    apps = [app_module.create_app(profile) for profile in profiles]
+    tokens = [(profile / "mcp-token").read_text(encoding="utf-8").strip() for profile in profiles]
+    assert tokens[0] != tokens[1]
+    body = {"name": "mopple_status", "arguments": {}}
+
+    for index, app in enumerate(apps):
+        with TestClient(app) as client:
+            assert client.get("/api/agent/tools").status_code == 200
+            for path, payload in (("call", body), ("mopple_status", {})):
+                url = "/api/agent/" + path
+                assert client.post(url, json=payload).status_code == 401
+                for candidate, token in enumerate(tokens):
+                    response = client.post(url, json=payload, headers={"Authorization": f"Bearer {token}"})
+                    assert response.status_code == (200 if candidate == index else 401)
