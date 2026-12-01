@@ -20,7 +20,7 @@ MANIFEST_IDS = [
     ("vulcan", "vulcan"),
     ("baird", "baird"),
     ("cyrano", "boltagon"),
-    ("kinect-hoard", "kinect"),
+    ("kinect-hoard", "kinect-hoard"),
 ]
 
 

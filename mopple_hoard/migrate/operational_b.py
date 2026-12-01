@@ -25,7 +25,7 @@ _SOURCE_IDS = {
     "baird": "baird",
     "cyrano": "boltagon",
     "boltagon": "boltagon",
-    "kinect-hoard": "kinect",
+    "kinect-hoard": "kinect-hoard",
 }
 
 
@@ -78,7 +78,7 @@ _PROPOSALS = {
     },
     "baird": {"writes": [], "events": ["baird.recording.published"]},
     "boltagon": {"writes": ["note"], "events": []},
-    "kinect": {"writes": [], "events": ["kinect.scan.exported"]},
+    "kinect-hoard": {"writes": [], "events": ["kinect.scan.exported"]},
 }
 
 # The manifest contract masks columns. Compare against the approved visible
