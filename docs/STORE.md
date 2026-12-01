@@ -37,7 +37,7 @@ s.log_usage(actor, uri, action, context=None, *, source=None, by_app=None, idemp
   Source accepts a JSON value, with the originating URI as the default. Item dictionaries include `kind`,
   `title`, `text`, `scope`, `meta` and `silenced_at`. An item's URI identifies one scope at a time.
   Silencing hides an item from item reads, facts, graph traversal and recall. Rewriting the item or its document
-  preserves silence. `around` returns `{nodes, edges}`, and includes the visible anchor at depth 0.
+  preserves silence and retains the current scope when scope is omitted. `around` returns `{nodes, edges}`, and includes the visible anchor at depth 0.
 - Valid and recorded intervals are half-open. Dates and ISO 8601 timestamps normalize to UTC. A date denotes
   midnight, and timestamps with no offset use UTC. Omitted read times mean the current valid time and current
   recorded view. Item, link and document updates retain their original valid start when omitted.
