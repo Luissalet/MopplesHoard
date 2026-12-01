@@ -1,0 +1,68 @@
+/*
+ * The Brain screen comes from Faustus Studio and speaks its `--fs-*` tokens.
+ * Here every one of them resolves to the family theme (`hoard-theme.css`), so
+ * the ported screen follows the Hoard look and its light/dark switch.
+ */
+:root {
+  --fs-canvas: var(--hoard-deep);
+  --fs-surface-1: var(--hoard-surface);
+  --fs-surface-2: var(--hoard-elevated);
+  --fs-surface-3: var(--hoard-hover);
+  --fs-border: var(--hoard-border);
+  --fs-border-strong: var(--hoard-border-hover);
+  --fs-text-1: var(--hoard-text);
+  --fs-text-2: var(--hoard-text-muted);
+  --fs-text-3: var(--hoard-text-dim);
+  --fs-brand: var(--hoard-accent);
+  --fs-accent: var(--hoard-accent);
+  --fs-on-brand: var(--hoard-accent-ink);
+  --fs-focus: var(--hoard-accent);
+  --fs-success: var(--hoard-success);
+  --fs-warning: var(--hoard-warning);
+  --fs-danger: var(--hoard-danger);
+  --fs-on-danger: #ffffff;
+  --fs-font-mono: var(--hoard-font-mono);
+  --fs-font-code: var(--hoard-font-mono);
+  --fs-code-size: 0.86rem;
+  --fs-label-size: 0.78rem;
+  --fs-radius-control: var(--hoard-radius-sm);
+  --fs-radius-panel: var(--hoard-radius-lg);
+  --fs-radius-pill: 999px;
+  --fs-shadow-overlay: var(--hoard-shadow);
+  --fs-space-1: 4px;
+  --fs-space-2: 8px;
+  --fs-space-3: 12px;
+  --fs-space-4: 16px;
+  --fs-galaxy-bg: var(--hoard-sunken);
+  --fs-galaxy-ink: var(--hoard-text);
+  --fs-galaxy-tip: var(--hoard-elevated);
+  --fs-brain-kind-memory: #6c8cff;
+  --fs-brain-kind-personal: #3ecf8e;
+  --fs-brain-kind-entity: #e06c75;
+  --fs-brain-kind-project: #f5a623;
+  --fs-brain-kind-objective: #4dd0e1;
+  --fs-brain-kind-concept: #b980f0;
+  --fs-brain-kind-daily: #7198e5;
+  --fs-brain-kind-home: #9aa3b2;
+  --fs-brain-kind-note: var(--hoard-accent);
+  --fs-brain-kind-unresolved: #6b7280;
+  --fs-brain-kind-unknown: #9aa3b2;
+  --fs-space-5: 20px;
+  --fs-space-6: 24px;
+  --fs-space-7: 32px;
+  --fs-body-size: 0.94rem;
+  --fs-label-tracking: 0.02em;
+  --fs-label-weight: 600;
+  --fs-control-sm: 28px;
+  --fs-control-md: 34px;
+  --fs-control-lg: 40px;
+  --fs-brand-hover: var(--hoard-accent-strong);
+  --fs-danger-solid: var(--hoard-danger);
+  --fs-on-danger-solid: #ffffff;
+  --fs-ember: var(--hoard-accent);
+  --fs-ember-faint: var(--hoard-accent-soft);
+  --fs-duration-fast: 120ms;
+  --fs-duration-normal: 200ms;
+  --fs-ease: cubic-bezier(0.2, 0, 0, 1);
+  --fs-ease-spring: cubic-bezier(0.3, 1.3, 0.5, 1);
+}
