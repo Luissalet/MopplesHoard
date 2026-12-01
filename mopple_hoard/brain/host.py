@@ -6,8 +6,8 @@ settings, the model, the caller's identity, the memory stores and the
 projects. In Mopple's Hoard each of those is one name here, so the rest of
 the package imports from this module only:
 
-- **data dir**: ``mopple_hoard.settings`` when the app provides it, else
-  ``MOPPLE_DATA_DIR``, else ``<repo>/data``.
+- **data dir**: the dir the app was created with (bound per request by the
+  routes), else ``mopple_hoard.settings`` / ``MOPPLE_DATA_DIR``, else ``<repo>/data``.
 - **settings**: brain defaults below, overridden by ``<data>/brain-settings.json``.
 - **model**: :func:`resolve_endpoint` / :func:`llm_call_async` keep the call
   shape the engine already uses and go through ``hoard_link`` (``Link.chat``).
@@ -39,19 +39,26 @@ _LOCK = threading.RLock()
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+_BOUND_DIR: Dict[str, Optional[str]] = {"dir": None}
+
+
+def bind_data_dir(path: Any) -> None:
+    """Pin the data dir the app was created with (``create_app(data_dir=...)``).
+    The brain routes call this from ``request.app.state.settings``."""
+    value = str(path) if path else None
+    if value != _BOUND_DIR["dir"]:
+        _BOUND_DIR["dir"] = value
+        reset_settings_cache()
+
+
 def data_dir() -> str:
-    """Mopple's data dir: the app's settings, else ``MOPPLE_DATA_DIR``, else ``<repo>/data``."""
+    """Mopple's data dir: the one the app was created with, else the app settings
+    (``MOPPLE_DATA_DIR``), else ``<repo>/data``."""
+    if _BOUND_DIR["dir"]:
+        return _BOUND_DIR["dir"]
     try:
-        from mopple_hoard import settings as app_settings  # provided by the app skeleton
-        for name in ("data_dir", "get_data_dir"):
-            fn = getattr(app_settings, name, None)
-            if callable(fn):
-                value = fn()
-                if value:
-                    return str(value)
-        value = getattr(app_settings, "DATA_DIR", None)
-        if value:
-            return str(value)
+        from mopple_hoard.settings import get_settings  # the app skeleton's resolver
+        return str(get_settings().data_dir)
     except Exception:  # noqa: BLE001 - the brain runs without the app around it (tests, MCP)
         pass
     env = os.environ.get("MOPPLE_DATA_DIR", "").strip()
@@ -111,15 +118,6 @@ def _load_overrides() -> Dict[str, Any]:
 
 
 def get_setting(key: str, default: Any = None) -> Any:
-    try:
-        from mopple_hoard import settings as app_settings
-        fn = getattr(app_settings, "get_setting", None)
-        if callable(fn):
-            value = fn(key, None)
-            if value is not None:
-                return value
-    except Exception:  # noqa: BLE001
-        pass
     overrides = _load_overrides()
     if key in overrides:
         return overrides[key]
@@ -476,12 +474,13 @@ def reset() -> None:
     set_llm(None)
     set_memory(None, None, None)
     set_projects(None)
+    bind_data_dir(None)
     maintenance.should_yield_fn = staticmethod(lambda: False)
     reset_settings_cache()
 
 
 __all__ = [
-    "DEFAULT_SETTINGS", "Field", "MemoryEngineError", "MemoryManager", "MemoryStoreUnreadable",
+    "DEFAULT_SETTINGS", "Field", "bind_data_dir", "MemoryEngineError", "MemoryManager", "MemoryStoreUnreadable",
     "MemoryUnavailable", "ProjectsSource", "SettingsError", "background_job_guard", "data_dir",
     "effective_user", "extract_specifics", "get_setting", "has_memory", "has_personal_memory",
     "llm_call_async", "maintenance", "memory_engine", "memory_journal", "owner_id", "personal_memory",

@@ -220,8 +220,17 @@ def _settings_snapshot() -> Dict[str, Any]:
     return {key: get_setting(key) for key in _SETTINGS_KEYS}
 
 
+def _bind_app_data_dir(request: Request) -> None:
+    """Point the brain at the data dir of the app serving this request."""
+    settings = getattr(getattr(request.app, "state", None), "settings", None)
+    path = getattr(settings, "data_dir", None)
+    if path:
+        from mopple_hoard.brain import host
+        host.bind_data_dir(path)
+
+
 def setup_brain_routes() -> APIRouter:
-    router = APIRouter(prefix="/api/brain", tags=["brain"])
+    router = APIRouter(prefix="/api/brain", tags=["brain"], dependencies=[Depends(_bind_app_data_dir)])
 
     @router.get("/facts")
     async def get_facts(request: Request, entity_id: str = "", rel: str = "", as_of: str = "",
