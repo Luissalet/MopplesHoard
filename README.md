@@ -1,0 +1,30 @@
+# Mopple's Hoard
+
+[Español](README.es.md)
+
+Mopple is the local memory and knowledge service for the Hoard family. A Mopple instance exposes the feature modules available in its installation through FastAPI and reports their availability at `GET /api/health`. It serves the web client from `mopple_hoard/static/` when the client is built.
+
+## Run locally
+
+Use Python 3.11 or later. On Windows, run `Start.cmd` from the repository. It prepares the `.venv` environment and serves the app on `http://127.0.0.1:5255`.
+
+To run it from a Python environment, install and launch it from the repository root.
+
+```sh
+python -m pip install -r requirements.txt
+python -m mopple_hoard --no-browser
+```
+
+The default data directory is `data/`. Set `MOPPLE_DATA_DIR` and `MOPPLE_PORT` to run a separate instance, or pass `--data-dir` and `--port` on the command line.
+
+## Agent connection
+
+Clients such as Faustus can use the stdio MCP definition in `faustus-plugin.json`. Configure `python mcp_server.py` as the stdio command from the same Python environment. Start the Mopple instance before connecting. Set `MOPPLE_URL` for a custom address and `MOPPLE_DATA_DIR` or `MOPPLE_TOKEN_FILE` for the matching instance token.
+
+`GET /api/agent/tools` lists the live catalogue. `POST /api/agent/call` accepts a tool `name` and `arguments` with the bearer token from `<data-dir>/mcp-token`. The bridge calls the same API. The `mopple_status` tool returns service health and module availability.
+
+## Structure and license
+
+`mopple_hoard/` contains the HTTP app, instance settings and vendored Hoard Link library. `mcp_server.py` is the stdio entry point. The [build contract](docs/BUILD.md) describes the feature modules and their interfaces.
+
+[MIT license](LICENSE).

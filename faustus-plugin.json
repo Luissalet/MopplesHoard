@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "mopple",
+  "name": "Mopple's Hoard",
+  "purpose": "Local memory and knowledge service with module discovery, a shared agent API, and a stdio bridge.",
+  "capabilities": ["module-health", "agent-catalog", "stdio-mcp", "isolated-instances"],
+  "x-family": {
+    "isolated_instance": {
+      "data_env": "MOPPLE_DATA_DIR",
+      "port_env": "MOPPLE_PORT"
+    }
+  },
+  "placeholders": ["MOPPLE_DIR", "APP_URL", "TOKEN_FILE", "PYTHON"],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:5255",
+    "TOKEN_FILE": "{MOPPLE_DIR}/data/mcp-token",
+    "PYTHON": "{MOPPLE_DIR}/.venv/Scripts/python.exe"
+  },
+  "app": {
+    "url_default": "http://127.0.0.1:5255",
+    "ui_url": "{APP_URL}",
+    "health": {"path": "/api/health", "expect": {"service": "mopple-hoard"}},
+    "identify": {"service": ["mopple-hoard"]},
+    "launch_hint": {
+      "kind": "process",
+      "executable": "{PYTHON}",
+      "argv": ["-m", "mopple_hoard", "--no-browser"],
+      "cwd": "{MOPPLE_DIR}",
+      "env": {"PORT_STRICT": "1", "MOPPLE_PORT": "5255"},
+      "readiness": {"url": "{APP_URL}/api/health", "timeout_s": 120}
+    }
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{PYTHON}",
+    "args": ["{MOPPLE_DIR}/mcp_server.py"],
+    "env": {"MOPPLE_URL": "{APP_URL}", "MOPPLE_TOKEN_FILE": "{TOKEN_FILE}"},
+    "optional_env": ["MOPPLE_DATA_DIR"]
+  }
+}
