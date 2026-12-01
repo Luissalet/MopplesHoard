@@ -199,3 +199,23 @@ def test_sqlite_source_connection_is_read_only(tmp_path, monkeypatch):
     catalog = open_catalog(tmp_path / "mopple")
     catalog.register_source("fixture", {"engine": "sqlite", "path": str(database), "tables": ["t"]})
     assert opened == [database.as_uri() + "?mode=ro"]
+
+
+def test_duckdb_schema_can_share_the_database_name(tmp_path):
+    database = tmp_path / "fixture.duckdb"
+    with closing(duckdb.connect(str(database))) as connection:
+        connection.execute("""
+            CREATE SCHEMA fixture;
+            CREATE TABLE fixture.main.entries (id INTEGER);
+            CREATE TABLE fixture.fixture.entries (id INTEGER PRIMARY KEY);
+            INSERT INTO fixture.main.entries VALUES (1);
+            INSERT INTO fixture.fixture.entries VALUES (2);
+        """)
+    before = database.read_bytes()
+    result = open_catalog(tmp_path / "mopple").register_source("fixture", {
+        "engine": "duckdb", "path": str(database), "tables": ["fixture.entries", "entries"],
+    })
+    assert {table["schema"]: table["columns"][0]["distinct_values"] for table in result["tables"]} == {
+        "fixture": [2], "main": [1],
+    }
+    assert database.read_bytes() == before

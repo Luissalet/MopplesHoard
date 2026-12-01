@@ -179,13 +179,17 @@ def _visible_keys(relations: list[Relation], hidden: set[str]) -> dict:
 def _profile(connection, declaration: CatalogDeclaration, relations: list[Relation]) -> list[dict]:
     hidden = {_fold(name) for name in declaration.hidden_columns}
     keys = _visible_keys(relations, hidden)
+    database_prefix = ""
+    if declaration.engine == "duckdb":
+        database = connection.execute("SELECT current_database()").fetchone()[0]
+        database_prefix = f"{_quote(database)}."
     result = []
     for relation in relations:
         columns = relation.visible_columns(hidden)
         primary, foreign = keys[relation.schema, relation.name]
         rows = []
         if columns:
-            qualified = f"{_quote(relation.schema)}.{_quote(relation.name)}"
+            qualified = f"{database_prefix}{_quote(relation.schema)}.{_quote(relation.name)}"
             names = [column["name"] for column in columns]
             select = {name: f"src.{_quote(name)}" for name in names}
             order = dict.fromkeys(primary + names)
