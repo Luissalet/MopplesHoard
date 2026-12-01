@@ -43,6 +43,12 @@ async def ask(context, args):
         graph = component("brain.graph_ask", "The brain graph question service is not installed.")
         answer = await graph.ask(owner, args.question)
     status = answer["status"]
+    if status == "degraded" and not answer["answer"]:
+        if answer.get("fragments"):
+            return {**answer, "ok": False, "kind": "tool_error",
+                    "error": "The fallback search found fragments, but the model did not answer."}
+        return {**answer, "ok": False, "kind": "not_found",
+                "error": "The fallback search found no matching fragments."}
     if status in {"ok", "degraded"}:
         return {"ok": True, **answer}
     kind = {"no_model": "not_available", "empty": "not_found"}.get(status, "tool_error")
