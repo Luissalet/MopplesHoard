@@ -261,19 +261,3 @@ def store(tmp_path, monkeypatch):
     engine.clear_injected()
 
 
-@pytest.mark.parametrize("text,query", [
-    ("El modelo acepta hasta 1024 tokens de salida", "tokens de salida"),
-    ("El plan gratuito permite hasta 1000 llamadas al dia", "llamadas plan gratuito"),
-    ("El servicio usa el puerto 8081", "puerto servicio"),
-    ("Python 3.12 desde el lunes en el servidor", "Python servidor"),
-    ("El contexto admite hasta 2048", "contexto admite"),
-    ("Use batch sizes from 1024 to 4096", "batch sizes"),
-])
-def test_technical_memories_stay_valid_and_recallable(store, text, query):
-    engine = store
-    item = engine.add_item(text, owner="ada", trust_class="human_explicit", now=NOW)
-    assert item["valid_until"] == ""
-    later = NOW + timedelta(days=1)
-    assert engine.is_valid_now(item, later)
-    hits = engine.search(query, owner="ada", now=later, as_of=later, touch_hits=False)
-    assert item["id"] in [h["id"] for h in hits]

@@ -32,8 +32,9 @@ class FakeMemoryEngine:
     TYPES = ("preference", "fact", "procedure", "decision", "anti_pattern")
     LEVELS = ("working", "episodic", "semantic", "procedural")
     STATUSES = ("active", "deprecated", "anti_pattern")
-    TRUST_CLASSES = ("human_explicit", "agent_assertion", "inferred", "imported")
-    SENSITIVITIES = ("normal", "private", "secret")
+    TRUST_CLASSES = {"human_explicit": 0.85, "agent_validated": 0.65, "agent_assertion": 0.50,
+                     "legacy_import": 0.30}
+    SENSITIVITIES = ("normal", "sensitive", "secret")
     MAX_TEXT_CHARS = 2000
     MemoryEngineError = host.MemoryEngineError
     _iso = staticmethod(_iso)
@@ -69,12 +70,15 @@ class FakeMemoryEngine:
             if respect_tombstones and trust_class != "human_explicit" and self.is_tombstoned(clean, owner=owner):
                 raise self.MemoryEngineError("this text was forgotten in this scope")
             stamp = _iso(now)
+            trust = self._choice("trust_class", trust_class, tuple(self.TRUST_CLASSES), "agent_assertion")
+            if confidence is None:
+                confidence = self.TRUST_CLASSES[trust]
             item = {
                 "id": uuid.uuid4().hex[:16], "text": clean, "owner": str(owner or ""),
                 "project": str(project or ""),
                 "level": self._choice("level", level, self.LEVELS, "semantic"),
                 "category": str(category or ""),
-                "trust_class": self._choice("trust_class", trust_class, self.TRUST_CLASSES, "agent_assertion"),
+                "trust_class": trust,
                 "confidence": confidence, "evidence": list(evidence or []),
                 "status": self._choice("status", status, self.STATUSES, "active"),
                 "maturity": str(maturity or "candidate"),

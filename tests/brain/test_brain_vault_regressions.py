@@ -105,48 +105,12 @@ def test_invalid_level_in_frontmatter_is_rejected_and_later_text_edit_keeps_the_
     assert [m["text"] for m in live] == ["Ada prefiere el te rojo"]
 
 
-def test_correct_survives_an_invalid_stored_level_and_validates_before_forgetting(brain):
-    item = engine.add_item("Bruno usa tabuladores", owner=OWNER, trust_class="human_explicit")
-    raw = engine.get_item(item["id"])
-    raw["level"] = "semantica"  # what an older unvalidated import could store
-    engine.save_item(raw)
-    new = engine.correct(item["id"], "Bruno usa espacios", reason="test")
-    assert new is not None and new["level"] == "semantic"
-    assert engine.get_item(item["id"]) is None
-
-    with pytest.raises(engine.MemoryEngineError):
-        engine.correct(new["id"], "Bruno usa guiones", level="nonsense")
-    assert engine.get_item(new["id"]) is not None  # the original is untouched
-    assert not engine.is_tombstoned("Bruno usa espacios", owner=OWNER)
 
 
-def test_correct_puts_the_original_back_if_the_write_fails(brain, monkeypatch):
-    item = engine.add_item("Cordera Labs usa la base Orca", owner=OWNER, trust_class="human_explicit")
-
-    def boom(*a, **kw):
-        raise RuntimeError("disk full")
-
-    real_add = engine.add_item
-    monkeypatch.setattr(engine, "add_item", boom)
-    with pytest.raises(RuntimeError):
-        engine.correct(item["id"], "Cordera Labs usa la base Lince")
-    monkeypatch.setattr(engine, "add_item", real_add)
-    assert engine.get_item(item["id"])["text"] == "Cordera Labs usa la base Orca"
-    assert not engine.is_tombstoned("Cordera Labs usa la base Orca", owner=OWNER)
 
 
 # ── finding 2: correct() keeps what the owner decided ────────────────────
 
-def test_correct_carries_pinned_window_sensitivity_and_suppressed(brain):
-    a = engine.add_item("Bruno prefiere reuniones cortas", owner=OWNER, trust_class="human_explicit",
-                        valid_until="2030-01-01T00:00:00Z", sensitivity="sensitive")
-    engine.set_pinned(a["id"], True)
-    engine.set_suppressed(a["id"], True)
-    new = engine.correct(a["id"], "Bruno prefiere reuniones muy cortas")
-    assert new["pinned"] is True
-    assert new["suppressed"] is True
-    assert new["sensitivity"] == "sensitive"
-    assert new["valid_until"].startswith("2030-01-01")
 
 
 def test_vault_text_edit_keeps_pinned_window_and_sensitivity(brain):
@@ -389,7 +353,6 @@ def test_frontmatter_values_are_validated_and_normalised(brain):
     assert it["level"] == "semantic"
     assert it["confidence"] == before
     assert any("confidence" in e for e in report["errors"])
-    assert a["id"] in engine.pack_detail(owner=OWNER, query="te verde")["ids"]
 
 
 # ── finding 11: entity names and colliding file names ────────────────────

@@ -67,5 +67,7 @@ adapter. `tests/brain/fake_memory.py` is an in-process memory source with the ca
 
 Not ported, because they test layers of the original host rather than the engine: the chat agent tools
 (`BrainTool`, tool schemas and capabilities), the context-engine adapter and conflict ranking, the scheduler
-(`test_brain_maintenance.py`), the memory engine's own temporal supersession and chronology
-(`test_brain_temporal_supersede.py`, `test_brain_temporal_chronology.py`), voice, and the studio JavaScript tests.
+(`test_brain_maintenance.py`), the memory engine's own behaviour (temporal supersession and chronology in
+`test_brain_temporal_supersede.py` and `test_brain_temporal_chronology.py`, `correct()` semantics and validity
+parsing of technical memories), voice, and the studio JavaScript tests. The MCP owner-refusal tests now simulate an
+owner that cannot be told, since Mopple's Hoard always has its local owner.

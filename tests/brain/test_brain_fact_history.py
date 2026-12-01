@@ -104,7 +104,7 @@ def test_mcp_tool_and_route_shape():
     assert "brain_fact_history" in names
     bs._initialized = False
     import os
-    os.environ["ODYSSEUS_MCP_BRAIN_OWNER"] = OWNER
+    os.environ["MOPPLE_BRAIN_OWNER"] = OWNER
     try:
         out = asyncio.run(bs.call_tool("brain_fact_history",
                                        {"subject": "Ana", "attribute": "works at"}))
@@ -114,7 +114,7 @@ def test_mcp_tool_and_route_shape():
         bad = asyncio.run(bs.call_tool("brain_fact_history", {"subject": "Nobody", "attribute": "works at"}))
         assert "brain_fact_history:" in bad[0].text
     finally:
-        os.environ.pop("ODYSSEUS_MCP_BRAIN_OWNER", None)
+        os.environ.pop("MOPPLE_BRAIN_OWNER", None)
         bs._initialized = was_initialized
         bs._engine.clear()
         bs._engine.update(was_engine)

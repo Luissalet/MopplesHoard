@@ -341,14 +341,13 @@ def test_get_settings_shape(client):
 
 
 def test_put_settings_updates_a_value(client, tmp_path, monkeypatch):
-    from tests.brain.fake_memory import constants as constants_mod
-
-    settings_file = tmp_path / "settings.json"
-    monkeypatch.setattr(constants_mod, "SETTINGS_FILE", str(settings_file))
     resp = client.put("/api/brain/settings", headers=_hdr(),
-                      json={"brain_vault_sync_seconds": 300})
+                      json={"brain_vault_sync_seconds": 120})
     assert resp.status_code == 200, resp.text
-    assert resp.json()["brain_vault_sync_seconds"] == 300
+    assert resp.json()["brain_vault_sync_seconds"] == 120
+    assert client.get("/api/brain/settings", headers=_hdr()).json()["brain_vault_sync_seconds"] == 120
+    assert client.put("/api/brain/settings", headers=_hdr(),
+                      json={"brain_enabled": "nope"}).status_code == 400
 
 
 def test_put_settings_is_admin_only(client):

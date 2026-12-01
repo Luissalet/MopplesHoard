@@ -6,7 +6,7 @@ Same three things pinned for `context_engine_server.py` are pinned here:
   paid only on the first real call;
 * `list_tools()` must return all eight tools with a schema a client can
   validate against;
-* a write with no `ODYSSEUS_MCP_BRAIN_OWNER` must be refused and must name
+* a write whose owner cannot be told must be refused and must name
   the variable, before the brain is ever loaded.
 
 The functional tests exercise the handlers in-process, like
@@ -83,7 +83,9 @@ def test_list_tools_returns_every_usable_schema():
             assert required in properties, f"{tool.name}.{required}"
 
 
-def test_writes_without_an_owner_are_refused_and_say_which_variable():
+def test_writes_without_an_owner_are_refused_and_say_which_variable(monkeypatch):
+    # Mopple always has its local owner; this is the case where it cannot be told.
+    monkeypatch.setattr(bs, "_configured_owner", lambda: None)
     for name, arguments in (
         ("brain_write_note", {"title": "x", "content": "hello"}),
         ("brain_append_note", {"path": "Notes/x.md", "content": "more"}),
@@ -93,7 +95,7 @@ def test_writes_without_an_owner_are_refused_and_say_which_variable():
         ("brain_review", {"action": "archive", "ref": "rel:x"}),
     ):
         out = _call(name, arguments)
-        assert "ODYSSEUS_MCP_BRAIN_OWNER" in out[0].text, name
+        assert "MOPPLE_BRAIN_OWNER" in out[0].text, name
 
 
 def test_reads_work_without_an_owner():
@@ -112,7 +114,7 @@ def test_an_unknown_tool_is_a_message_not_an_exception():
 
 @pytest.fixture()
 def owned(monkeypatch):
-    monkeypatch.setenv("ODYSSEUS_MCP_BRAIN_OWNER", OWNER)
+    monkeypatch.setenv("MOPPLE_BRAIN_OWNER", OWNER)
     return OWNER
 
 
@@ -195,7 +197,7 @@ def test_facts_as_of_tool_both_time_axes(monkeypatch):
     ents.add_relation(OWNER, ada["id"], "works_at", dst_id=lab["id"], valid_from="2024-01-01")
     clock[0] = "2026-02-01T00:00:00.000000Z"
     ents.add_relation(OWNER, ada["id"], "works_at", dst_id=lab2["id"], valid_from="2025-01-01")
-    monkeypatch.setenv("ODYSSEUS_MCP_BRAIN_OWNER", OWNER)
+    monkeypatch.setenv("MOPPLE_BRAIN_OWNER", OWNER)
     import json
     cur = json.loads(_call("brain_facts_as_of", {"name": "Ada"})[0].text)
     assert cur["mode"] == "current" and [r["dst"] for r in cur["facts"]] == [lab2["id"]]
@@ -213,7 +215,7 @@ def test_name_lookup_prefers_the_exact_entity_and_is_not_limited_to_the_newest_r
     a newer "Ada Lab"."""
     from mopple_hoard.brain import entities
 
-    monkeypatch.setenv("ODYSSEUS_MCP_BRAIN_OWNER", OWNER)
+    monkeypatch.setenv("MOPPLE_BRAIN_OWNER", OWNER)
     grace = entities.upsert_entity(OWNER, "Grace", type="person")
     entities.upsert_entity(OWNER, "Grace Hopper Lab", type="org")
     for i in range(4):
@@ -228,7 +230,7 @@ def test_name_lookup_prefers_the_exact_entity_and_is_not_limited_to_the_newest_r
 
 
 def test_brain_graph_ask_plans_over_the_owners_graph(monkeypatch):
-    monkeypatch.setenv("ODYSSEUS_MCP_BRAIN_OWNER", OWNER)
+    monkeypatch.setenv("MOPPLE_BRAIN_OWNER", OWNER)
     from mopple_hoard.brain import entities, graph_ask
     mara = entities.upsert_entity(OWNER, "Mara", type="person")["id"]
     quito = entities.upsert_entity(OWNER, "Quito", type="place")["id"]
@@ -254,7 +256,7 @@ def test_brain_graph_ask_plans_over_the_owners_graph(monkeypatch):
 
 def test_brain_canvas_export_and_import_through_mcp(monkeypatch):
     from mopple_hoard.brain import notes
-    monkeypatch.setenv("ODYSSEUS_MCP_BRAIN_OWNER", OWNER)
+    monkeypatch.setenv("MOPPLE_BRAIN_OWNER", OWNER)
     notes.create_note(OWNER, "Faustus", content="Usa [[Ollama]].")
     notes.create_note(OWNER, "Ollama", content="Servidor de modelos.")
     out = json.loads(_call("brain_canvas_export", {"include_canvas": True})[0].text)
@@ -264,8 +266,8 @@ def test_brain_canvas_export_and_import_through_mcp(monkeypatch):
            "edges": [{"id": "e", "fromNode": "a", "toNode": "b", "label": "mejora"}]}
     out = json.loads(_call("brain_canvas_import", {"canvas": doc, "name": "Mcp"})[0].text)
     assert out["created"] == 1 and out["linked_existing"] == 1 and out["edges_written"] == 1
-    monkeypatch.delenv("ODYSSEUS_MCP_BRAIN_OWNER")
-    assert "ODYSSEUS_MCP_BRAIN_OWNER" in _call("brain_canvas_import", {"canvas": doc, "name": "X"})[0].text
+    monkeypatch.setattr(bs, "_configured_owner", lambda: None)
+    assert "MOPPLE_BRAIN_OWNER" in _call("brain_canvas_import", {"canvas": doc, "name": "X"})[0].text
 
 
 # ── shared memory from outside: remember, ratify, review, galaxy ────────────
