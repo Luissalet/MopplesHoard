@@ -136,6 +136,13 @@ not. A shelf copies from one library folder. A skill from another source can be 
 (`export: true`, or the button on the Apps tab) when its licence allows reuse, it carries no warning and the library
 has no skill of that name; the copy keeps the link to its origin.
 
+### Where else the bank shows up
+
+- The hub's `hub_skills_library` and every app's own `skills_library` tool add, for a query, a `bank` list with what the
+  bank holds from other sources for the same words (while this app is running).
+- The manifest (`faustus-plugin.json`) lets the family's agent workspace add this app as a connector; its agent then
+  calls the tools below like any other app's.
+
 ## Agent tools
 
 | Tool | Use |
