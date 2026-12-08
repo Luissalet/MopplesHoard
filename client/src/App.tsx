@@ -1,14 +1,16 @@
-import { BookOpen, Brain, ClipboardCheck, Database, Users } from 'lucide-react';
+import { BookOpen, Brain, ClipboardCheck, Database, GraduationCap, Users } from 'lucide-react';
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router';
 import { BrainScreen } from './screens/Brain';
 import { EntitiesScreen } from './screens/Entities';
 import { LibraryScreen } from './screens/Library';
 import { ReviewScreen } from './screens/Review';
+import { SkillsScreen } from './screens/Skills';
 import { SourcesScreen } from './screens/Sources';
 import { LANGS, setLang, t, useLang, type Lang } from './i18n';
 
 const NAV = [
   { to: '/library', label: 'Library', icon: BookOpen },
+  { to: '/skills', label: 'Skills', icon: GraduationCap },
   { to: '/brain', label: 'Brain', icon: Brain },
   { to: '/entities', label: 'Entities', icon: Users },
   { to: '/review', label: 'Review', icon: ClipboardCheck },
@@ -45,6 +47,7 @@ export function Shell() {
           <Route path="/" element={<Navigate to="/library" replace />} />
           <Route path="/library" element={<LibraryScreen />} />
           <Route path="/brain" element={<div className="mp-brain"><BrainScreen /></div>} />
+          <Route path="/skills" element={<SkillsScreen />} />
           <Route path="/entities" element={<EntitiesScreen />} />
           <Route path="/review" element={<ReviewScreen />} />
           <Route path="/sources" element={<SourcesScreen />} />

@@ -10,6 +10,7 @@ const MODULE_LABELS: Record<string, string> = {
   embed: 'Embeddings',
   tools: 'Agent tools',
   catalog: 'Source catalog',
+  skillbank: 'Skill bank',
 };
 
 function show(value: unknown): string {
