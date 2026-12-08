@@ -1,46 +1,38 @@
-import json
+from pathlib import Path
 
 import pytest
 
 from mopple_hoard.skillbank import _family, _harvest
-from tests.skill_fixtures import make_library
 
 
 class Hub:
     """A hub with two apps, one of them carrying a skill of the library, and a discovery app that takes gaps."""
 
-    def __init__(self, tmp_path, library):
-        self.dirs = {"vulcan": tmp_path / "vulcan-data", "atlas": tmp_path / "atlas-data"}
-        for folder in self.dirs.values():
-            (folder / "skills").mkdir(parents=True)
+    def __init__(self, library):
         self.shelf = {"vulcan": ["figure-print-and-slice", "not-in-the-bank"], "atlas": []}
         self.library = str(library)
         self.gaps = []
-        self.running = {"vulcan"}
-        self._write()
-
-    def _write(self):
-        for app, slugs in self.shelf.items():
-            (self.dirs[app] / "skills" / "index.json").write_text(json.dumps(
-                {"app": app, "library": self.library, "skills": [{"slug": s} for s in slugs]}), encoding="utf-8")
+        self.known = {"figure-print-and-slice", "code-review-checklist"}
 
     def __call__(self, app, tool, arguments):
         if (app, tool) == ("hoardhub", "hub_list_apps"):
             return {"ok": True, "tool": tool, "result": {"apps": [
                 {"id": "vulcan", "name": "Vulcan's Hoard", "purpose": "3D printing of figures: mesh repair, supports and slicing."},
                 {"id": "atlas", "name": "Atlas's Hoard", "purpose": "Research cases."}, {"id": "mopple", "name": "Mopple's Hoard"}]}}
-        if (app, tool) == ("hoardhub", "hub_app_status"):
-            return {"ok": True, "tool": tool, "result": {"id": arguments["app"], "data_dir": str(self.dirs[arguments["app"]])}}
-        if tool == "skills_assign":
-            if app not in self.running:
-                return {"ok": False, "app": app, "error": "URLError: refused"}
-            slugs = self.shelf[app]
+        if (app, tool) == ("hoardhub", "hub_skills_overview"):
+            return {"ok": True, "tool": tool, "result": {"ok": True, "library": self.library, "apps": [
+                {"id": "atlas", "name": "Atlas's Hoard", "skills": list(self.shelf["atlas"])},
+                {"id": "mopple", "name": "Mopple's Hoard", "skills": []},
+                {"id": "vulcan", "name": "Vulcan's Hoard", "skills": list(self.shelf["vulcan"])}]}}
+        if (app, tool) == ("hoardhub", "hub_skills_assign"):
+            slugs = self.shelf[arguments["app"]]
+            if arguments["on"] and arguments["slug"] not in self.known and not (Path(self.library) / arguments["slug"]).is_dir():
+                return {"ok": True, "tool": tool, "result": {"ok": False, "error": "The library has no skill called that."}}
             if arguments["on"] and arguments["slug"] not in slugs:
                 slugs.append(arguments["slug"])
             if not arguments["on"] and arguments["slug"] in slugs:
                 slugs.remove(arguments["slug"])
-            self._write()
-            return {"ok": True, "app": app, "result": {"slug": arguments["slug"]}}
+            return {"ok": True, "tool": tool, "result": {"ok": True, "slug": arguments["slug"]}}
         if (app, tool) == ("darwin", "darwin_gap_add"):
             self.gaps.append(arguments)
             return {"ok": True, "app": app, "result": {"id": len(self.gaps)}}
@@ -48,13 +40,12 @@ class Hub:
 
 
 @pytest.fixture
-def hub(tmp_path, stocked, library):
-    return Hub(tmp_path, library)
+def hub(stocked, library):
+    return Hub(library)
 
 
 def test_apps_and_their_shelves_are_learned_and_tag_the_skills(stocked, hub):
     hub.shelf["atlas"] = ["code-review-checklist"]
-    hub._write()
     report = _family.sync_apps(stocked, call=hub)
     assert report == {"apps": 2, "with_skills": 2, "changed": 2, "stopped": ""}
     assert _family.sync_apps(stocked, call=hub)["changed"] == 0
@@ -62,7 +53,6 @@ def test_apps_and_their_shelves_are_learned_and_tag_the_skills(stocked, hub):
     assert "atlas" in stocked.get("code-review-checklist", log=False)["tags"]
     assert {t["tag"]: t["facet"] for t in stocked.tags()}["atlas"] == "app"
     hub.shelf["atlas"] = []
-    hub._write()
     _family.sync_apps(stocked, call=hub)
     assert "atlas" not in stocked.get("code-review-checklist", log=False)["tags"]
     view = stocked.app("vulcan")
@@ -72,7 +62,6 @@ def test_apps_and_their_shelves_are_learned_and_tag_the_skills(stocked, hub):
 
 def test_the_bank_suggests_what_an_app_lacks_and_puts_it_on_its_shelf(stocked, hub):
     hub.shelf["vulcan"] = []
-    hub._write()
     _family.sync_apps(stocked, call=hub)
     view = stocked.app("vulcan")
     assert view["suggested"][0]["slug"] == "figure-print-and-slice" and view["suggested"][0]["assignable"]
@@ -81,21 +70,33 @@ def test_the_bank_suggests_what_an_app_lacks_and_puts_it_on_its_shelf(stocked, h
     assert "figure-print-and-slice" not in [s["slug"] for s in stocked.app("vulcan")["suggested"]]
     off = _family.assign(stocked, "vulcan", "figure-print-and-slice", on=False, call=hub)
     assert off["carries"] == []
-    with pytest.raises(ValueError, match="did not take it"):
-        _family.assign(stocked, "atlas", "code-review-checklist", call=hub)
     with pytest.raises(KeyError):
         _family.assign(stocked, "nope", "code-review-checklist", call=hub)
 
 
-def test_only_library_skills_can_go_on_a_shelf(stocked, hub, tmp_path):
-    other = make_library(tmp_path / "elsewhere")
-    (other / "code-review-checklist").rename(other / "x")
+def test_a_skill_from_elsewhere_is_copied_into_the_library_before_it_goes_on_a_shelf(stocked, hub, library):
     stocked.write("Mesh repair for printing", "Repair a mesh so a figure prints: holes, normals, thickness. Use before slicing.",
                   "## Procedure\n\n1. Find the holes.\n2. Fix normals.\n3. Check wall thickness.\n")
+    hub.shelf["vulcan"] = []
     _family.sync_apps(stocked, call=hub)
-    assert not stocked.assignable("vulcan", "mesh-repair-for-printing")
+    slug = "mesh-repair-for-printing"
+    offered = {s["slug"]: s for s in stocked.app("vulcan")["suggested"]}[slug]
+    assert not offered["assignable"] and offered["exportable"]
     with pytest.raises(ValueError, match="family library"):
-        _family.assign(stocked, "vulcan", "mesh-repair-for-printing", call=hub)
+        _family.assign(stocked, "vulcan", slug, call=hub)
+    after = _family.assign(stocked, "vulcan", slug, export=True, call=hub)
+    assert after["exported"] and [c["slug"] for c in after["carries"]] == [slug]
+    assert (library / slug / "SKILL.md").is_file()
+    with pytest.raises(ValueError, match="already has"):
+        _family._export(stocked, stocked.get(slug, log=False), str(library))
+
+
+def test_a_skill_that_may_not_be_reused_stays_out_of_the_library(stocked, hub, library):
+    _family.sync_apps(stocked, call=hub)
+    skill = {**stocked.get("code-review-checklist", log=False), "slug": "borrowed", "reuse": "reference"}
+    with pytest.raises(ValueError, match="free to reuse"):
+        _family._export(stocked, skill, str(library))
+    assert not (library / "borrowed").exists()
 
 
 def test_repeated_gaps_reach_the_discovery_app_once(stocked, hub):

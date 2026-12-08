@@ -952,6 +952,8 @@ class SkillBank:
                     suggested.append(item)
         for item in suggested:
             item["assignable"] = self.assignable(app_id, item["slug"])
+            item["exportable"] = (not item["assignable"] and item["reuse"] == "free" and not item["flags"] and bool(row["library"])
+                                  and not (Path(row["library"]) / item["slug"].split("--")[0]).exists())
         return {"id": row["id"], "name": row["name"], "purpose": row["purpose"], "library": row["library"],
                 "carries": carried, "suggested": suggested}
 

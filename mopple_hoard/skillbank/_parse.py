@@ -39,12 +39,13 @@ _LICENSES = (
     ("CC-BY", r"creative commons attribution"),
     ("CC0", r"cc0 1\.0|creative commons zero"),
     ("Unlicense", r"this is free and unencumbered software released into the public domain"),
+    ("Proprietary", r"\bproprietary\b|all rights reserved"),  # last: permissive notices also reserve rights
 )
 REUSE = {
     "MIT": "free", "Apache-2.0": "free", "BSD": "free", "CC0": "free", "Unlicense": "free", "MPL-2.0": "free",
     "CC-BY": "free", "own": "free",
     "GPL-3.0": "reference", "GPL-2.0": "reference", "AGPL-3.0": "reference", "LGPL": "reference",
-    "CC-BY-SA": "reference", "CC-BY-NC": "reference",
+    "CC-BY-SA": "reference", "CC-BY-NC": "reference", "Proprietary": "reference",
 }
 
 

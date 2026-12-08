@@ -431,9 +431,9 @@ function Apps({ onChanged }: { onChanged: () => void }) {
     api.syncApps().then((r) => { if (r.stopped) setError(t('The hub did not answer; the list is the last one seen.')); load(); onChanged(); })
       .catch((err: unknown) => setError(reason(err))).finally(() => setBusy(''));
   };
-  const assign = (slug: string, on: boolean) => {
+  const assign = (slug: string, on: boolean, exportFirst = false) => {
     setBusy(slug); setError('');
-    api.assignSkill(open, slug, on).then(() => api.loadApp(open)).then((next) => { setView(next); load(); })
+    api.assignSkill(open, slug, on, exportFirst).then(() => api.loadApp(open)).then((next) => { setView(next); load(); })
       .catch((err: unknown) => setError(reason(err))).finally(() => setBusy(''));
   };
   if (apps === null) return error ? <p className="fs-notice" role="alert">{error}</p> : <Skeleton label={t('Loading apps')} count={4} />;
@@ -482,7 +482,9 @@ function Apps({ onChanged }: { onChanged: () => void }) {
                   </div>
                   {skill.assignable
                     ? <Button size="sm" icon={Plus} label={t('Put on shelf')} disabled={busy === skill.slug} onClick={() => assign(skill.slug, true)} />
-                    : <span className="fs-muted mp-apps__hint">{t('Outside the family library')}</span>}
+                    : skill.exportable
+                      ? <Button size="sm" variant="ghost" icon={Plus} label={t('Copy to the library and put on shelf')} disabled={busy === skill.slug} onClick={() => assign(skill.slug, true, true)} />
+                      : <span className="fs-muted mp-apps__hint">{t('Outside the family library')}</span>}
                 </li>
               ))}
             </ul>

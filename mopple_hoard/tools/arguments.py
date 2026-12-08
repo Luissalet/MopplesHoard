@@ -271,3 +271,4 @@ class SkillAssign(Arguments):
     app: Text
     slug: Text
     on: bool = True
+    export: bool = False

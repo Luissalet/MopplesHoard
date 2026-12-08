@@ -146,7 +146,7 @@ describe('Skills', () => {
     await click(suggested[0].querySelector('button')!);
     await settle();
     const sent = calls.find((c) => c.url === '/api/skillbank/apps/vulcan/assign')!;
-    expect(JSON.parse(String(sent.init?.body))).toEqual({ slug: 'mesh', on: true });
+    expect(JSON.parse(String(sent.init?.body))).toEqual({ slug: 'mesh', on: true, export: false });
   });
 
   it('joins hard-wrapped paragraphs and leaves structure alone', () => {

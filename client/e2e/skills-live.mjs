@@ -79,7 +79,7 @@ try {
     await shot('6-apps');
     const carried = page.locator('[data-testid="app-carried"]');
     const before = await carried.count();
-    const add = page.locator('[data-testid="app-suggested"] button').first();
+    const add = page.locator('[data-testid="app-suggested"] button', { hasText: 'Put on shelf' }).first();
     if (!(await add.count())) return `${total} apps | carries ${before}, nothing assignable to try`;
     const name = await add.locator('xpath=ancestor::li').locator('strong').innerText();
     await add.click();

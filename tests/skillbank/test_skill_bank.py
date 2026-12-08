@@ -45,6 +45,9 @@ def test_flags_and_licenses():
         "overrides-instructions", "pipes-remote-script"}
     assert detect_license("MIT License\n\nCopyright (c) someone") == "MIT"
     assert detect_license("GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3") == "AGPL-3.0"
+    assert detect_license("(c) Someone Inc. All rights reserved. Use is subject to the service terms.") == "Proprietary"
+    assert detect_license("BSD\nCopyright (c) x. All rights reserved.\nRedistribution and use in source and binary forms") == "BSD"
+    assert reuse_of("Proprietary") == "reference"
     assert (reuse_of("MIT"), reuse_of("AGPL-3.0"), reuse_of(""), reuse_of("own")) == ("free", "reference", "check", "free")
 
 

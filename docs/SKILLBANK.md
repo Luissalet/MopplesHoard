@@ -25,7 +25,7 @@ Each skill keeps where it came from, its licence and what the licence allows:
 | Reuse | Meaning | Licences |
 |---|---|---|
 | `free` | May be copied with its notice | MIT, Apache-2.0, BSD, MPL-2.0, CC-BY, CC0, Unlicense, `own` |
-| `reference` | Learn from it, do not copy | GPL, AGPL, LGPL, CC-BY-SA, CC-BY-NC |
+| `reference` | Learn from it, do not copy | GPL, AGPL, LGPL, CC-BY-SA, CC-BY-NC, proprietary or all rights reserved |
 | `check` | Nobody has looked | anything else, or none found |
 
 The licence is taken from the skill's front matter, then a licence file next to it, then the source's.
@@ -131,9 +131,10 @@ For one app the bank answers two lists: what it carries, and what the bank would
 against the app's stated purpose, leaves out what the app already has and skills written for other apps' tools, and
 keeps only results at or above 0.45 and half the best score.
 
-Putting a skill on a shelf goes through the app's own `skills_assign` tool, so the app must be running. A shelf
-copies from one library folder; skills from other sources are marked as not assignable until they are exported
-into that library.
+Putting a skill on a shelf goes through the hub (`hub_skills_assign`), so it works whether the app is running or
+not. A shelf copies from one library folder. A skill from another source can be copied into that library first
+(`export: true`, or the button on the Apps tab) when its licence allows reuse, it carries no warning and the library
+has no skill of that name; the copy keeps the link to its origin.
 
 ## Agent tools
 
@@ -151,7 +152,7 @@ into that library.
 | `mopple_skills_grow` | Run a growth cycle now. |
 | `mopple_skills_review` | Have the local model read up to `limit` unread candidates. |
 | `mopple_skills_for_app` | Without `app`: the family's apps and how many skills each carries. With `app`: what it carries and what the bank would add (`limit`). |
-| `mopple_skill_assign` | Put `slug` on the shelf of `app`, or take it off with `on: false`. |
+| `mopple_skill_assign` | Put `slug` on the shelf of `app`, or take it off with `on: false`. `export: true` copies an outside skill into the family library first. |
 | `mopple_skill_export` | Copy a skill with its files into `folder/<slug>/` as a `SKILL.md` agent tools read. |
 | `mopple_recommend` | Skills and stored knowledge for a situation (`context.need`, `context.app`). |
 

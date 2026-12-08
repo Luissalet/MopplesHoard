@@ -109,6 +109,7 @@ export const es: Record<string, string> = {
   'Galaxy': 'Galaxia',
   'Galaxy of {n} points. Drag to orbit, scroll to zoom, arrow keys to rotate.': 'Galaxia de {n} puntos. Arrastra para orbitar, usa la rueda para acercar y las flechas para girar.',
   'Gaps': 'Carencias',
+  'Copy to the library and put on shelf': 'Copiar a la biblioteca y poner en la estantería',
   'Apps': 'Apps',
   'Loading apps': 'Cargando apps',
   'Look at the family again': 'Mirar la familia otra vez',

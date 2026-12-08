@@ -107,6 +107,7 @@ class SettingsIn(Input):
 class AssignIn(Input):
     slug: str
     on: bool = True
+    export: bool = False
 
 
 class ExportIn(Input):
@@ -266,7 +267,7 @@ def app_view(request: Request, app_id: str, limit: int = Query(8, ge=0, le=25)) 
 @router.post("/apps/{app_id}/assign")
 def assign(request: Request, app_id: str, body: AssignIn) -> dict:
     from . import _family
-    return _guard(_family.assign, _bank(request), app_id, body.slug, on=body.on)
+    return _guard(_family.assign, _bank(request), app_id, body.slug, on=body.on, export=body.export)
 
 
 @router.post("/review")
