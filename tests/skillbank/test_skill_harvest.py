@@ -5,10 +5,18 @@ from mopple_hoard.skillbank import _harvest, open_bank
 from tests.skill_fixtures import REVIEW, repo_zip
 
 
+REPOS = [{"repo": "one/with-skills"}, {"repo": "two/plain"}, {"repo": "One/With-Skills"}, {"repo": "bad"}, {"repo": "three/later"}]
+
+
 def _call(app, tool, arguments):
+    """Answers two entries a page, whatever the limit asked."""
     assert (app, tool) == ("darwin", "darwin_find") and arguments["kind"] == "repo"
-    return {"ok": True, "result": {"result": {"items": [
-        {"repo": "one/with-skills"}, {"repo": "two/plain"}, {"repo": "One/With-Skills"}, {"repo": "bad"}, {"repo": "three/later"}]}}}
+    page = REPOS[arguments["offset"]:arguments["offset"] + 2]
+    return {"ok": True, "result": {"result": {"items": page, "total": len(REPOS), "truncated": True}}}
+
+
+def test_every_page_of_the_discovery_list_is_read():
+    assert _harvest.discovered_repos(_call) == ["one/with-skills", "two/plain", "three/later"]
 
 
 def test_skill_paths():

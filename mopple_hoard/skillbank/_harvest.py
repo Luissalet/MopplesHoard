@@ -43,20 +43,31 @@ def skill_paths(tree: dict) -> list[str]:
 
 
 def discovered_repos(call) -> list[str]:
-    """owner/repo of every repository the discovery app knows, newest first. Empty when it cannot be asked."""
-    try:
-        answer = call(DISCOVERY_APP, "darwin_find", {"kind": "repo", "limit": 500, "order": "recent"})
-    except Exception:  # noqa: BLE001 - the hub may be closed
-        return []
-    result = answer.get("result") if isinstance(answer, dict) else None
-    if isinstance(result, dict) and isinstance(result.get("result"), dict):
-        result = result["result"]
-    items = (result or {}).get("items") if isinstance(result, dict) else None
-    repos = []
-    for item in items or []:
-        repo = str((item or {}).get("repo") or "").strip()
-        if repo.count("/") == 1 and repo.lower() not in (r.lower() for r in repos):
-            repos.append(repo)
+    """owner/repo of every repository the discovery app knows, newest first. Empty when it cannot be asked.
+    The answer comes in pages, and a page may hold fewer entries than asked for."""
+    repos: list[str] = []
+    seen: set[str] = set()
+    offset = 0
+    for _page in range(200):
+        try:
+            answer = call(DISCOVERY_APP, "darwin_find", {"kind": "repo", "limit": 100, "offset": offset, "order": "recent"})
+        except Exception:  # noqa: BLE001 - the hub may be closed
+            break
+        result = answer.get("result") if isinstance(answer, dict) else None
+        if isinstance(result, dict) and isinstance(result.get("result"), dict):
+            result = result["result"]
+        items = (result or {}).get("items") if isinstance(result, dict) else None
+        if not items:
+            break
+        for item in items:
+            repo = str((item or {}).get("repo") or "").strip()
+            if repo.count("/") == 1 and repo.lower() not in seen:
+                seen.add(repo.lower())
+                repos.append(repo)
+        offset += len(items)
+        total = result.get("total")
+        if isinstance(total, int) and offset >= total:
+            break
     return repos
 
 
