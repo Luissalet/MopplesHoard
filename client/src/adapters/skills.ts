@@ -91,6 +91,7 @@ export interface Stats {
   copies: number;
   flagged: number;
   sources: number;
+  apps: number;
   tags: number;
   open_gaps: number;
   unread_candidates: number;
@@ -154,3 +155,13 @@ export const loadGaps = (signal?: AbortSignal) => getJson<{ gaps: Gap[] }>(`${BA
 export const closeGap = (need: string) => send<{ closed: boolean }>('POST', `${BASE}/gaps/close`, { need });
 export const reviewCandidates = (limit = 25) =>
   send<{ read: number; shelved: string[]; kept: number; failed: number; stopped: string; left: number }>('POST', `${BASE}/review?limit=${limit}`);
+
+export interface FamilyApp { id: string; name: string; purpose: string; carries: number; seen_at: string }
+export interface AppSkill extends SkillSummary { unknown?: boolean; assignable?: boolean }
+export interface AppView { id: string; name: string; purpose: string; carries: AppSkill[]; suggested: AppSkill[] }
+
+export const loadApps = (signal?: AbortSignal) => getJson<{ apps: FamilyApp[] }>(`${BASE}/apps`, signal);
+export const syncApps = () => send<{ apps: number; with_skills: number; stopped: string }>('POST', `${BASE}/apps/sync`);
+export const loadApp = (id: string, signal?: AbortSignal) => getJson<AppView>(`${BASE}/apps/${encodeURIComponent(id)}`, signal);
+export const assignSkill = (app: string, slug: string, on: boolean) =>
+  send<AppView>('POST', `${BASE}/apps/${encodeURIComponent(app)}/assign`, { slug, on });

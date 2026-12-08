@@ -260,3 +260,14 @@ class SkillExport(Arguments):
 
 class SkillsReview(Arguments):
     limit: Annotated[int, Field(ge=1, le=200)] = 25
+
+
+class SkillsForApp(Arguments):
+    app: str = ""
+    limit: Annotated[int, Field(ge=0, le=25)] = 8
+
+
+class SkillAssign(Arguments):
+    app: Text
+    slug: Text
+    on: bool = True

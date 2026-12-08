@@ -1,5 +1,5 @@
 // Headless pass over the Skills screen of a running instance. Nothing opens a window.
-//   node e2e/skills-live.mjs [base-url] [folder-for-screenshots]
+//   node e2e/skills-live.mjs [base-url] [folder-for-screenshots] [running app to try a shelf change on]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -69,11 +69,31 @@ try {
     await shot('5-sources');
     return `${await page.locator('[data-testid="source-row"]').count()} sources`;
   });
+  await check('apps show their shelf and take a suggested skill', async () => {
+    await page.click('[data-testid="skills-tab-apps"]');
+    const rows = page.locator('[data-testid="app-row"]');
+    await rows.first().waitFor({ timeout: 10000 });
+    const total = await rows.count();
+    await rows.filter({ hasText: process.argv[4] || 'Darwin' }).first().click();
+    await page.locator('[data-testid="app-view"]').waitFor({ timeout: 10000 });
+    await shot('6-apps');
+    const carried = page.locator('[data-testid="app-carried"]');
+    const before = await carried.count();
+    const add = page.locator('[data-testid="app-suggested"] button').first();
+    if (!(await add.count())) return `${total} apps | carries ${before}, nothing assignable to try`;
+    const name = await add.locator('xpath=ancestor::li').locator('strong').innerText();
+    await add.click();
+    await carried.filter({ hasText: name }).waitFor({ timeout: 30000 });
+    await shot('6-apps-added');
+    await carried.filter({ hasText: name }).locator('button').click();
+    await carried.filter({ hasText: name }).waitFor({ state: 'detached', timeout: 30000 });
+    return `${total} apps | carries ${before}; put ${name} on the shelf and took it off`;
+  });
   await check('gaps list the need and it can be dismissed', async () => {
     await page.click('[data-testid="skills-tab-gaps"]');
     const row = page.locator('[data-testid="gap-row"]', { hasText: 'planchar camisas' });
     await row.waitFor({ timeout: 10000 });
-    await shot('6-gaps');
+    await shot('7-gaps');
     const before = await page.locator('[data-testid="gap-row"]').count();
     await row.locator('button').click();
     await row.waitFor({ state: 'detached', timeout: 8000 });
@@ -85,7 +105,7 @@ try {
     await page.locator('[data-testid="skill-row"]').first().waitFor({ timeout: 10000 });
     await page.locator('[data-testid="skill-row"]').nth(2).click();
     await page.locator('[data-testid="skill-detail"]').waitFor({ timeout: 10000 });
-    await shot('7-es');
+    await shot('8-es');
     const head = await text('.mp-screen__head');
     if (!/aprobadas/.test(head)) throw new Error(head);
     return head.replace(/\s+/g, ' ').slice(0, 140);

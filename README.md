@@ -7,7 +7,7 @@ Mopple is the local memory and knowledge service for the Hoard family. A Mopple 
 ## What it holds
 
 - **Library**: one search over stored items, documents and facts, by text, scope and date.
-- **Skills**: a bank of procedures for agents gathered from folders and public repositories, tagged by field, kind of job, technology, result and app. It recommends skills for a described need with the reason for each, records how they did, lists the needs nothing covered, and keeps reading its sources and looking for new ones in the background. See [the skill bank](docs/SKILLBANK.md).
+- **Skills**: a bank of procedures for agents gathered from folders and public repositories, tagged by field, kind of job, technology, result and app. It recommends skills for a described need with the reason for each, records how they did, lists the needs nothing covered, keeps reading its sources and looking for new ones in the background, and shows for each app of the family the skills it carries and the ones it could add. See [the skill bank](docs/SKILLBANK.md).
 - **Brain**: a markdown vault with notes, wikilinks, bases, canvas and questions to the knowledge graph.
 - **Entities** and **Review**: people, projects and things with dated facts, and the facts waiting to be confirmed.
 - **Sources**: which modules of this instance are loaded.

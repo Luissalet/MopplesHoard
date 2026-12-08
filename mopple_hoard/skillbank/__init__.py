@@ -31,7 +31,8 @@ EVENTS = ("served", "opened", "used", "helpful", "unhelpful")
 OWN_SOURCE = "bank"
 PRIOR_WEIGHT = 4.0
 STATE_WEIGHT = {"shelved": 1.0, "candidate": 0.95}
-TAG_ORIGIN_WEIGHT = {"author": 1.0, "curated": 1.0, "model": 0.8, "auto": 0.6}
+APP_SUGGEST_FLOOR, APP_SUGGEST_RATIO = 0.45, 0.5
+TAG_ORIGIN_WEIGHT = {"author": 1.0, "curated": 1.0, "shelf": 1.0, "model": 0.8, "auto": 0.6}
 GAP_COVERAGE = 0.34
 MEANING_FLOOR = 0.3   # similarity below this says nothing
 MEANING_NEAR = 0.45   # from here a skill counts as covering the need by meaning
@@ -69,6 +70,9 @@ class SkillBank:
             conn.executescript("BEGIN IMMEDIATE;")
             migrate_statements(conn)
             conn.execute("COMMIT")
+            for row in conn.execute("SELECT id, name FROM apps"):  # each family app is a tag of the app facet
+                if row["id"] not in self.vocab.tags:
+                    self.vocab.add(row["id"], "app", row["name"])
 
     # ---- storage plumbing ------------------------------------------------------------------------------------
 
@@ -90,7 +94,8 @@ class SkillBank:
 
     # ---- settings --------------------------------------------------------------------------------------------
 
-    DEFAULT_SETTINGS = {"rescan_hours": 12, "discovery_feed": True, "discovery_batch": 15, "review_batch": 40}
+    DEFAULT_SETTINGS = {"rescan_hours": 12, "discovery_feed": True, "discovery_batch": 15, "review_batch": 40,
+                        "family_sync": True}
 
     def settings(self) -> dict:
         with self._tx() as conn:
@@ -873,6 +878,94 @@ class SkillBank:
             copied += 1
         return {"slug": slug, "folder": str(target), "files": copied}
 
+    # ---- the family's apps ---------------------------------------------------------------------------------
+
+    def record_app(self, app_id: str, name: str, purpose: str, shelf: list[str], *, library: str = "") -> int:
+        """Remember an app and the skills on its shelf; the skills get the app as a tag. Returns 1 if it changed."""
+        app_id = tag_form(app_id)
+        if not app_id:
+            return 0
+        if app_id not in self.vocab.tags:
+            self.vocab.add(app_id, "app", name)
+        shelf = sorted({str(s) for s in shelf})
+        with self._tx(write=True) as conn:
+            old = conn.execute("SELECT shelf FROM apps WHERE id = ?", (app_id,)).fetchone()
+            conn.execute("""INSERT INTO apps(id, name, purpose, shelf, library, seen_at) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET name = excluded.name, purpose = excluded.purpose, shelf = excluded.shelf,
+                  library = excluded.library, seen_at = excluded.seen_at""",
+                         (app_id, name, purpose, _json(shelf), library, _now()))
+            if old is not None and json.loads(old["shelf"]) == shelf:
+                return 0
+            before = {r["slug"] for r in conn.execute("SELECT slug FROM skill_tags WHERE tag = ? AND origin = 'shelf'", (app_id,))}
+            conn.execute("DELETE FROM skill_tags WHERE tag = ? AND origin = 'shelf'", (app_id,))
+            now = set()
+            for slug in shelf:
+                if conn.execute("SELECT 1 FROM skills WHERE slug = ?", (slug,)).fetchone():
+                    conn.execute("INSERT OR IGNORE INTO skill_tags(slug, tag, origin) VALUES (?, ?, 'shelf')", (slug, app_id))
+                    now.add(slug)
+            for slug in before ^ now:
+                self._index(conn, slug)
+        return 1
+
+    def apps(self) -> list[dict]:
+        with self._tx() as conn:
+            return [{"id": r["id"], "name": r["name"], "purpose": r["purpose"], "carries": len(json.loads(r["shelf"])),
+                     "seen_at": r["seen_at"]} for r in conn.execute("SELECT * FROM apps ORDER BY name COLLATE NOCASE")]
+
+    def assignable(self, app_id: str, slug: str) -> bool:
+        """Whether the app's shelf can take this skill: it must come from the library that shelf copies from."""
+        with self._tx() as conn:
+            row = conn.execute("""SELECT a.library, src.kind, src.location FROM apps AS a, skills AS s
+                LEFT JOIN sources AS src ON src.id = s.source_id WHERE a.id = ? AND s.slug = ?""",
+                               (tag_form(app_id), slug)).fetchone()
+        if row is None or not row["library"] or row["kind"] != "folder":
+            return False
+        return Path(row["library"]).resolve() == Path(row["location"]).resolve()
+
+    def app(self, app_id: str, *, limit: int = 8) -> dict | None:
+        """One app: the skills it carries and the ones the bank would add for what the app is for."""
+        app_id = tag_form(app_id)
+        with self._tx() as conn:
+            row = conn.execute("SELECT * FROM apps WHERE id = ?", (app_id,)).fetchone()
+            if row is None:
+                return None
+            shelf = json.loads(row["shelf"])
+            carried = []
+            for slug in shelf:
+                found = conn.execute(f"SELECT {self._SUMMARY} FROM skills AS s LEFT JOIN sources AS src "
+                                     "ON src.id = s.source_id WHERE s.slug = ?", (slug,)).fetchone()
+                carried.append(self._summary(conn, found) if found is not None else {"slug": slug, "name": slug, "unknown": True})
+            suggested = []
+            if limit > 0:
+                need = f"{row['name'].replace('Hoard', '')} {row['purpose']}"
+                foreign = {r["slug"] for r in conn.execute(
+                    """SELECT slug FROM skill_tags WHERE origin != 'shelf' AND tag IN (SELECT id FROM apps)
+                       GROUP BY slug HAVING SUM(tag = ?) = 0""", (app_id,))}  # written for other apps' tools
+                ranked = [e for e in self._rank(conn, need, app_id) if e["slug"] not in shelf and e["slug"] not in foreign]
+                floor = max(APP_SUGGEST_FLOOR, APP_SUGGEST_RATIO * ranked[0]["score"]) if ranked else 0
+                ranked = [e for e in ranked if e["score"] >= floor]
+                for entry in _rank.select(ranked, {e["slug"]: e["head"] for e in ranked}, limit):
+                    found = conn.execute(f"SELECT {self._SUMMARY} FROM skills AS s LEFT JOIN sources AS src "
+                                         "ON src.id = s.source_id WHERE s.slug = ?", (entry["slug"],)).fetchone()
+                    item = self._summary(conn, found)
+                    item["score"], item["why"] = round(entry["score"], 4), entry["why"]
+                    suggested.append(item)
+        for item in suggested:
+            item["assignable"] = self.assignable(app_id, item["slug"])
+        return {"id": row["id"], "name": row["name"], "purpose": row["purpose"], "library": row["library"],
+                "carries": carried, "suggested": suggested}
+
+    def unreported_gaps(self, min_hits: int = 2) -> list[dict]:
+        with self._tx() as conn:
+            return [dict(r) for r in conn.execute("""
+                SELECT g.need, g.app, g.hits, g.best_slug FROM gaps AS g LEFT JOIN gap_reports AS p ON p.norm = g.norm
+                WHERE g.resolved_by IS NULL AND g.hits >= ? AND p.norm IS NULL ORDER BY g.hits DESC""", (min_hits,))]
+
+    def mark_gap_reported(self, need: str, target: str) -> None:
+        norm = " ".join(sorted(tokens(need)))
+        with self._tx(write=True) as conn:
+            conn.execute("INSERT OR REPLACE INTO gap_reports(norm, target, at) VALUES (?, ?, ?)", (norm, target, _now()))
+
     # ---- first reading by a model ------------------------------------------------------------------------------
 
     def unreviewed(self, limit: int = 25) -> list[str]:
@@ -934,6 +1027,7 @@ class SkillBank:
                 "copies": one("SELECT COUNT(*) FROM skills WHERE duplicate_of IS NOT NULL"),
                 "flagged": one(f"SELECT COUNT(*) FROM skills WHERE {live} AND flags != '[]'"),
                 "sources": one("SELECT COUNT(*) FROM sources"),
+                "apps": one("SELECT COUNT(*) FROM apps"),
                 "tags": one("SELECT COUNT(DISTINCT tag) FROM skill_tags WHERE origin != 'removed'"),
                 "recommendations": one("SELECT COUNT(*) FROM usage WHERE event = 'served'"),
                 "feedback": one("SELECT COUNT(*) FROM usage WHERE event IN ('helpful', 'unhelpful')"),

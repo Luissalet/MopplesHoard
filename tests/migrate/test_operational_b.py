@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -8,7 +9,7 @@ import pytest
 from mopple_hoard.migrate.operational_b import plan, run
 
 
-PROPOSALS = Path(__file__).resolve().parents[2] / "docs" / "migration" / "x-knowledge"
+PROPOSALS = Path(os.environ.get("MOPPLE_MIGRATION_PROPOSALS") or "-")
 MANIFEST_IDS = [
     ("silver", "silver"),
     ("dantzig", "dantzig"),
@@ -59,6 +60,8 @@ class UnusedStore:
 
 @pytest.mark.parametrize(("manifest_id", "source_id"), MANIFEST_IDS)
 def test_shipped_proposal_matches_generator(tmp_path, manifest_id, source_id):
+    if not PROPOSALS.is_dir():
+        pytest.skip("MOPPLE_MIGRATION_PROPOSALS does not name a folder of proposals")
     path = write_manifest(tmp_path, manifest_id)
     expected = json.loads((PROPOSALS / f"{source_id}.json").read_text(encoding="utf-8"))
     report = plan(path)

@@ -61,4 +61,5 @@ def test_cycle_respects_the_switch_and_an_unreachable_hub(tmp_path):
         raise OSError("hub closed")
 
     assert _harvest.cycle(bank, call=down, chat=False)["discovery"] == {"asked": 0, "with_skills": [], "stopped": ""}
-    assert bank.settings() == {"rescan_hours": 6, "discovery_feed": True, "discovery_batch": 15, "review_batch": 40}
+    assert bank.settings() == {"rescan_hours": 6, "discovery_feed": True, "discovery_batch": 15, "review_batch": 40,
+                               "family_sync": True}

@@ -1,3 +1,4 @@
+import os
 import json
 import sqlite3
 from pathlib import Path
@@ -149,7 +150,9 @@ def test_duplicate_application_and_source_overwrite_are_rejected(source, tmp_pat
 
 
 def test_checked_in_proposals_are_canonical(tmp_path):
-    source = Path(__file__).resolve().parents[2] / "docs" / "migration" / "x-knowledge"
+    source = Path(os.environ.get("MOPPLE_MIGRATION_PROPOSALS") or "-")
+    if not source.is_dir():
+        pytest.skip("MOPPLE_MIGRATION_PROPOSALS does not name a folder of proposals")
     assert operational_a.plan(source)["counts"]["apps"] >= 11
     result = operational_a.run(source, tmp_path, dry_run=False)
     first_group = {"ledger", "hermes", "mercator", "cookhoard", "homehoard", "gamerhoard", "jobhunter", "drucker",

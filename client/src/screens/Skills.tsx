@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { AlertTriangle, Archive, BookMarked, Check, Plus, RefreshCw, Search, Sprout, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
 import { Button, EmptyState, Skeleton } from '../components';
 import * as api from '../adapters/skills';
-import type { Filters, Gap, Skill, SkillSummary, Source, Stats, Suggested, TagCount } from '../adapters/skills';
+import type { AppView, FamilyApp, Filters, Gap, Skill, SkillSummary, Source, Stats, Suggested, TagCount } from '../adapters/skills';
 import { NoteMarkdown } from './brain/NoteMarkdown';
 import { t, tn, useLang } from '../i18n';
 import './skills.css';
 
-type Tab = 'find' | 'sources' | 'gaps';
+type Tab = 'find' | 'apps' | 'sources' | 'gaps';
 const NO_INDEX = new Map<string, { path: string; title: string }>();
 const FACET_ORDER = ['domain', 'task', 'tech', 'output', 'app', 'other'];
 const FACET_LABEL: Record<string, string> = { domain: 'Field', task: 'Kind of job', tech: 'Technology', output: 'Result', app: 'App', other: 'Other tags' };
@@ -411,6 +411,88 @@ function Sources({ stats, onChanged }: { stats: Stats | null; onChanged: () => v
   );
 }
 
+function Apps({ onChanged }: { onChanged: () => void }) {
+  const [apps, setApps] = useState<FamilyApp[] | null>(null);
+  const [open, setOpen] = useState('');
+  const [view, setView] = useState<AppView | null>(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const load = useCallback(() => { api.loadApps().then((r) => setApps(r.apps)).catch((err: unknown) => setError(reason(err))); }, []);
+  useEffect(load, [load]);
+  useEffect(() => {
+    setView(null);
+    if (!open) return undefined;
+    const controller = new AbortController();
+    api.loadApp(open, controller.signal).then(setView).catch((err: unknown) => { if (!controller.signal.aborted) setError(reason(err)); });
+    return () => controller.abort();
+  }, [open]);
+  const sync = () => {
+    setBusy('sync'); setError('');
+    api.syncApps().then((r) => { if (r.stopped) setError(t('The hub did not answer; the list is the last one seen.')); load(); onChanged(); })
+      .catch((err: unknown) => setError(reason(err))).finally(() => setBusy(''));
+  };
+  const assign = (slug: string, on: boolean) => {
+    setBusy(slug); setError('');
+    api.assignSkill(open, slug, on).then(() => api.loadApp(open)).then((next) => { setView(next); load(); })
+      .catch((err: unknown) => setError(reason(err))).finally(() => setBusy(''));
+  };
+  if (apps === null) return error ? <p className="fs-notice" role="alert">{error}</p> : <Skeleton label={t('Loading apps')} count={4} />;
+  return (
+    <div className="mp-apps" data-testid="skills-apps">
+      <div className="mp-apps__list">
+        <Button size="sm" variant="ghost" icon={RefreshCw} label={t('Look at the family again')} disabled={busy === 'sync'} onClick={sync} />
+        {apps.length === 0 && <EmptyState title={t('No apps yet')} body={t('With the hub open, the bank learns the family apps and the skills each one carries.')} />}
+        <ul className="mp-list" data-testid="app-list">
+          {apps.map((app) => (
+            <li key={app.id}>
+              <button type="button" className="mp-app hoard-card" aria-current={open === app.id} onClick={() => setOpen(app.id)} data-testid="app-row">
+                <strong>{app.name}</strong>
+                <span className="fs-muted">{tn(app.carries, 'carries {n} skill', 'carries {n} skills')}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="mp-apps__detail">
+        {error && <p className="fs-notice" role="alert">{error}</p>}
+        {!open && <EmptyState title={t('Pick an app')} body={t('See the skills it carries and the ones the bank would add for what the app is for.')} />}
+        {open && !view && !error && <Skeleton label={t('Loading apps')} count={3} />}
+        {view && (
+          <article data-testid="app-view">
+            <h2>{view.name}</h2>
+            <p className="fs-muted">{view.purpose}</p>
+            <h3>{t('On its shelf')}</h3>
+            {view.carries.length === 0 && <p className="fs-muted">{t('Nothing yet.')}</p>}
+            <ul className="mp-list">
+              {view.carries.map((skill) => (
+                <li key={skill.slug} className="mp-source hoard-card" data-testid="app-carried">
+                  <div><strong>{skill.name}</strong>{!skill.unknown && <p className="fs-muted">{skill.description}</p>}</div>
+                  <Button size="sm" variant="ghost" icon={X} label={t('Take off')} disabled={busy === skill.slug} onClick={() => assign(skill.slug, false)} />
+                </li>
+              ))}
+            </ul>
+            <h3>{t('The bank would add')}</h3>
+            {view.suggested.length === 0 && <p className="fs-muted">{t('Nothing in the bank fits this app better than what it carries.')}</p>}
+            <ul className="mp-list">
+              {view.suggested.map((skill) => (
+                <li key={skill.slug} className="mp-source hoard-card" data-testid="app-suggested">
+                  <div>
+                    <strong>{skill.name}</strong> <span className="fs-muted">{t(STATE_LABEL[skill.state])} · {skill.source_label}</span>
+                    <p className="fs-muted">{skill.description}</p>
+                  </div>
+                  {skill.assignable
+                    ? <Button size="sm" icon={Plus} label={t('Put on shelf')} disabled={busy === skill.slug} onClick={() => assign(skill.slug, true)} />
+                    : <span className="fs-muted mp-apps__hint">{t('Outside the family library')}</span>}
+                </li>
+              ))}
+            </ul>
+          </article>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Gaps({ onChanged }: { onChanged: () => void }) {
   const [gaps, setGaps] = useState<Gap[] | null>(null);
   const [error, setError] = useState('');
@@ -444,7 +526,7 @@ export function SkillsScreen() {
   const [stats, setStats] = useState<Stats | null>(null);
   const refresh = useCallback(() => { api.loadStats().then(setStats).catch(noop); }, []);
   useEffect(refresh, [refresh]);
-  const tabs: [Tab, string, number | null][] = [['find', 'Find', null], ['sources', 'Sources', stats?.sources ?? null], ['gaps', 'Gaps', stats?.open_gaps ?? null]];
+  const tabs: [Tab, string, number | null][] = [['find', 'Find', null], ['apps', 'Apps', stats?.apps ?? null], ['sources', 'Sources', stats?.sources ?? null], ['gaps', 'Gaps', stats?.open_gaps ?? null]];
 
   return (
     <section className="mp-screen mp-skillscreen" data-testid="skills">
@@ -466,6 +548,7 @@ export function SkillsScreen() {
         </div>
       </header>
       {tab === 'find' && <Find stats={stats} onChanged={refresh} />}
+      {tab === 'apps' && <Apps onChanged={refresh} />}
       {tab === 'sources' && <Sources stats={stats} onChanged={refresh} />}
       {tab === 'gaps' && <Gaps onChanged={refresh} />}
     </section>

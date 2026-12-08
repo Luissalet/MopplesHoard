@@ -111,13 +111,29 @@ minutes after start):
 3. If `discovery_feed` is on, ask the family's discovery app for the repositories it has registered, look at up to
    `discovery_batch` not seen before, and add as a `candidate` source each one that holds skills.
 
-4. Have the local model read up to `review_batch` unread candidates.
+4. If `family_sync` is on, ask the hub for the family's apps, read which skills each one carries, and report to the
+   discovery app, once each, the needs asked at least twice that no skill served.
+5. Have the local model read up to `review_batch` unread candidates.
 
 `POST /api/skillbank/grow` or the tool `mopple_skills_grow` runs a cycle now. `MOPPLE_SKILLS_KEEPER=0` disables
 the background keeper.
 
 Every skill is also stored in the general store as `hoard://mopple/skill/<slug>` (kind `skill`), so
 `mopple_recall` finds skills next to notes and documents, and `mopple_recommend` answers a situation with both.
+
+## The family's apps
+
+With the hub open, the bank knows every app of the family: its name, what it is for and the skills on its shelf
+(read from the app's own `skills/index.json`). Each app is a tag of the `app` facet, and a skill on an app's shelf
+carries that tag, so `tags: ["<app>"]` lists what an app carries.
+
+For one app the bank answers two lists: what it carries, and what the bank would add. The second ranks the bank
+against the app's stated purpose, leaves out what the app already has and skills written for other apps' tools, and
+keeps only results at or above 0.45 and half the best score.
+
+Putting a skill on a shelf goes through the app's own `skills_assign` tool, so the app must be running. A shelf
+copies from one library folder; skills from other sources are marked as not assignable until they are exported
+into that library.
 
 ## Agent tools
 
@@ -134,6 +150,8 @@ Every skill is also stored in the general store as `hoard://mopple/skill/<slug>`
 | `mopple_skills_gaps` | Needs nothing served, plus the bank's totals. |
 | `mopple_skills_grow` | Run a growth cycle now. |
 | `mopple_skills_review` | Have the local model read up to `limit` unread candidates. |
+| `mopple_skills_for_app` | Without `app`: the family's apps and how many skills each carries. With `app`: what it carries and what the bank would add (`limit`). |
+| `mopple_skill_assign` | Put `slug` on the shelf of `app`, or take it off with `on: false`. |
 | `mopple_skill_export` | Copy a skill with its files into `folder/<slug>/` as a `SKILL.md` agent tools read. |
 | `mopple_recommend` | Skills and stored knowledge for a situation (`context.need`, `context.app`). |
 
@@ -144,7 +162,7 @@ The intended loop for an agent: recommend → read the one it picks → follow i
 `GET /stats`, `GET /skills`, `GET /skills/{slug}`, `GET /skills/{slug}/file`, `POST /recommend`,
 `POST /skills/{slug}/feedback`, `PATCH /skills/{slug}`, `POST /skills`, `POST /skills/{slug}/export`, `GET /tags`,
 `GET /sources`, `POST /sources`, `POST /sources/{id}/scan`, `DELETE /sources/{id}`, `GET /gaps`,
-`POST /gaps/close`, `POST /grow`, `POST /review`, `PUT /settings`, all under `/api/skillbank`.
+`POST /gaps/close`, `GET /apps`, `POST /apps/sync`, `GET /apps/{id}`, `POST /apps/{id}/assign`, `POST /grow`, `POST /review`, `PUT /settings`, all under `/api/skillbank`.
 
 ## Acknowledgement
 

@@ -120,6 +120,10 @@ def cycle(bank, *, call=None, fetch_json=get_json, chat=None) -> dict:
     report = {"scan": bank.scan(), "meaning": bank.index_meaning()}
     if bank.settings()["discovery_feed"]:
         report["discovery"] = discover(bank, call=call, fetch_json=fetch_json)
+    if bank.settings()["family_sync"]:
+        from . import _family
+        report["apps"] = _family.sync_apps(bank, call=call)
+        report["gaps"] = _family.report_gaps(bank, call=call)
     batch = bank.settings()["review_batch"]
     if batch and chat is not False:
         from ._review import review

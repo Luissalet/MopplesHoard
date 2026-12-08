@@ -101,6 +101,12 @@ class SettingsIn(Input):
     discovery_feed: bool | None = None
     discovery_batch: int | None = None
     review_batch: int | None = None
+    family_sync: bool | None = None
+
+
+class AssignIn(Input):
+    slug: str
+    on: bool = True
 
 
 class ExportIn(Input):
@@ -236,6 +242,31 @@ def grow(request: Request) -> dict:
     if keeper is not None:
         keeper.last = report
     return report
+
+
+@router.get("/apps")
+def apps(request: Request) -> dict:
+    return {"apps": _bank(request).apps()}
+
+
+@router.post("/apps/sync")
+def sync_apps(request: Request) -> dict:
+    from . import _family
+    return _family.sync_apps(_bank(request))
+
+
+@router.get("/apps/{app_id}")
+def app_view(request: Request, app_id: str, limit: int = Query(8, ge=0, le=25)) -> dict:
+    found = _bank(request).app(app_id, limit=limit)
+    if found is None:
+        raise HTTPException(404, "The bank does not know that app")
+    return found
+
+
+@router.post("/apps/{app_id}/assign")
+def assign(request: Request, app_id: str, body: AssignIn) -> dict:
+    from . import _family
+    return _guard(_family.assign, _bank(request), app_id, body.slug, on=body.on)
 
 
 @router.post("/review")

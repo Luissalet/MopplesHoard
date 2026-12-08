@@ -129,3 +129,23 @@ def related(context, args):
 def review(context, args):
     module = component("skillbank._review", "The skill bank review is not installed.")
     return {"ok": True, **module.review(_bank(context), limit=args.limit)}
+
+
+def for_app(context, args):
+    bank = _bank(context)
+    if not args.app:
+        return {"ok": True, "apps": bank.apps()}
+    view = bank.app(args.app, limit=args.limit)
+    if view is None:
+        return _missing("The bank does not know that app. Call without app to list the ones it knows.")
+    view["carries"] = [_brief(i) if "description" in i else i for i in view["carries"]]
+    view["suggested"] = [{**_brief(i), "assignable": i["assignable"]} for i in view["suggested"]]
+    return {"ok": True, **view}
+
+
+def assign(context, args):
+    family = component("skillbank._family", "The skill bank family link is not installed.")
+    found = _found(family.assign, _bank(context), args.app, args.slug, on=args.on)
+    if found.get("ok") is False:
+        return found
+    return {"ok": True, "app": found["id"], "carries": [i["slug"] for i in found["carries"]]}

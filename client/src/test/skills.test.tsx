@@ -25,7 +25,7 @@ const review: SkillSummary = {
 };
 const risky: SkillSummary = { ...review, slug: 'risky', name: 'risky', state: 'candidate', flags: ['pipes-remote-script'], reuse: 'check', license: '', source_label: 'someone/pack' };
 const stats = {
-  skills: 2, shelved: 1, candidates: 1, copies: 0, flagged: 1, sources: 1, tags: 2, open_gaps: 1, unread_candidates: 1, recommendations: 0, feedback: 0,
+  skills: 2, shelved: 1, candidates: 1, copies: 0, flagged: 1, sources: 1, apps: 1, tags: 2, open_gaps: 1, unread_candidates: 1, recommendations: 0, feedback: 0,
   meaning_search: false, categories: { engineering: 2 }, settings: { rescan_hours: 12, discovery_feed: true, discovery_batch: 15 },
 };
 const detail = (s: SkillSummary) => ({ ...s, body: '## Procedure\n\n1. Read the diff.\n', files: [{ path: 'references/severity.md', bytes: 30 }], triggers: [], copies: [], version: '1.0.0', review: { model: 'local', procedure: true, quality: 4, reason: 'Clear steps.' } });
@@ -123,6 +123,30 @@ describe('Skills', () => {
     await click(q('[data-testid="gap-row"] button'));
     await settle();
     expect(calls.some((c) => c.url === '/api/skillbank/gaps/close')).toBe(true);
+  });
+
+  it('shows what a family app carries and puts a suggested skill on its shelf', async () => {
+    const app = { id: 'vulcan', name: "Vulcan's Hoard", purpose: 'Printing figures.' };
+    const calls = mockFetch(routes({
+      '/api/skillbank/apps': { apps: [{ ...app, carries: 1, seen_at: '' }] },
+      '/api/skillbank/apps/vulcan': { ...app, carries: [review], suggested: [{ ...review, slug: 'mesh', name: 'mesh', assignable: true }, { ...risky, assignable: false }] },
+      '/api/skillbank/apps/vulcan/assign': { ...app, carries: [], suggested: [] },
+    }));
+    setLang('es');
+    view = await mount(<SkillsScreen />);
+    await settle();
+    await click(q('[data-testid="skills-tab-apps"]'));
+    await settle();
+    expect(q('[data-testid="app-row"]').textContent).toContain('lleva 1 skill');
+    await click(q('[data-testid="app-row"]'));
+    await settle();
+    expect(all('[data-testid="app-carried"]')).toHaveLength(1);
+    const suggested = all('[data-testid="app-suggested"]');
+    expect(suggested[1].textContent).toContain('Fuera de la biblioteca de la familia');
+    await click(suggested[0].querySelector('button')!);
+    await settle();
+    const sent = calls.find((c) => c.url === '/api/skillbank/apps/vulcan/assign')!;
+    expect(JSON.parse(String(sent.init?.body))).toEqual({ slug: 'mesh', on: true });
   });
 
   it('joins hard-wrapped paragraphs and leaves structure alone', () => {
