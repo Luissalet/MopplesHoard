@@ -8,7 +8,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from time import monotonic, sleep
 
-from ._embeddings import embed_documents, embed_query, save_vector
+from ._embeddings import _batches, embed_documents, embed_query, save_vector
 from ._facts import read_facts, write_fact
 from ._graph import Neighborhood, is_visible, raw_item
 from ._migrations import migrate
@@ -56,6 +56,17 @@ def _missing_receipt(conn, writer, key, fingerprint):
             raise IdempotencyConflict("Idempotency key already used for a different request")
         return False, record(conn, row, ("result",))["result"]
     return True, None
+
+
+#: (vector table, parent table, the text a vector stands for). The item text is the one ``put_item`` embeds.
+_VECTOR_SPACES = (("item_vecs", "items", "trim(p.title || char(10) || p.text)"), ("chunk_vecs", "chunks", "p.text"))
+#: Row-for-row copies an importer keeps for the way back; they are found by words, not by meaning.
+RAW_KINDS = ("brain-record", "migration-record", "migration", "history")
+_VECTOR_TEXT_LIMIT = 8000
+
+
+def _raw_kinds_clause(parent: str) -> str:
+    return " AND p.kind NOT IN (" + ", ".join(f"'{kind}'" for kind in RAW_KINDS) + ")" if parent == "items" else ""
 
 
 class Store:
@@ -323,6 +334,52 @@ class Store:
         return self._write("add_document", writer, idempotency_key,
                            (uri, requested_scope, start, end, revision), save,
                            prepare=lambda: embed_documents(self.embedder, corpus))
+
+    def vector_coverage(self) -> dict:
+        """How many items and fragments have a vector, by model, and how many could have one."""
+        out = {}
+        with self._transaction() as conn:
+            for table, parent, body in _VECTOR_SPACES:
+                kinds = _raw_kinds_clause(parent)
+                out[parent] = {
+                    "with_text": conn.execute(f"SELECT COUNT(*) FROM {parent} p WHERE trim({body}) != ''{kinds}").fetchone()[0],
+                    "by_model": {f'{r["model"]}:{r["dim"]}': r["n"] for r in conn.execute(
+                        f"SELECT model, dim, COUNT(*) AS n FROM {table} GROUP BY model, dim")},
+                }
+        return out
+
+    def embed_missing(self, limit: int = 256) -> dict:
+        """Give a vector, under the model in use, to items and fragments saved while no model answered or under
+        another model. One batch per call; raw migration records are left to word search. Returns
+        ``{status, model, dim, embedded}``; ``embedded == 0`` with status ``available`` means nothing is left."""
+        probe = _batches(self.embedder, ["vector"])
+        if probe[0] is None:
+            return {"status": probe[1], "embedded": 0}
+        model, dim, _ = probe[0]
+        embedded = 0
+        for table, parent, body in _VECTOR_SPACES:
+            if embedded >= limit:
+                break
+            with self._transaction() as conn:
+                rows = conn.execute(f"""
+                    SELECT p.uri, {body} AS body, p.by_app, p.source_uri, p.created_at, p.recorded_from,
+                           p.valid_from, p.valid_to
+                    FROM {parent} p
+                    WHERE trim({body}) != ''{_raw_kinds_clause(parent)} AND NOT EXISTS (
+                        SELECT 1 FROM {table} v WHERE v.item_uri = p.uri AND v.model = ? AND v.dim = ?)
+                    LIMIT ?""", (model, dim, limit - embedded)).fetchall()
+            if not rows:
+                continue
+            data, status = _batches(self.embedder, [row["body"][:_VECTOR_TEXT_LIMIT] for row in rows])
+            if data is None or (data[0], data[1]) != (model, dim):
+                return {"status": status if data is None else "embedding_unavailable", "model": model, "dim": dim,
+                        "embedded": embedded}
+            with self._transaction(write=True) as conn:
+                for row, blob in zip(rows, data[2]):
+                    if conn.execute(f"SELECT 1 FROM {parent} WHERE uri = ?", (row["uri"],)).fetchone():
+                        save_vector(conn, table, row["uri"], model, dim, blob, tuple(row)[2:])
+            embedded += len(rows)
+        return {"status": "available", "model": model, "dim": dim, "embedded": embedded}
 
     def recall(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None) -> list[dict]:
         return self.recall_details(query, scope, kinds, as_of, limit, source_app=source_app)["hits"]

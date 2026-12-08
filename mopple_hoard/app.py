@@ -38,10 +38,23 @@ async def _lifespan(app: FastAPI):
     bank_routes = _optional_module(f"{__package__}.skillbank.routes")
     if bank_routes is not None:
         bank_routes.start_keeper(app)
+    filler = _start_filler(app, bank_routes)
     yield
+    if filler is not None:
+        filler.stop()
     keeper = getattr(app.state, "skill_keeper", None)
     if keeper is not None:
         keeper.stop()
+
+
+def _start_filler(app: FastAPI, bank_routes):
+    """Give vectors, in the background, to what was saved without one."""
+    module = _optional_module(f"{__package__}.store._filler")
+    if module is None or bank_routes is None or not module.enabled():
+        return None
+    filler = app.state.vector_filler = module.Filler(lambda: bank_routes.bank_of(app).store)
+    filler.start()
+    return filler
 
 
 def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -> FastAPI:
@@ -78,6 +91,16 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
         return health()
 
     app.add_api_route("/api/health", health, methods=["GET"])
+
+    def vectors() -> dict:
+        """How much of the store can be found by meaning, and what the background filler is doing."""
+        filler = getattr(app.state, "vector_filler", None)
+        bank_routes = _optional_module(f"{__package__}.skillbank.routes")
+        store = bank_routes.bank_of(app).store if bank_routes is not None else None
+        return {"coverage": store.vector_coverage() if store is not None else {},
+                "filler": dict(filler.state) if filler is not None else None}
+
+    app.add_api_route("/api/store/vectors", vectors, methods=["GET"])
     app.add_api_route("/api/agent/mopple_status", mopple_status, methods=["POST"])
     token_file = settings.data_dir / "mcp-token"
     read_or_create_token(token_file, min_len=16)

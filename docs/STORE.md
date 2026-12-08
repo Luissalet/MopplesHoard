@@ -87,3 +87,15 @@ it is the `recall_details` object. Reads also have `GET /api/store/item`, `/arou
 with `sphere`, `project` and `world` query parameters. Write operations accept the `Idempotency-Key`
 header or the JSON argument `idempotency_key`. Conflicting keys return HTTP 409 and invalid input returns
 HTTP 422.
+
+## Vectors for what was saved without one
+
+An import runs with no model, and a change of model leaves the old vectors behind. `Store.embed_missing(limit)`
+gives a vector, under the model in use, to the items and fragments that lack one; it works one batch per call and
+answers `{status, model, dim, embedded}`. Raw migration records (`brain-record`, `migration-record`, `migration`,
+`history`) are left to word search. Vectors of another model stay in the table: each row keeps its model and
+dimension, and a search only compares vectors of the model that embedded the query.
+
+While the app is up a background filler calls it in batches of 128 until nothing is left, then looks again every
+five minutes. `GET /api/store/vectors` shows, per table, how many rows have text and how many have a vector under
+each model, and what the filler is doing. `MOPPLE_VECTOR_FILLER=0` turns it off.
