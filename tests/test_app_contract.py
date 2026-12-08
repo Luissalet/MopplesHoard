@@ -47,6 +47,7 @@ def test_health_router_loading_and_agent_contract(tmp_path, monkeypatch):
         assert health["hoard_link"]["family"]
         assert health["modules"] == {
             "store": True, "brain": False, "embed": True, "tools": True, "catalog": False,
+            "skillbank": False,
         }
         assert client.get("/api/store/probe").json() == {"available": True}
         assert client.get("/api/brain/probe").status_code == 404

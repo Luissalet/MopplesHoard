@@ -1,0 +1,865 @@
+{
+ "facets": {
+  "domain": "Field of work",
+  "task": "Kind of job",
+  "tech": "Technology or tool",
+  "output": "What comes out",
+  "app": "Family app"
+ },
+ "tags": {
+  "web": {
+   "facet": "domain",
+   "es": "web",
+   "aliases": [
+    "website",
+    "pagina-web",
+    "landing",
+    "landing-page",
+    "sitio-web",
+    "website-design"
+   ]
+  },
+  "frontend": {
+   "facet": "domain",
+   "es": "frontend",
+   "aliases": [
+    "front-end",
+    "ui-code"
+   ]
+  },
+  "backend": {
+   "facet": "domain",
+   "es": "backend",
+   "aliases": [
+    "back-end",
+    "servidor",
+    "server",
+    "api-server"
+   ]
+  },
+  "design": {
+   "facet": "domain",
+   "es": "diseño",
+   "aliases": [
+    "diseno",
+    "visual-design",
+    "estetica"
+   ]
+  },
+  "ui": {
+   "facet": "domain",
+   "es": "interfaz de usuario",
+   "aliases": [
+    "ux",
+    "user-interface"
+   ]
+  },
+  "accessibility": {
+   "facet": "domain",
+   "es": "accesibilidad",
+   "aliases": [
+    "a11y",
+    "accesibilidad",
+    "wcag"
+   ]
+  },
+  "gamedev": {
+   "facet": "domain",
+   "es": "desarrollo de juegos",
+   "aliases": [
+    "game",
+    "games",
+    "juego",
+    "juegos",
+    "videojuego",
+    "videojuegos",
+    "game-dev"
+   ]
+  },
+  "3d": {
+   "facet": "domain",
+   "es": "3D",
+   "aliases": [
+    "three-d",
+    "mesh",
+    "malla"
+   ]
+  },
+  "3d-printing": {
+   "facet": "domain",
+   "es": "impresión 3D",
+   "aliases": [
+    "impresion-3d",
+    "slicer",
+    "slicing",
+    "imprimir"
+   ]
+  },
+  "animation": {
+   "facet": "domain",
+   "es": "animación",
+   "aliases": [
+    "animacion",
+    "motion",
+    "animar",
+    "animate",
+    "animado",
+    "animada",
+    "animated",
+    "animaciones",
+    "animations"
+   ]
+  },
+  "video": {
+   "facet": "domain",
+   "es": "vídeo",
+   "aliases": [
+    "clip",
+    "footage",
+    "edicion-de-video",
+    "video-editing"
+   ]
+  },
+  "audio": {
+   "facet": "domain",
+   "es": "audio",
+   "aliases": [
+    "sound",
+    "sonido",
+    "music",
+    "musica"
+   ]
+  },
+  "image": {
+   "facet": "domain",
+   "es": "imagen",
+   "aliases": [
+    "images",
+    "imagenes",
+    "photo",
+    "photos",
+    "foto",
+    "fotos",
+    "illustration",
+    "ilustracion"
+   ]
+  },
+  "data": {
+   "facet": "domain",
+   "es": "datos",
+   "aliases": [
+    "dataset",
+    "datasets",
+    "datos",
+    "analytics",
+    "analitica"
+   ]
+  },
+  "database": {
+   "facet": "domain",
+   "es": "bases de datos",
+   "aliases": [
+    "sql",
+    "db",
+    "base-de-datos",
+    "schema",
+    "esquema"
+   ]
+  },
+  "ai": {
+   "facet": "domain",
+   "es": "IA",
+   "aliases": [
+    "llm",
+    "llms",
+    "ml",
+    "machine-learning",
+    "ia"
+   ]
+  },
+  "agents": {
+   "facet": "domain",
+   "es": "agentes",
+   "aliases": [
+    "agent",
+    "agente",
+    "multi-agent",
+    "orchestration",
+    "orquestacion",
+    "subagent",
+    "subagents"
+   ]
+  },
+  "memory": {
+   "facet": "domain",
+   "es": "memoria",
+   "aliases": [
+    "memoria",
+    "knowledge-base",
+    "second-brain",
+    "cerebro"
+   ]
+  },
+  "prompting": {
+   "facet": "domain",
+   "es": "prompts",
+   "aliases": [
+    "prompt",
+    "prompts",
+    "prompt-engineering",
+    "context-engineering"
+   ]
+  },
+  "devops": {
+   "facet": "domain",
+   "es": "operaciones",
+   "aliases": [
+    "deploy",
+    "deployment",
+    "despliegue",
+    "infra",
+    "infrastructure"
+   ]
+  },
+  "security": {
+   "facet": "domain",
+   "es": "seguridad",
+   "aliases": [
+    "seguridad",
+    "vulnerability",
+    "vulnerabilities",
+    "auth",
+    "authentication"
+   ]
+  },
+  "writing": {
+   "facet": "domain",
+   "es": "escritura",
+   "aliases": [
+    "escritura",
+    "copy",
+    "copywriting",
+    "redaccion",
+    "prose",
+    "manuscript",
+    "manuscrito"
+   ]
+  },
+  "docs": {
+   "facet": "domain",
+   "es": "documentación",
+   "aliases": [
+    "documentation",
+    "documentacion",
+    "readme",
+    "manual"
+   ]
+  },
+  "research": {
+   "facet": "domain",
+   "es": "investigación",
+   "aliases": [
+    "investigacion",
+    "investigate",
+    "investigar",
+    "evidence",
+    "evidencia"
+   ]
+  },
+  "business": {
+   "facet": "domain",
+   "es": "negocio",
+   "aliases": [
+    "negocio",
+    "startup",
+    "sales",
+    "ventas",
+    "marketing",
+    "crm",
+    "fundraising",
+    "investors"
+   ]
+  },
+  "finance": {
+   "facet": "domain",
+   "es": "finanzas",
+   "aliases": [
+    "finanzas",
+    "ledger",
+    "accounting",
+    "contabilidad",
+    "budget",
+    "presupuesto",
+    "money",
+    "dinero"
+   ]
+  },
+  "education": {
+   "facet": "domain",
+   "es": "estudio y exámenes",
+   "aliases": [
+    "study",
+    "exam",
+    "examen",
+    "learning",
+    "aprendizaje",
+    "course",
+    "curso",
+    "estudiar",
+    "studying"
+   ]
+  },
+  "home": {
+   "facet": "domain",
+   "es": "casa",
+   "aliases": [
+    "household",
+    "casa",
+    "hogar",
+    "cooking",
+    "cocina",
+    "recipe",
+    "receta",
+    "recetas"
+   ]
+  },
+  "productivity": {
+   "facet": "domain",
+   "es": "productividad",
+   "aliases": [
+    "productividad",
+    "tasks",
+    "tareas",
+    "calendar",
+    "calendario",
+    "email",
+    "correo",
+    "inbox"
+   ]
+  },
+  "electronics": {
+   "facet": "domain",
+   "es": "electrónica",
+   "aliases": [
+    "electronica",
+    "wiring",
+    "cableado",
+    "pcb",
+    "arduino"
+   ]
+  },
+  "mobile": {
+   "facet": "domain",
+   "es": "móvil",
+   "aliases": [
+    "movil",
+    "android",
+    "ios",
+    "app-movil"
+   ]
+  },
+  "seo": {
+   "facet": "domain",
+   "es": "SEO",
+   "aliases": [
+    "search-ranking",
+    "posicionamiento"
+   ]
+  },
+  "review": {
+   "facet": "task",
+   "es": "revisión",
+   "aliases": [
+    "revision",
+    "revisar",
+    "audit",
+    "auditoria",
+    "critique",
+    "critica",
+    "code-review"
+   ]
+  },
+  "debugging": {
+   "facet": "task",
+   "es": "depuración",
+   "aliases": [
+    "debug",
+    "depurar",
+    "depuracion",
+    "bug",
+    "bugs",
+    "arreglar",
+    "troubleshooting"
+   ]
+  },
+  "testing": {
+   "facet": "task",
+   "es": "pruebas",
+   "aliases": [
+    "test",
+    "tests",
+    "pruebas",
+    "probar",
+    "qa",
+    "tdd",
+    "e2e",
+    "verification",
+    "verificacion",
+    "verificar"
+   ]
+  },
+  "planning": {
+   "facet": "task",
+   "es": "planificación",
+   "aliases": [
+    "plan",
+    "planificacion",
+    "planificar",
+    "roadmap",
+    "spec",
+    "specification",
+    "especificacion",
+    "scoping"
+   ]
+  },
+  "refactoring": {
+   "facet": "task",
+   "es": "refactorización",
+   "aliases": [
+    "refactor",
+    "refactorizar",
+    "cleanup",
+    "limpieza",
+    "simplify",
+    "simplificar"
+   ]
+  },
+  "migration": {
+   "facet": "task",
+   "es": "migración",
+   "aliases": [
+    "migracion",
+    "migrate",
+    "migrar",
+    "upgrade"
+   ]
+  },
+  "scraping": {
+   "facet": "task",
+   "es": "extracción web",
+   "aliases": [
+    "scrape",
+    "crawler",
+    "crawling",
+    "extraer",
+    "extraction",
+    "extraccion"
+   ]
+  },
+  "automation": {
+   "facet": "task",
+   "es": "automatización",
+   "aliases": [
+    "automatizacion",
+    "automate",
+    "automatizar",
+    "workflow",
+    "flujo",
+    "scheduled",
+    "cron"
+   ]
+  },
+  "performance": {
+   "facet": "task",
+   "es": "rendimiento",
+   "aliases": [
+    "rendimiento",
+    "optimization",
+    "optimizacion",
+    "optimize",
+    "optimizar",
+    "speed",
+    "profiling"
+   ]
+  },
+  "onboarding": {
+   "facet": "task",
+   "es": "toma de contacto",
+   "aliases": [
+    "codebase-onboarding",
+    "learn-repo",
+    "entender",
+    "understand",
+    "tour"
+   ]
+  },
+  "release": {
+   "facet": "task",
+   "es": "publicación",
+   "aliases": [
+    "publicacion",
+    "publish",
+    "publicar",
+    "launch",
+    "lanzamiento",
+    "ship"
+   ]
+  },
+  "handoff": {
+   "facet": "task",
+   "es": "traspaso",
+   "aliases": [
+    "traspaso",
+    "relevo",
+    "delegation",
+    "delegar",
+    "brief"
+   ]
+  },
+  "summarizing": {
+   "facet": "task",
+   "es": "resumen",
+   "aliases": [
+    "summary",
+    "resumen",
+    "resumir",
+    "digest",
+    "recap"
+   ]
+  },
+  "translation": {
+   "facet": "task",
+   "es": "traducción",
+   "aliases": [
+    "traduccion",
+    "translate",
+    "traducir",
+    "localization",
+    "i18n"
+   ]
+  },
+  "data-cleaning": {
+   "facet": "task",
+   "es": "limpieza de datos",
+   "aliases": [
+    "limpiar-datos",
+    "clean-data",
+    "wrangling",
+    "etl"
+   ]
+  },
+  "git": {
+   "facet": "task",
+   "es": "git",
+   "aliases": [
+    "commit",
+    "commits",
+    "merge",
+    "pull-request",
+    "github"
+   ]
+  },
+  "python": {
+   "facet": "tech",
+   "es": "Python",
+   "aliases": [
+    "py",
+    "pytest",
+    "pip"
+   ]
+  },
+  "javascript": {
+   "facet": "tech",
+   "es": "JavaScript",
+   "aliases": [
+    "js",
+    "node",
+    "nodejs",
+    "npm"
+   ]
+  },
+  "typescript": {
+   "facet": "tech",
+   "es": "TypeScript",
+   "aliases": [
+    "ts",
+    "tsx"
+   ]
+  },
+  "react": {
+   "facet": "tech",
+   "es": "React",
+   "aliases": [
+    "reactjs",
+    "jsx",
+    "nextjs"
+   ]
+  },
+  "html-css": {
+   "facet": "tech",
+   "es": "HTML y CSS",
+   "aliases": [
+    "html",
+    "css",
+    "tailwind",
+    "scss"
+   ]
+  },
+  "fastapi": {
+   "facet": "tech",
+   "es": "FastAPI",
+   "aliases": [
+    "starlette",
+    "uvicorn"
+   ]
+  },
+  "rust": {
+   "facet": "tech",
+   "es": "Rust",
+   "aliases": [
+    "cargo"
+   ]
+  },
+  "docker": {
+   "facet": "tech",
+   "es": "Docker",
+   "aliases": [
+    "container",
+    "containers",
+    "contenedor",
+    "contenedores",
+    "compose"
+   ]
+  },
+  "sqlite": {
+   "facet": "tech",
+   "es": "SQLite",
+   "aliases": [
+    "duckdb",
+    "postgres",
+    "postgresql"
+   ]
+  },
+  "unity": {
+   "facet": "tech",
+   "es": "Unity",
+   "aliases": [
+    "hdrp",
+    "urp",
+    "csharp"
+   ]
+  },
+  "godot": {
+   "facet": "tech",
+   "es": "Godot",
+   "aliases": [
+    "gdscript"
+   ]
+  },
+  "blender": {
+   "facet": "tech",
+   "es": "Blender",
+   "aliases": [
+    "bpy",
+    "geometry-nodes"
+   ]
+  },
+  "gsap": {
+   "facet": "tech",
+   "es": "GSAP",
+   "aliases": [
+    "scrolltrigger",
+    "greensock"
+   ]
+  },
+  "three-js": {
+   "facet": "tech",
+   "es": "three.js",
+   "aliases": [
+    "threejs",
+    "webgl",
+    "webgpu",
+    "r3f"
+   ]
+  },
+  "ffmpeg": {
+   "facet": "tech",
+   "es": "FFmpeg",
+   "aliases": [
+    "ffprobe"
+   ]
+  },
+  "obsidian": {
+   "facet": "tech",
+   "es": "Obsidian",
+   "aliases": [
+    "vault",
+    "boveda",
+    "wikilinks"
+   ]
+  },
+  "playwright": {
+   "facet": "tech",
+   "es": "Playwright",
+   "aliases": [
+    "browser-automation",
+    "headless",
+    "puppeteer"
+   ]
+  },
+  "comfyui": {
+   "facet": "tech",
+   "es": "ComfyUI",
+   "aliases": [
+    "comfy",
+    "diffusion",
+    "stable-diffusion"
+   ]
+  },
+  "mcp": {
+   "facet": "tech",
+   "es": "MCP",
+   "aliases": [
+    "model-context-protocol",
+    "connector",
+    "conector",
+    "connectors"
+   ]
+  },
+  "spreadsheet": {
+   "facet": "tech",
+   "es": "hojas de cálculo",
+   "aliases": [
+    "excel",
+    "xlsx",
+    "csv",
+    "sheet",
+    "sheets",
+    "hoja"
+   ]
+  },
+  "pdf": {
+   "facet": "tech",
+   "es": "PDF",
+   "aliases": [
+    "pdfs"
+   ]
+  },
+  "report": {
+   "facet": "output",
+   "es": "informe",
+   "aliases": [
+    "informe",
+    "reporte",
+    "dossier",
+    "write-up"
+   ]
+  },
+  "presentation": {
+   "facet": "output",
+   "es": "presentación",
+   "aliases": [
+    "presentacion",
+    "slides",
+    "diapositivas",
+    "deck",
+    "pitch-deck"
+   ]
+  },
+  "diagram": {
+   "facet": "output",
+   "es": "diagrama",
+   "aliases": [
+    "diagrama",
+    "flowchart",
+    "chart",
+    "grafico",
+    "canvas"
+   ]
+  },
+  "checklist": {
+   "facet": "output",
+   "es": "lista de comprobación",
+   "aliases": [
+    "check-list"
+   ]
+  },
+  "dashboard": {
+   "facet": "output",
+   "es": "panel",
+   "aliases": [
+    "panel",
+    "metrics",
+    "metricas",
+    "kpi"
+   ]
+  },
+  "document": {
+   "facet": "output",
+   "es": "documento",
+   "aliases": [
+    "documento",
+    "docx",
+    "memo"
+   ]
+  },
+  "skill": {
+   "facet": "output",
+   "es": "skill",
+   "aliases": [
+    "playbook",
+    "runbook"
+   ]
+  },
+  "faustus": {
+   "facet": "app",
+   "es": "Faustus",
+   "aliases": []
+  },
+  "hoards": {
+   "facet": "app",
+   "es": "Hoards",
+   "aliases": [
+    "hoard",
+    "hoardhub"
+   ]
+  },
+  "third-party": {
+   "facet": "app",
+   "es": "de terceros",
+   "aliases": [
+    "external",
+    "imported",
+    "externo"
+   ]
+  },
+  "golang": {
+   "facet": "tech",
+   "es": "Go",
+   "aliases": []
+  },
+  "voice": {
+   "facet": "domain",
+   "es": "voz",
+   "aliases": [
+    "voz",
+    "speech",
+    "tts",
+    "stt",
+    "dictation",
+    "dictado",
+    "transcription",
+    "transcripcion"
+   ]
+  },
+  "notes": {
+   "facet": "output",
+   "es": "notas",
+   "aliases": [
+    "notas",
+    "note-taking",
+    "apuntes"
+   ]
+  }
+ }
+}

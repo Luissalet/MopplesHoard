@@ -27,6 +27,7 @@ class Context:
         self.data_dir = Path(data_dir).resolve()
         self._store = store
         self._store_lock = Lock()
+        self._bank = None
 
     @property
     def store(self):
@@ -35,6 +36,17 @@ class Context:
                 module = component("store", "The Mopple store is not installed.")
                 self._store = module.open_store(self.data_dir, embedder=embed.provider())
             return self._store
+
+
+    @property
+    def bank(self):
+        store = self.store
+        with self._store_lock:
+            if self._bank is None:
+                module = component("skillbank", "The skill bank is not installed.")
+                picker = component("skillbank._embedder", "The skill bank is not installed.")
+                self._bank = module.open_bank(self.data_dir, embedder=picker.default_embedder(), store=store)
+            return self._bank
 
 
 def _missing(error: str) -> dict:

@@ -4,6 +4,14 @@
 
 Mopple is the local memory and knowledge service for the Hoard family. A Mopple instance exposes the feature modules available in its installation through FastAPI and reports their availability at `GET /api/health`. It serves the web client from `mopple_hoard/static/` when the client is built.
 
+## What it holds
+
+- **Library**: one search over stored items, documents and facts, by text, scope and date.
+- **Skills**: a bank of procedures for agents gathered from folders and public repositories, tagged by field, kind of job, technology, result and app. It recommends skills for a described need with the reason for each, records how they did, lists the needs nothing covered, and keeps reading its sources and looking for new ones in the background. See [the skill bank](docs/SKILLBANK.md).
+- **Brain**: a markdown vault with notes, wikilinks, bases, canvas and questions to the knowledge graph.
+- **Entities** and **Review**: people, projects and things with dated facts, and the facts waiting to be confirmed.
+- **Sources**: which modules of this instance are loaded.
+
 ## Run locally
 
 Use Python 3.11 or later. On Windows, run `Start.cmd` from the repository. It prepares the `.venv` environment and serves the app on `http://127.0.0.1:5255`.
@@ -21,7 +29,7 @@ The default data directory is `data/`. Set `MOPPLE_DATA_DIR` and `MOPPLE_PORT` t
 
 Clients such as Faustus can use the stdio MCP definition in `faustus-plugin.json`. Configure `python mcp_server.py` as the stdio command from the same Python environment. Start the Mopple instance before connecting. Set `MOPPLE_URL` for a custom address and `MOPPLE_DATA_DIR` or `MOPPLE_TOKEN_FILE` for the matching instance token.
 
-`GET /api/agent/tools` lists the live catalogue. `POST /api/agent/call` accepts a tool `name` and `arguments` with the bearer token from `<data-dir>/mcp-token`. The bridge calls the same API. The `mopple_status` tool returns service health and module availability.
+`GET /api/agent/tools` lists the live catalogue. `POST /api/agent/call` accepts a tool `name` and `arguments` with the bearer token from `<data-dir>/mcp-token`. The bridge calls the same API. The `mopple_status` tool returns service health and module availability. An agent that needs a procedure asks `mopple_skills_recommend` with the work it has to do, reads its pick with `mopple_skill_read` and reports the result with `mopple_skill_feedback`.
 
 ## Structure and license
 

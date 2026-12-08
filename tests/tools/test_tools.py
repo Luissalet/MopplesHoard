@@ -12,6 +12,8 @@ WORK = {"sphere": "work", "project": "test"}
 PLAN_NAMES = """
     recall ask remember fact relate around where recommend entity timeline note_read
     note_write ingest shelf review ratify catalog term query gaps
+    skills_recommend skills_search skill_read skill_feedback skills_tags skill_save skill_curate
+    skills_sources skills_gaps skills_grow skill_export
 """.split()
 
 
@@ -118,7 +120,6 @@ def test_catalogue_contains_plan_tools_and_embed_tools(tmp_path):
 @pytest.mark.parametrize(
     "name,args,message",
     [
-        ("recommend", {"context": {}}, "signals"),
         ("ingest", {"path_or_url": "https://example.invalid/test"}, "extraction"),
         ("shelf", {}, "shelf"),
         ("term", {"term": "orders"}, "term"),
@@ -144,6 +145,9 @@ def test_unbuilt_capabilities_have_specific_failures(tmp_path, name, args, messa
         ("note_write", {"path": "Notes/fixture.md", "content": "fixture"}),
         ("review", {}),
         ("catalog", {}),
+        ("recommend", {"context": {"need": "review a change"}}),
+        ("skills_recommend", {"need": "review a change"}),
+        ("skills_gaps", {}),
     ],
 )
 def test_optional_components_can_be_absent(tmp_path, monkeypatch, name, args):

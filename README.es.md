@@ -4,6 +4,14 @@
 
 Mopple es el servicio local de memoria y conocimiento de la familia Hoard. Cada instancia expone mediante FastAPI los módulos disponibles en su instalación e indica su estado en `GET /api/health`. Sirve la interfaz web desde `mopple_hoard/static/` cuando está compilada.
 
+## Qué contiene
+
+- **Biblioteca**: una búsqueda sobre ítems, documentos y hechos guardados, por texto, ámbito y fecha.
+- **Skills**: un banco de procedimientos para agentes recogidos de carpetas y repositorios públicos, etiquetados por ámbito, tipo de trabajo, tecnología, resultado y app. Recomienda skills para una necesidad descrita con el motivo de cada una, registra cómo funcionaron, lista las necesidades que nada cubrió y sigue leyendo sus fuentes y buscando otras nuevas en segundo plano. Ver [el banco de skills](docs/SKILLBANK.md).
+- **Cerebro**: una bóveda markdown con notas, wikilinks, bases, lienzo y preguntas al grafo de conocimiento.
+- **Entidades** y **Revisión**: personas, proyectos y cosas con hechos fechados, y los hechos pendientes de confirmar.
+- **Fuentes**: qué módulos de esta instancia están cargados.
+
 ## Arranque local
 
 Usa Python 3.11 o posterior. En Windows, ejecuta `Start.cmd` desde el repositorio. Prepara el entorno `.venv` y sirve la aplicación en `http://127.0.0.1:5255`.
@@ -21,7 +29,7 @@ El directorio de datos predeterminado es `data/`. Define `MOPPLE_DATA_DIR` y `MO
 
 Clientes como Faustus pueden usar la definición MCP por stdio de `faustus-plugin.json`. Configura `python mcp_server.py` como comando stdio desde el mismo entorno de Python. Arranca la instancia de Mopple antes de conectar. Define `MOPPLE_URL` si usas una dirección personalizada y `MOPPLE_DATA_DIR` o `MOPPLE_TOKEN_FILE` para localizar el token de esa instancia.
 
-`GET /api/agent/tools` enumera las herramientas disponibles. `POST /api/agent/call` recibe el `name` y los `arguments` de la herramienta con el token Bearer que se guarda en `<directorio-de-datos>/mcp-token`. El puente usa esa misma API. La herramienta `mopple_status` devuelve el estado del servicio y de los módulos.
+`GET /api/agent/tools` enumera las herramientas disponibles. `POST /api/agent/call` recibe el `name` y los `arguments` de la herramienta con el token Bearer que se guarda en `<directorio-de-datos>/mcp-token`. El puente usa esa misma API. La herramienta `mopple_status` devuelve el estado del servicio y de los módulos. Un agente que necesita un procedimiento pregunta a `mopple_skills_recommend` con el trabajo que tiene que hacer, lee la que elige con `mopple_skill_read` e informa del resultado con `mopple_skill_feedback`.
 
 ## Estructura y licencia
 

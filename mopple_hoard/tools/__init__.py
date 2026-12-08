@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import _brain as brain
 from . import _operations as op
+from . import _skills as skills
 from . import arguments as a
 
 __all__ = ["install_agent_routes"]
@@ -24,8 +25,8 @@ TOOLS = (
     ("mopple_relate", "Link artifact URIs / Enlazar referencias de artefactos", a.Relate, op.relate),
     ("mopple_around", "Explore linked neighbors / Explorar la vecindad de un enlace", a.Around, op.around),
     ("mopple_where", "Find an item's app and origin / Localizar app y origen de un ítem", a.Where, op.where),
-    ("mopple_recommend", "Recommend related knowledge / Recomendar conocimiento relacionado", a.Recommend,
-     op.unavailable("The recommendation engine and usage signals are not installed.")),
+    ("mopple_recommend", "Recommend knowledge and skills for a situation / Recomendar conocimiento y skills", a.Recommend,
+     skills.related),
     ("mopple_entity", "Read an entity and its facts / Consultar una entidad y sus hechos", a.Entity, op.entity),
     ("mopple_timeline", "Read an entity timeline / Consultar la cronología de una entidad", a.Timeline, brain.timeline),
     ("mopple_note_read", "Read a vault note / Leer una nota de la bóveda", a.NoteRead, brain.note_read),
@@ -42,6 +43,25 @@ TOOLS = (
      op.unavailable("The reviewed SQL query service is not installed.")),
     ("mopple_gaps", "List missing knowledge / Enumerar carencias de conocimiento", a.Gaps,
      op.unavailable("The knowledge gap registry is not installed.")),
+    ("mopple_skills_recommend", "Recommend skills for a described need / Recomendar skills para una necesidad", a.SkillsRecommend,
+     skills.recommend),
+    ("mopple_skills_search", "Browse the skill bank by text, tags, category / Buscar skills por texto y etiquetas", a.SkillsSearch,
+     skills.search),
+    ("mopple_skill_read", "Read a skill or one of its files / Leer una skill o uno de sus ficheros", a.SkillRead, skills.read),
+    ("mopple_skill_feedback", "Report how a skill did: used, helpful, unhelpful / Valorar una skill usada", a.SkillFeedback,
+     skills.feedback),
+    ("mopple_skills_tags", "List skill tags by facet with counts / Listar etiquetas de skills por faceta", a.SkillsTags, skills.tags),
+    ("mopple_skill_save", "Write a new skill into the bank / Escribir una skill nueva en el banco", a.SkillSave, skills.save),
+    ("mopple_skill_curate", "Shelve, retire or retag a skill / Aprobar, retirar o reetiquetar una skill", a.SkillCurate,
+     skills.curate),
+    ("mopple_skills_sources", "List, add, rescan or remove skill sources / Gestionar fuentes de skills", a.SkillsSources,
+     skills.sources),
+    ("mopple_skills_gaps", "List needs no skill served, with bank totals / Necesidades sin skill y totales", a.SkillsGaps,
+     skills.gaps),
+    ("mopple_skills_grow", "Rescan sources and look for new skills now / Reescanear y buscar skills nuevas", a.Arguments,
+     skills.grow),
+    ("mopple_skill_export", "Copy a skill into a folder as SKILL.md / Exportar una skill a una carpeta", a.SkillExport,
+     skills.export),
     ("embed_texts", "Embed a batch of texts / Generar vectores para un lote de textos", a.EmbedTexts, op.embed_texts),
     ("embed_query", "Embed a search query / Generar el vector de una consulta", a.EmbedQuery, op.embed_query),
     ("embed_status", "Check the embedding model / Consultar el estado del modelo vectorial", a.Arguments, op.embed_status),

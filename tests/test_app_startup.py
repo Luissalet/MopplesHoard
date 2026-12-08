@@ -97,7 +97,7 @@ def test_cli_startup_http_agent_and_stdio_isolate_two_data_dirs(tmp_path):
 
             catalogue = http_a.get("/api/agent/tools").json()["tools"]
             health = http_a.get("/api/health").json()
-            assert set(health["modules"]) == {"store", "brain", "embed", "tools", "catalog"}
+            assert set(health["modules"]) == {"store", "brain", "embed", "tools", "catalog", "skillbank"}
             assert all(isinstance(value, bool) for value in health["modules"].values())
             asyncio.run(asyncio.wait_for(check_stdio(profile_a, port_a, catalogue, health), timeout=PROCESS_START_TIMEOUT))
 

@@ -1,5 +1,6 @@
 """Assemble the HTTP app and any available feature routers."""
 
+from contextlib import asynccontextmanager
 from importlib import import_module
 from pathlib import Path
 from types import ModuleType
@@ -13,7 +14,7 @@ from .hoard_link.service import install_spa
 from .hoard_link.tokens import check_bearer, read_or_create_token, read_token
 from .settings import get_settings
 
-MODULES = ("store", "brain", "embed", "tools", "catalog")
+MODULES = ("store", "brain", "embed", "tools", "catalog", "skillbank")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
@@ -26,9 +27,21 @@ def _optional_module(module_name: str) -> ModuleType | None:
         return None
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    """Run the skill bank's background growth cycle while the app is up."""
+    bank_routes = _optional_module(f"{__package__}.skillbank.routes")
+    if bank_routes is not None:
+        bank_routes.start_keeper(app)
+    yield
+    keeper = getattr(app.state, "skill_keeper", None)
+    if keeper is not None:
+        keeper.stop()
+
+
 def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -> FastAPI:
     settings = get_settings(data_dir, port)
-    app = FastAPI(title=NAME, version=__version__)
+    app = FastAPI(title=NAME, version=__version__, lifespan=_lifespan)
     app.state.settings = settings
 
     modules = {}
@@ -75,7 +88,9 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
     family.install_fastapi(
         app, APP_ID, str(settings.data_dir), token=False,
         instructions="Use the available Mopple tools for this instance. "
-        "mopple_status reports which modules are loaded.",
+        "mopple_status reports which modules are loaded. "
+        "Before a kind of work you have no procedure for, ask mopple_skills_recommend with the work to do, "
+        "read your pick with mopple_skill_read, follow it, and report how it went with mopple_skill_feedback.",
     )
     install_spa(app, STATIC_DIR, copilot=False)
     return app

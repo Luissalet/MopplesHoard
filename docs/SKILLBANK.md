@@ -1,0 +1,133 @@
+# Skill bank
+
+A skill is a written procedure an agent follows to do one kind of work well: a `SKILL.md` with a name, a description
+that says when to use it, and the steps. The bank gathers skills from many places, tags them, recommends them for a
+described need, records how each one did, and keeps looking for more.
+
+Package `mopple_hoard/skillbank/`, screen **Skills**, routes `/api/skillbank/*`, agent tools `mopple_skill*`.
+Data lives in `<data-dir>/skillbank/`: `skills.db`, `cache/<source>/` (unpacked repositories) and `own/<slug>/`
+(skills written here).
+
+## Sources
+
+| Kind | Location | What is read |
+|---|---|---|
+| `folder` | A folder on this computer | Every `SKILL.md` (it owns its folder and support files), plus the markdown files of folders named `skills`, `commands`, `agents`, `rules` or `prompts` that carry `name` and `description` front matter. `.claude`, `.cursor`, `.agents`, `.codex` and `.github` are entered; other dot-folders, `node_modules` and build output are not. |
+| `github` | `owner/repo`, a repository address, optionally `@ref` and `:subpath` | The repository archive, unpacked into the cache without images, archives or files above 1 MiB, then read as a folder. The commit is recorded and each skill links to its file at that commit. |
+
+Scanning is incremental: a file whose SHA-256 has not changed is skipped. A skill whose file disappears is marked
+missing and stops being suggested; it returns when the file does. Removing a source retires its skills instead of
+deleting them. One failing source never stops the others.
+
+Each skill keeps where it came from, its licence and what the licence allows:
+
+| Reuse | Meaning | Licences |
+|---|---|---|
+| `free` | May be copied with its notice | MIT, Apache-2.0, BSD, MPL-2.0, CC-BY, CC0, Unlicense, `own` |
+| `reference` | Learn from it, do not copy | GPL, AGPL, LGPL, CC-BY-SA, CC-BY-NC |
+| `check` | Nobody has looked | anything else, or none found |
+
+The licence is taken from the skill's front matter, then a licence file next to it, then the source's.
+
+Text that tries to override instructions, pipes a remote script into a shell, asks to send secrets or hides things
+from the person is flagged. A flagged skill is stored, shown with a warning and ranked lower.
+
+## States
+
+`candidate` (arrived, not reviewed) → `shelved` (reviewed) → `retired` (kept, never suggested). A source decides
+the state its skills arrive in. Curation (state, category, tags added or removed) survives rescans.
+
+Two skills with the same name from different sources are both kept (`name--source`). A skill whose text is nearly
+the same as an older or more trusted one points at it as `duplicate_of` and is left out of lists and suggestions.
+
+## Tags
+
+A curated core with five facets — field, kind of job, technology, result, app — where every tag has its spellings
+in English and Spanish (`_data/tags.json`), and an open tail: whatever else authors wrote, in tag form.
+
+- Author tags are mapped to the core tag they spell (`impresion-3d` → `3d-printing`).
+- Core tags named in the skill's name, description or triggers are added as inferred tags.
+- Words of the skill's own name that at least two other skills carry as tags are added as inferred tags.
+- Inferred tags weigh less than author or curated ones when ranking.
+
+## Recommending
+
+`recommend(need)` builds one ranked pool from independent signals:
+
+| Signal | Source |
+|---|---|
+| `text` | Full-text match over name, description, tags and body. The words of the need are joined by every spelling of the tags they name, so a need written in Spanish reaches a skill written in English. |
+| `tags` | Tags the need names that the skill carries, rarer tags counting more. |
+| `name` | The skill's own name says a word of the need, or one of its spellings. |
+| `meaning` | Cosine similarity between the need and the skill's name, description and tags, when an embedding model is available. |
+
+A skill's strength blends how much of the need its headline covers with the signal's score, fades with its position
+inside the signal, and grows when other signals propose it too. It is then weighted by the skill's record:
+
+- **Trust**: share of good outcomes, pulled toward the source's prior (0.7 for an own library, 0.5 otherwise) until
+  there is enough feedback: `(helpful + 4·prior) / (helpful + unhelpful + 4)`.
+- **Structure**: how complete it is as a written procedure.
+- **State**, a small bonus when the skill is tagged for the asking app, and a penalty when flagged.
+
+Weak proposals are cut relative to the strongest one, near-identical headlines are suggested once, and at most
+`limit` survive. Every suggestion carries its reason (`why`: signals, matched tags, matched words).
+
+If nothing covers at least a third of the need (and no close match by meaning exists), the need is stored as a
+**gap**. Gaps count how often they were asked and close when a skill later gets helpful feedback for the same need.
+
+The embedding model is this instance's own (`MOPPLE_EMBED_URL`, `MOPPLE_EMBED_MODEL`) when configured, else the
+family's shared one through the hub; `MOPPLE_FAMILY_EMBED=0` turns the second off. Without a model the bank works
+with the other three signals and says so (`meaning: "no_model"`).
+
+## Feedback
+
+`feedback(slug, outcome)` with `used`, `helpful` or `unhelpful`. Suggestions (`served`) and reads (`opened`) are
+logged automatically. Outcomes move trust, and trust moves both the order of the bank and future suggestions.
+
+## Growth
+
+While the app runs, a background keeper repeats a cycle every `rescan_hours` (12 by default; first run five
+minutes after start):
+
+1. Rescan every watched source.
+2. Bring the meaning index up to date.
+3. If `discovery_feed` is on, ask the family's discovery app for the repositories it has registered, look at up to
+   `discovery_batch` not seen before, and add as a `candidate` source each one that holds skills.
+
+`POST /api/skillbank/grow` or the tool `mopple_skills_grow` runs a cycle now. `MOPPLE_SKILLS_KEEPER=0` disables
+the background keeper.
+
+Every skill is also stored in the general store as `hoard://mopple/skill/<slug>` (kind `skill`), so
+`mopple_recall` finds skills next to notes and documents, and `mopple_recommend` answers a situation with both.
+
+## Agent tools
+
+| Tool | Use |
+|---|---|
+| `mopple_skills_recommend` | Skills for a described need, with reasons. Arguments: `need`, `app`, `actor`, `limit`, `include_candidates`. |
+| `mopple_skills_search` | Browse by `query`, `tags`, `category`, `state`, `source`, `app`. |
+| `mopple_skill_read` | The whole skill, or one support `file`. |
+| `mopple_skill_feedback` | `outcome`: `used`, `helpful`, `unhelpful`; optional `need` and `note`. |
+| `mopple_skills_tags` | Tags in use by `facet`, with counts; `lang` `en` or `es`. |
+| `mopple_skill_save` | Write a new skill into the bank (`name`, `description`, `body`, `tags`, `category`, `apps`). |
+| `mopple_skill_curate` | Change `state` or `category`, add or remove tags, set `duplicate_of`. |
+| `mopple_skills_sources` | `action`: `list`, `add` (`kind`, `location`), `scan` (one `source_id` or all), `remove`. |
+| `mopple_skills_gaps` | Needs nothing served, plus the bank's totals. |
+| `mopple_skills_grow` | Run a growth cycle now. |
+| `mopple_skill_export` | Copy a skill with its files into `folder/<slug>/` as a `SKILL.md` agent tools read. |
+| `mopple_recommend` | Skills and stored knowledge for a situation (`context.need`, `context.app`). |
+
+The intended loop for an agent: recommend → read the one it picks → follow it → feedback.
+
+## HTTP
+
+`GET /stats`, `GET /skills`, `GET /skills/{slug}`, `GET /skills/{slug}/file`, `POST /recommend`,
+`POST /skills/{slug}/feedback`, `PATCH /skills/{slug}`, `POST /skills`, `POST /skills/{slug}/export`, `GET /tags`,
+`GET /sources`, `POST /sources`, `POST /sources/{id}/scan`, `DELETE /sources/{id}`, `GET /gaps`,
+`POST /gaps/close`, `POST /grow`, `PUT /settings`, all under `/api/skillbank`.
+
+## Acknowledgement
+
+The single ranked pool with cross-signal agreement and relative pruning, the trust score moved by feedback, the
+hash-based incremental ingestion and the near-copy marking follow ideas from the MIT-licensed project
+`ClaudioDrews/memory-os`. No code was copied.

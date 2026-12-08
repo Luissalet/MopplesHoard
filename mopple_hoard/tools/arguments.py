@@ -173,3 +173,86 @@ class EmbedTexts(Arguments):
 class EmbedQuery(Arguments):
     text: str
     normalize: bool = True
+
+
+Outcome = Literal["used", "helpful", "unhelpful"]
+SkillState = Literal["candidate", "shelved", "retired"]
+
+
+class SkillsRecommend(Arguments):
+    need: Text = Field(validation_alias=AliasChoices("need", "task", "query"))
+    app: str = ""
+    actor: str = ""
+    limit: Annotated[int, Field(ge=1, le=25)] = 5
+    include_candidates: bool = True
+
+
+class SkillsSearch(Arguments):
+    query: str = ""
+    tags: list[Text] = []
+    category: str = ""
+    state: Literal["", "candidate", "shelved", "retired"] = ""
+    source: str = ""
+    app: str = ""
+    limit: Limit = 20
+    offset: Annotated[int, Field(ge=0)] = 0
+
+
+class SkillRead(Arguments):
+    slug: Text
+    file: str = ""
+    actor: str = ""
+    app: str = ""
+
+
+class SkillFeedback(Arguments):
+    slug: Text
+    outcome: Outcome
+    need: str = ""
+    note: str = ""
+    actor: str = ""
+    app: str = ""
+
+
+class SkillsTags(Arguments):
+    facet: str = ""
+    lang: Literal["en", "es"] = "en"
+    limit: Annotated[int, Field(ge=1, le=1000)] = 200
+
+
+class SkillSave(Arguments):
+    name: Text
+    description: Text
+    body: Text
+    tags: list[Text] = []
+    category: str = ""
+    apps: list[Text] = []
+
+
+class SkillCurate(Arguments):
+    slug: Text
+    state: SkillState | None = None
+    category: str | None = None
+    add_tags: list[Text] = []
+    remove_tags: list[Text] = []
+    duplicate_of: str | None = None
+
+
+class SkillsSources(Arguments):
+    action: Literal["list", "add", "scan", "remove"] = "list"
+    kind: Literal["folder", "github"] | None = None
+    location: str = ""
+    label: str = ""
+    license: str = ""
+    state: Literal["candidate", "shelved"] = "candidate"
+    source_id: str = ""
+    force: bool = False
+
+
+class SkillsGaps(Arguments):
+    limit: Limit = 30
+
+
+class SkillExport(Arguments):
+    slug: Text
+    folder: Text

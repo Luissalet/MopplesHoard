@@ -2,8 +2,8 @@
   "schema": 1,
   "id": "mopple",
   "name": "Mopple's Hoard",
-  "purpose": "Local memory and knowledge service with module discovery, a shared agent API, and a stdio bridge.",
-  "capabilities": ["module-health", "agent-catalog", "stdio-mcp", "isolated-instances"],
+  "purpose": "Local memory and knowledge service: library, knowledge graph, and a bank of agent skills that recommends procedures for a need.",
+  "capabilities": ["module-health", "agent-catalog", "stdio-mcp", "isolated-instances", "skill-bank"],
   "x-family": {
     "isolated_instance": {
       "data_env": "MOPPLE_DATA_DIR",

@@ -35,7 +35,8 @@ first version is assembled. Full plan: `the project plan`.
 | `mopple_hoard/brain/`, `tests/brain/`, `docs/BRAIN.md` | Port of the second-brain engine (vault, notes, entities, bitemporal relations, extract, wiki, bases, canvas, graph ask) | brain |
 | `mopple_hoard/embed/`, `mopple_hoard/tools/`, `tests/tools/`, `tests/embed/` | Embedding service (`embed_texts`, `embed_query`, `embed_status`) and the `mopple_*` agent tools | tools |
 | `mopple_hoard/catalog/`, `tests/catalog/`, `docs/CATALOG.md` | Read-only catalog of declared SQLite/DuckDB sources: schema, keys, deterministic profiling. No model calls | catalog |
-| `client/` | Screens: Library, Brain, Entities, Review, Sources | ui |
+| `mopple_hoard/skillbank/`, `mopple_hoard/tools/_skills.py`, `tests/skillbank/`, `docs/SKILLBANK.md` | Skill bank: sources, tags, recommendation, feedback, gaps, background growth | skillbank |
+| `client/` | Screens: Library, Skills, Brain, Entities, Review, Sources | ui |
 
 Hoard Hub repo (space `hoardlink`): `hoard_link/fam_know.py` + Node twin + service registration (task know-client);
 knowledge-store scanner + `x-knowledge` manifest block (task scanner).
