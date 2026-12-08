@@ -44,6 +44,7 @@ export interface Skill extends SkillSummary {
   triggers: string[];
   copies: string[];
   version: string;
+  review: { model: string; procedure: boolean; quality: number; reason: string } | null;
 }
 
 export interface TagCount {
@@ -92,6 +93,7 @@ export interface Stats {
   sources: number;
   tags: number;
   open_gaps: number;
+  unread_candidates: number;
   recommendations: number;
   feedback: number;
   meaning_search: boolean;
@@ -150,3 +152,5 @@ export const grow = () => send<Record<string, unknown>>('POST', `${BASE}/grow`);
 export const saveSettings = (change: Partial<Stats['settings']>) => send<Stats['settings']>('PUT', `${BASE}/settings`, change);
 export const loadGaps = (signal?: AbortSignal) => getJson<{ gaps: Gap[] }>(`${BASE}/gaps`, signal);
 export const closeGap = (need: string) => send<{ closed: boolean }>('POST', `${BASE}/gaps/close`, { need });
+export const reviewCandidates = (limit = 25) =>
+  send<{ read: number; shelved: string[]; kept: number; failed: number; stopped: string; left: number }>('POST', `${BASE}/review?limit=${limit}`);

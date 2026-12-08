@@ -124,3 +124,8 @@ def related(context, args):
     hits = context.store.recall(need, scope=scope, limit=args.limit)
     out["knowledge"] = [h for h in hits if h.get("kind") != "skill"]
     return out
+
+
+def review(context, args):
+    module = component("skillbank._review", "The skill bank review is not installed.")
+    return {"ok": True, **module.review(_bank(context), limit=args.limit)}

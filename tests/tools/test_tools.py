@@ -13,7 +13,7 @@ PLAN_NAMES = """
     recall ask remember fact relate around where recommend entity timeline note_read
     note_write ingest shelf review ratify catalog term query gaps
     skills_recommend skills_search skill_read skill_feedback skills_tags skill_save skill_curate
-    skills_sources skills_gaps skills_grow skill_export
+    skills_sources skills_gaps skills_grow skill_export skills_review
 """.split()
 
 

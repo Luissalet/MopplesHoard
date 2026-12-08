@@ -100,6 +100,7 @@ class SettingsIn(Input):
     rescan_hours: float | None = None
     discovery_feed: bool | None = None
     discovery_batch: int | None = None
+    review_batch: int | None = None
 
 
 class ExportIn(Input):
@@ -235,6 +236,13 @@ def grow(request: Request) -> dict:
     if keeper is not None:
         keeper.last = report
     return report
+
+
+@router.post("/review")
+def review_candidates(request: Request, limit: int = Query(25, ge=1, le=200)) -> dict:
+    """Have the local model read candidates nobody has read yet."""
+    from ._review import review
+    return review(_bank(request), limit=limit)
 
 
 @router.put("/settings")

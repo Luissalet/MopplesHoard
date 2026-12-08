@@ -103,11 +103,16 @@ def discover(bank, *, call=None, fetch_json=get_json, batch: int | None = None) 
     return report
 
 
-def cycle(bank, *, call=None, fetch_json=get_json) -> dict:
-    """One growth cycle: rescan what is watched, then look for new places."""
+def cycle(bank, *, call=None, fetch_json=get_json, chat=None) -> dict:
+    """One growth cycle: rescan what is watched, look for new places, and have the local model read new
+    candidates. ``chat=False`` skips the reading."""
     report = {"scan": bank.scan(), "meaning": bank.index_meaning()}
     if bank.settings()["discovery_feed"]:
         report["discovery"] = discover(bank, call=call, fetch_json=fetch_json)
+    batch = bank.settings()["review_batch"]
+    if batch and chat is not False:
+        from ._review import review
+        report["review"] = review(bank, chat=chat, limit=batch)
     return report
 
 

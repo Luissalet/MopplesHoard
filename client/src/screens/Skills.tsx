@@ -119,6 +119,13 @@ function Detail({ slug, need, onChanged }: { slug: string; need: string; onChang
           <span data-reuse={skill.reuse}>{skill.license || t('no licence found')} · {t(REUSE_LABEL[skill.reuse])}</span>
           {skill.origin_url && <a className="fs-link" href={skill.origin_url} target="_blank" rel="noreferrer">{t('Original')}</a>}
         </p>
+        {skill.review && (
+          <p className="fs-muted" data-testid="skill-review">
+            {t('First reading by the local model')}: {skill.review.quality}/5
+            {!skill.review.procedure && ` · ${t('not a procedure')}`}
+            {skill.review.reason && ` · ${skill.review.reason}`}
+          </p>
+        )}
         {skill.flags.length > 0 && (
           <p className="fs-notice" data-tone="warning" data-testid="skill-flags">
             <AlertTriangle size={14} aria-hidden /> {t('Read before following it. The text contains: {flags}', { flags: skill.flags.join(', ') })}
@@ -347,6 +354,14 @@ function Sources({ stats, onChanged }: { stats: Stats | null; onChanged: () => v
         <Button type="submit" variant="primary" icon={Plus} label={t('Add and read')} loading={busy.startsWith('add:')} disabled={!location.trim()} testId="source-add" />
         <Button icon={Sprout} label={t('Look for new skills now')} title={t('Reads every watched source again and checks newly discovered repositories')}
           loading={busy === 'grow'} onClick={() => run('grow', async () => { await api.grow(); return t('Done.'); })} testId="source-grow" />
+        {stats && stats.unread_candidates > 0 && (
+          <Button icon={BookMarked} label={t('Read {n} candidates with the local model', { n: stats.unread_candidates })}
+            title={t('Shelves the complete, free to reuse ones and tags them all; nothing is retired')} loading={busy === 'review'}
+            onClick={() => run('review', async () => {
+              const r = await api.reviewCandidates(25);
+              return r.stopped ? t('The local model did not answer.') : t('{n} read, {s} shelved, {l} left', { n: r.read, s: r.shelved.length, l: r.left });
+            })} testId="source-review" />
+        )}
       </form>
       {suggested.length > 0 && (
         <p className="mp-tags" data-testid="source-suggested">

@@ -41,6 +41,18 @@ the state its skills arrive in. Curation (state, category, tags added or removed
 Two skills with the same name from different sources are both kept (`name--source`). A skill whose text is nearly
 the same as an older or more trusted one points at it as `duplicate_of` and is left out of lists and suggestions.
 
+## First reading by the local model
+
+Candidates nobody has read at their current text are read by the family's local model, asked through the hub. For
+each one it says whether it is a reusable procedure, how complete it is (1 to 5), a category and tags from the
+core vocabulary. A procedure rated 4 or more that is free to reuse and not flagged is shelved; everything else
+stays a candidate, and nothing is retired. The verdict and its reason are kept with the skill. A skill whose text
+changes is read again. The skill text is handed over as material to assess, and only a well-formed verdict with
+known tags is accepted.
+
+`POST /api/skillbank/review?limit=` or the tool `mopple_skills_review` reads a batch now; each growth cycle reads
+`review_batch` (40 by default; 0 turns it off).
+
 ## Tags
 
 A curated core with five facets — field, kind of job, technology, result, app — where every tag has its spellings
@@ -99,6 +111,8 @@ minutes after start):
 3. If `discovery_feed` is on, ask the family's discovery app for the repositories it has registered, look at up to
    `discovery_batch` not seen before, and add as a `candidate` source each one that holds skills.
 
+4. Have the local model read up to `review_batch` unread candidates.
+
 `POST /api/skillbank/grow` or the tool `mopple_skills_grow` runs a cycle now. `MOPPLE_SKILLS_KEEPER=0` disables
 the background keeper.
 
@@ -119,6 +133,7 @@ Every skill is also stored in the general store as `hoard://mopple/skill/<slug>`
 | `mopple_skills_sources` | `action`: `list`, `add` (`kind`, `location`), `scan` (one `source_id` or all), `remove`. |
 | `mopple_skills_gaps` | Needs nothing served, plus the bank's totals. |
 | `mopple_skills_grow` | Run a growth cycle now. |
+| `mopple_skills_review` | Have the local model read up to `limit` unread candidates. |
 | `mopple_skill_export` | Copy a skill with its files into `folder/<slug>/` as a `SKILL.md` agent tools read. |
 | `mopple_recommend` | Skills and stored knowledge for a situation (`context.need`, `context.app`). |
 
@@ -129,7 +144,7 @@ The intended loop for an agent: recommend → read the one it picks → follow i
 `GET /stats`, `GET /skills`, `GET /skills/{slug}`, `GET /skills/{slug}/file`, `POST /recommend`,
 `POST /skills/{slug}/feedback`, `PATCH /skills/{slug}`, `POST /skills`, `POST /skills/{slug}/export`, `GET /tags`,
 `GET /sources`, `POST /sources`, `POST /sources/{id}/scan`, `DELETE /sources/{id}`, `GET /gaps`,
-`POST /gaps/close`, `POST /grow`, `PUT /settings`, all under `/api/skillbank`.
+`POST /gaps/close`, `POST /grow`, `POST /review`, `PUT /settings`, all under `/api/skillbank`.
 
 ## Acknowledgement
 

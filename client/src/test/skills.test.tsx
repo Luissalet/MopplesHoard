@@ -25,10 +25,10 @@ const review: SkillSummary = {
 };
 const risky: SkillSummary = { ...review, slug: 'risky', name: 'risky', state: 'candidate', flags: ['pipes-remote-script'], reuse: 'check', license: '', source_label: 'someone/pack' };
 const stats = {
-  skills: 2, shelved: 1, candidates: 1, copies: 0, flagged: 1, sources: 1, tags: 2, open_gaps: 1, recommendations: 0, feedback: 0,
+  skills: 2, shelved: 1, candidates: 1, copies: 0, flagged: 1, sources: 1, tags: 2, open_gaps: 1, unread_candidates: 1, recommendations: 0, feedback: 0,
   meaning_search: false, categories: { engineering: 2 }, settings: { rescan_hours: 12, discovery_feed: true, discovery_batch: 15 },
 };
-const detail = (s: SkillSummary) => ({ ...s, body: '## Procedure\n\n1. Read the diff.\n', files: [{ path: 'references/severity.md', bytes: 30 }], triggers: [], copies: [], version: '1.0.0' });
+const detail = (s: SkillSummary) => ({ ...s, body: '## Procedure\n\n1. Read the diff.\n', files: [{ path: 'references/severity.md', bytes: 30 }], triggers: [], copies: [], version: '1.0.0', review: { model: 'local', procedure: true, quality: 4, reason: 'Clear steps.' } });
 
 function routes(extra: Record<string, unknown> = {}) {
   return {
@@ -60,6 +60,7 @@ describe('Skills', () => {
     expect(q('[data-testid="skill-detail"]').textContent).toContain('Licence not checked');
     expect(q('[data-testid="skill-body"]').textContent).toContain('Read the diff.');
     expect(q('[data-testid="skill-shelve"]')).toBeTruthy();
+    expect(q('[data-testid="skill-review"]').textContent).toContain('4/5 · Clear steps.');
   });
 
   it('recommends for a need, explains why, records feedback and reports a gap', async () => {
@@ -98,6 +99,7 @@ describe('Skills', () => {
           : { sources: [source], suggested: [{ kind: 'github', location: 'a/b', label: 'A pack' }] },
       '/api/skillbank/gaps': { gaps: [{ need: 'hacer la renta', app: '', hits: 2, best_slug: '', last_at: '' }] },
       '/api/skillbank/gaps/close': { closed: true },
+      '/api/skillbank/review': { read: 1, shelved: ['risky'], kept: 0, failed: 0, stopped: '', left: 0 },
     }));
     setLang('es');
     view = await mount(<SkillsScreen />);
@@ -110,6 +112,10 @@ describe('Skills', () => {
     const post = calls.find((c) => c.url === '/api/skillbank/sources' && c.init?.method === 'POST')!;
     expect(JSON.parse(String(post.init?.body))).toEqual({ kind: 'github', location: 'a/b', label: 'A pack' });
     expect(q('[data-testid="source-note"]').textContent).toBe('a/b: 3 skills añadidas');
+
+    await click(q('[data-testid="source-review"]'));
+    await settle();
+    expect(q('[data-testid="source-note"]').textContent).toBe('1 leídas, 1 aprobadas, quedan 0');
 
     await click(q('[data-testid="skills-tab-gaps"]'));
     await settle();

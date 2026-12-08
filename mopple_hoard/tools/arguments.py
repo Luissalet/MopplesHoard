@@ -256,3 +256,7 @@ class SkillsGaps(Arguments):
 class SkillExport(Arguments):
     slug: Text
     folder: Text
+
+
+class SkillsReview(Arguments):
+    limit: Annotated[int, Field(ge=1, le=200)] = 25

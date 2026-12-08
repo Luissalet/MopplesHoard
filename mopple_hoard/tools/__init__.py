@@ -60,6 +60,8 @@ TOOLS = (
      skills.gaps),
     ("mopple_skills_grow", "Rescan sources and look for new skills now / Reescanear y buscar skills nuevas", a.Arguments,
      skills.grow),
+    ("mopple_skills_review", "Have the local model read unread candidates / Que el modelo local lea candidatas", a.SkillsReview,
+     skills.review),
     ("mopple_skill_export", "Copy a skill into a folder as SKILL.md / Exportar una skill a una carpeta", a.SkillExport,
      skills.export),
     ("embed_texts", "Embed a batch of texts / Generar vectores para un lote de textos", a.EmbedTexts, op.embed_texts),

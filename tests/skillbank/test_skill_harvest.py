@@ -46,11 +46,11 @@ def test_rate_limit_stops_the_cycle_without_marking_the_repository(tmp_path):
 def test_cycle_respects_the_switch_and_an_unreachable_hub(tmp_path):
     bank = open_bank(tmp_path)
     bank.configure(discovery_feed=False)
-    assert "discovery" not in _harvest.cycle(bank, call=_call)
+    assert "discovery" not in _harvest.cycle(bank, call=_call, chat=False)
     bank.configure(discovery_feed=True, rescan_hours=6)
 
     def down(*_args):
         raise OSError("hub closed")
 
-    assert _harvest.cycle(bank, call=down)["discovery"] == {"asked": 0, "with_skills": [], "stopped": ""}
-    assert bank.settings() == {"rescan_hours": 6, "discovery_feed": True, "discovery_batch": 15}
+    assert _harvest.cycle(bank, call=down, chat=False)["discovery"] == {"asked": 0, "with_skills": [], "stopped": ""}
+    assert bank.settings() == {"rescan_hours": 6, "discovery_feed": True, "discovery_batch": 15, "review_batch": 40}

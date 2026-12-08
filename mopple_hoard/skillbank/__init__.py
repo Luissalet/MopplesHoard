@@ -31,7 +31,7 @@ EVENTS = ("served", "opened", "used", "helpful", "unhelpful")
 OWN_SOURCE = "bank"
 PRIOR_WEIGHT = 4.0
 STATE_WEIGHT = {"shelved": 1.0, "candidate": 0.95}
-TAG_ORIGIN_WEIGHT = {"author": 1.0, "curated": 1.0, "auto": 0.6}
+TAG_ORIGIN_WEIGHT = {"author": 1.0, "curated": 1.0, "model": 0.8, "auto": 0.6}
 GAP_COVERAGE = 0.34
 MEANING_FLOOR = 0.3   # similarity below this says nothing
 MEANING_NEAR = 0.45   # from here a skill counts as covering the need by meaning
@@ -90,7 +90,7 @@ class SkillBank:
 
     # ---- settings --------------------------------------------------------------------------------------------
 
-    DEFAULT_SETTINGS = {"rescan_hours": 12, "discovery_feed": True, "discovery_batch": 15}
+    DEFAULT_SETTINGS = {"rescan_hours": 12, "discovery_feed": True, "discovery_batch": 15, "review_batch": 40}
 
     def settings(self) -> dict:
         with self._tx() as conn:
@@ -106,6 +106,8 @@ class SkillBank:
             raise ValueError("rescan_hours must be between 1 and 720")
         if "discovery_batch" in changes and not 0 <= int(changes["discovery_batch"]) <= 50:
             raise ValueError("discovery_batch must be between 0 and 50")
+        if "review_batch" in changes and not 0 <= int(changes["review_batch"]) <= 200:
+            raise ValueError("review_batch must be between 0 and 200")
         with self._tx(write=True) as conn:
             for key, value in changes.items():
                 conn.execute("INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -483,6 +485,10 @@ class SkillBank:
                 return None
             out = self._summary(conn, row)
             meta = json.loads(row["meta"] or "{}")
+            read = conn.execute("SELECT model, procedure, quality, reason, at, sha256 FROM reviews WHERE slug = ?", (slug,)).fetchone()
+            out["review"] = None if read is None else {
+                "model": read["model"], "procedure": bool(read["procedure"]), "quality": read["quality"],
+                "reason": read["reason"], "at": read["at"]}
             out.update(body=row["body"], files=json.loads(row["files"] or "[]"), origin_path=row["origin_path"],
                        triggers=meta.get("triggers", []), accepts=meta.get("accepts", []), produces=meta.get("produces", []),
                        author=meta.get("author", ""))
@@ -867,6 +873,36 @@ class SkillBank:
             copied += 1
         return {"slug": slug, "folder": str(target), "files": copied}
 
+    # ---- first reading by a model ------------------------------------------------------------------------------
+
+    def unreviewed(self, limit: int = 25) -> list[str]:
+        """Candidates no model has read at their current text, the most complete first."""
+        with self._tx() as conn:
+            return [r["slug"] for r in conn.execute("""
+                SELECT s.slug FROM skills AS s LEFT JOIN reviews AS r ON r.slug = s.slug AND r.sha256 = s.sha256
+                WHERE s.state = 'candidate' AND s.missing = 0 AND s.duplicate_of IS NULL AND r.slug IS NULL
+                ORDER BY s.quality DESC, s.slug LIMIT ?""", (limit,))]
+
+    def record_review(self, slug: str, verdict: dict, *, shelve: bool = False) -> None:
+        with self._tx(write=True) as conn:
+            row = conn.execute("SELECT sha256, category FROM skills WHERE slug = ?", (slug,)).fetchone()
+            if row is None:
+                raise KeyError(slug)
+            conn.execute("INSERT OR REPLACE INTO reviews(slug, sha256, model, procedure, quality, reason, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                         (slug, row["sha256"], verdict.get("model", ""), int(bool(verdict["procedure"])), int(verdict["quality"]),
+                          verdict.get("reason", ""), _now()))
+            for tag in verdict.get("tags", []):
+                tag = self.vocab.canonical(tag)
+                if tag in self.vocab.tags:
+                    conn.execute("INSERT OR IGNORE INTO skill_tags(slug, tag, origin) VALUES (?, ?, 'model')", (slug, tag))
+            if verdict.get("category") and not row["category"]:
+                conn.execute("UPDATE skills SET category = ? WHERE slug = ?", (verdict["category"], slug))
+            if shelve:
+                conn.execute("UPDATE skills SET state = 'shelved', updated_at = ? WHERE slug = ? AND state = 'candidate'",
+                             (_now(), slug))
+            self._index(conn, slug)
+        self._embed([slug])
+
     # ---- overview --------------------------------------------------------------------------------------------
 
     def tags(self, facet: str = "", *, lang: str = "en") -> list[dict]:
@@ -902,6 +938,9 @@ class SkillBank:
                 "recommendations": one("SELECT COUNT(*) FROM usage WHERE event = 'served'"),
                 "feedback": one("SELECT COUNT(*) FROM usage WHERE event IN ('helpful', 'unhelpful')"),
                 "open_gaps": one("SELECT COUNT(*) FROM gaps WHERE resolved_by IS NULL"),
+                "unread_candidates": one("""SELECT COUNT(*) FROM skills AS s LEFT JOIN reviews AS r
+                    ON r.slug = s.slug AND r.sha256 = s.sha256 WHERE s.state = 'candidate' AND s.missing = 0
+                    AND s.duplicate_of IS NULL AND r.slug IS NULL"""),
                 "categories": {r[0] or "uncategorized": r[1] for r in conn.execute(
                     f"SELECT category, COUNT(*) FROM skills WHERE {live} AND state != 'retired' GROUP BY category ORDER BY 2 DESC")},
                 "meaning_search": self.embedder is not None and one("SELECT COUNT(*) FROM skill_vecs") > 0,
