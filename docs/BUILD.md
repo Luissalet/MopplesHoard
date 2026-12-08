@@ -1,17 +1,7 @@
-# Mopple's Hoard — build contract
+# Mopple's Hoard — architecture
 
-Central memory and knowledge app of the Hoard family. This file is the contract every builder follows while the
-first version is assembled. Full plan: `the project plan`.
-
-## Hard limits for this round
-
-- **No data migration.** Nothing here reads, copies, imports or writes the data of Faustus or of any other Hoard.
-  No importer runs. Tests use fixtures created inside the test.
-- No changes to Faustus. Changes to Hoard Hub only in the two tasks of space `hoardlink` named below.
-- No slogans or taglines anywhere. README says what the app is and what it does.
-- Commits in English, author Luissalet <luissalet@users.noreply.github.com>, no trailers, no names of other
-  products or stores, no personal data. No push.
-- Nothing may open a window on the desktop. Servers start with `--no-browser`; tests are headless.
+Central memory and knowledge app of the Hoard family: identity, package layout and the interfaces between
+packages.
 
 ## Identity
 
@@ -26,9 +16,9 @@ first version is assembled. Full plan: `the project plan`.
 | UI | React + Vite + TypeScript in `client/`, built to `mopple_hoard/static/`, family theme `hoard-theme.css` |
 | Family contract | vendored `hoard_link` (via Hub `scripts/sync_vendored.py`), `family.install_fastapi`, `faustus-plugin.json` |
 
-## Layout and owners (one owner per path; do not write outside yours)
+## Layout
 
-| Path | What | Task |
+| Path | What | Part |
 |---|---|---|
 | repo root files, `mopple_hoard/__init__.py`, `__main__.py`, `app.py`, `settings.py`, `api/`, `mcp_server.py`, `faustus-plugin.json`, `Start.cmd`, `pyproject.toml`, `requirements.txt`, `tests/test_app_*.py` | App skeleton, HTTP API, agent contract, MCP bridge | skeleton |
 | `mopple_hoard/store/`, `tests/store/`, `docs/STORE.md` | Schema and storage API: items, edges, facts, sources, documents, chunks, usage, shelves; hybrid recall | store |
@@ -38,12 +28,12 @@ first version is assembled. Full plan: `the project plan`.
 | `mopple_hoard/skillbank/`, `mopple_hoard/tools/_skills.py`, `tests/skillbank/`, `docs/SKILLBANK.md` | Skill bank: sources, tags, recommendation, feedback, gaps, background growth | skillbank |
 | `client/` | Screens: Library, Skills, Brain, Entities, Review, Sources | ui |
 
-Hoard Hub repo (space `hoardlink`): `hoard_link/fam_know.py` + Node twin + service registration (task know-client);
-knowledge-store scanner + `x-knowledge` manifest block (task scanner).
+The family hub carries the client side: `hoard_link/fam_know.py`, its Node twin, the knowledge-store scanner and
+the `x-knowledge` manifest block.
 
 ## Interfaces between packages
 
-`store` publishes the final signatures in `docs/STORE.md` within its first commits; until then code against this:
+The store API (full signatures in `docs/STORE.md`):
 
 ```python
 from mopple_hoard.store import open_store
@@ -68,11 +58,6 @@ s.log_usage(actor, uri, action, context=None)
   (`embed.provider()`); with no model available recall degrades to text search and says so.
 - Deleting by hand silences, never forgets.
 - Tool descriptions: first line at most 110 characters, what it does plus EN/ES keywords.
-
-## Delivery
-
-Each task: own git worktree and branch `task/<agora-id>`, tests green, `submit` in the Ágora with commits.
-Integration into `main` is done by the director after review.
 
 ## Routers
 

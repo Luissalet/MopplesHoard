@@ -35,6 +35,6 @@ Clients such as Faustus can use the stdio MCP definition in `faustus-plugin.json
 
 ## Structure and license
 
-`mopple_hoard/` contains the HTTP app, instance settings and vendored Hoard Link library. `mcp_server.py` is the stdio entry point. The [build contract](docs/BUILD.md) describes the feature modules and their interfaces.
+`mopple_hoard/` contains the HTTP app, instance settings and vendored Hoard Link library. `mcp_server.py` is the stdio entry point. The [architecture notes](docs/BUILD.md) describe the feature modules and their interfaces.
 
 [MIT license](LICENSE).
