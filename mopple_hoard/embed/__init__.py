@@ -1,10 +1,16 @@
-"""Embedding service using a configured HTTP endpoint.
+"""Embedding service: a configured HTTP endpoint, or a model run inside this process.
 
 Set MOPPLE_EMBED_URL to the full OpenAI-compatible embeddings endpoint and
 MOPPLE_EMBED_MODEL to the requested model. MOPPLE_EMBED_DIM pins the expected
 dimension. MOPPLE_EMBED_API_KEY and MOPPLE_EMBED_TIMEOUT_S are optional.
 MOPPLE_EMBED_QUERY_PREFIX and MOPPLE_EMBED_DOCUMENT_PREFIX support asymmetric
-models. Without a configured provider, calls return a structured error.
+models.
+
+Without an endpoint, a multilingual model runs on the processor inside this process when the optional
+``fastembed`` package is installed (``pip install mopple-hoard[embed]``). MOPPLE_EMBED_LOCAL_MODEL names it,
+MOPPLE_EMBED_LOCAL=0 turns it off. Its files are kept under ``<data-dir>/models``. A search query never waits
+for the model to load: until it is ready the call answers with a structured error and the load goes on in the
+background. With neither an endpoint nor the package, calls return a structured error.
 """
 
 from __future__ import annotations
@@ -14,14 +20,15 @@ import math
 import os
 from collections.abc import Sequence
 from functools import lru_cache
+from importlib.util import find_spec
 from http.client import HTTPException
-from threading import Lock
+from threading import Lock, Thread
 from typing import Protocol
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-__all__ = ["EmbeddingService", "embed_query", "embed_status", "embed_texts", "provider"]
+__all__ = ["EmbeddingService", "LocalBackend", "embed_query", "embed_status", "embed_texts", "local_available", "provider"]
 
 BATCH_SIZE = 64
 
@@ -87,6 +94,59 @@ class HTTPBackend:
             raise EmbeddingError("Embedding endpoint returned invalid or incomplete indices.")
         ordered = sorted(rows, key=lambda row: row["index"])
         return body.get("model", self.model), [row.get("embedding") for row in ordered]
+
+
+LOCAL_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+
+
+def local_available() -> bool:
+    if os.getenv("MOPPLE_EMBED_LOCAL", "1").strip().lower() in ("0", "false", "no", "off"):
+        return False
+    return find_spec("fastembed") is not None
+
+
+class LocalBackend:
+    backend = "local"
+
+    def __init__(self, model: str, cache_dir: str):
+        self.model = model
+        self.dim = 0
+        self.cache_dir = cache_dir
+        self._engine = None
+        self._loading = Lock()
+        self._failed = ""
+
+    def _load(self):
+        with self._loading:
+            if self._engine is None:
+                try:
+                    from fastembed import TextEmbedding
+                    self._engine = TextEmbedding(model_name=self.model, cache_dir=self.cache_dir)
+                    self._failed = ""
+                except Exception as exc:  # download refused, unknown model, broken runtime
+                    self._failed = f"{type(exc).__name__}: {exc}"[:200]
+                    raise EmbeddingError(f"The local embedding model could not be loaded ({self._failed}).") from exc
+            return self._engine
+
+    def warm(self) -> None:
+        """Load the model in the background."""
+        def run():
+            try:
+                self._load()
+            except EmbeddingError:
+                pass
+        if self._engine is None and not self._loading.locked():
+            Thread(target=run, name="mopple-embed-load", daemon=True).start()
+
+    def embed(self, texts: list[str], *, kind: str) -> tuple[str, list[list[float]]]:
+        if self._engine is None and kind == "query":
+            self.warm()
+            raise EmbeddingError("The local embedding model is still loading.")
+        engine = self._load()
+        try:
+            return self.model, [[float(value) for value in vector] for vector in engine.embed(texts)]
+        except Exception as exc:  # noqa: BLE001 - the runtime's own errors
+            raise EmbeddingError(f"The local embedding model failed ({type(exc).__name__}).") from exc
 
 
 def _checked_vectors(vectors, count: int, dim: int, normalize: bool) -> list[list[float]]:
@@ -227,8 +287,17 @@ def _configured_provider(
     ))
 
 
+@lru_cache(maxsize=4)
+def _local_provider(model: str, cache_dir: str) -> EmbeddingService:
+    return EmbeddingService(LocalBackend(model, cache_dir))
+
+
 def provider() -> EmbeddingService:
     """Return the shared service for the current process configuration."""
+    if not os.getenv("MOPPLE_EMBED_URL", "").strip() and local_available():
+        from ..settings import get_settings
+        return _local_provider(os.getenv("MOPPLE_EMBED_LOCAL_MODEL", "").strip() or LOCAL_MODEL,
+                               str(get_settings().data_dir / "models"))
     return _configured_provider(
         os.getenv("MOPPLE_EMBED_URL", "").strip(),
         os.getenv("MOPPLE_EMBED_MODEL", "").strip(),

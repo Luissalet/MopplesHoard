@@ -30,6 +30,11 @@ def _optional_module(module_name: str) -> ModuleType | None:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     """Run the skill bank's background growth cycle while the app is up."""
+    embed = _optional_module(f"{__package__}.embed")
+    provider = getattr(embed, "provider", None)
+    backend = getattr(provider(), "_backend", None) if provider is not None else None
+    if hasattr(backend, "warm"):
+        backend.warm()
     bank_routes = _optional_module(f"{__package__}.skillbank.routes")
     if bank_routes is not None:
         bank_routes.start_keeper(app)

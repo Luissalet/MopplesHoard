@@ -22,6 +22,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+embed = ["fastembed>=0.5"]
 
 [project.scripts]
 mopple-hoard = "mopple_hoard.__main__:main"

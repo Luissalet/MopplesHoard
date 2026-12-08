@@ -33,6 +33,9 @@ PRIOR_WEIGHT = 4.0
 STATE_WEIGHT = {"shelved": 1.0, "candidate": 0.95}
 TAG_ORIGIN_WEIGHT = {"author": 1.0, "curated": 1.0, "auto": 0.6}
 GAP_COVERAGE = 0.34
+MEANING_FLOOR = 0.3   # similarity below this says nothing
+MEANING_NEAR = 0.45   # from here a skill counts as covering the need by meaning
+MEANING_SERVES = 0.55  # from here a skill serves the need even with no word in common
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]{0,120}$")
 
 
@@ -50,7 +53,8 @@ def trust_of(helpful: int, unhelpful: int, prior: float) -> float:
 
 
 class SkillBank:
-    def __init__(self, data_dir: Path, *, embedder=None, store=None, vocab: Vocabulary | None = None, fetch=None):
+    def __init__(self, data_dir: Path, *, embedder=None, store=None, vocab: Vocabulary | None = None, fetch=None,
+                 head=None):
         self.dir = Path(data_dir).resolve() / "skillbank"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.path = self.dir / "skills.db"
@@ -58,6 +62,8 @@ class SkillBank:
         self.store = store
         self.vocab = vocab or vocabulary()
         self._fetch = fetch or _github.download
+        # Asking for the current commit lets an unchanged repository be skipped without downloading it.
+        self._head = head or (_github.head_commit if fetch is None else (lambda spec: ""))
         with closing(self._connect()) as conn:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript("BEGIN IMMEDIATE;")
@@ -222,6 +228,13 @@ class SkillBank:
         if source["kind"] == "github":
             spec = _github.parse_spec(source["location"])
             checkout = self.dir / "cache" / source["id"]
+            current = "" if force else self._head(spec)
+            if current and current == revision and checkout.is_dir():
+                with self._tx() as conn:
+                    report["unchanged"] = conn.execute("SELECT COUNT(*) FROM source_files WHERE source_id = ?",
+                                                       (source["id"],)).fetchone()[0]
+                report.update(found=report["unchanged"], license=source["license"], revision=revision, same_commit=True)
+                return report, []
             revision = _github.unpack(self._fetch(spec), checkout)
             root = checkout / spec["path"] if spec["path"] else checkout
             license_root = checkout
@@ -598,13 +611,17 @@ class SkillBank:
                 matched_tags.setdefault(r["slug"], []).append(r["tag"])
             signals["tags"] = sorted(((s, v / weight) for s, v in tag_scores.items()), key=lambda p: (-p[1], p[0]))[:80]
 
-        named: dict[str, float] = {}  # skills whose own name says a word of the need: they are about it
-        for r in conn.execute("SELECT slug, name FROM skills WHERE missing = 0"):
-            name = " ".join(words(f"{r['name']} {r['slug'].split('--')[0]}"))
-            padded = f" {name} "
-            hit = sum(1 for token in need_tokens if any(f" {w} " in padded for w in same[token]))
-            if hit:
-                named[r["slug"]] = hit / len(need_tokens)
+        # Skills whose own name says a word of the need are about it; a word many names share says less.
+        names = {r["slug"]: f" {' '.join(words(r['name'] + ' ' + r['slug'].split('--')[0]))} "
+                 for r in conn.execute("SELECT slug, name FROM skills WHERE missing = 0")}
+        holders = {token: [slug for slug, padded in names.items() if any(f" {w} " in padded for w in same[token])]
+                   for token in need_tokens}
+        rarity = {token: math.log(1.0 + len(names) / (1.0 + len(found))) for token, found in holders.items()}
+        whole = sum(rarity.values()) or 1.0
+        named: dict[str, float] = {}
+        for token, found in holders.items():
+            for slug in found:
+                named[slug] = named.get(slug, 0.0) + rarity[token] / whole
         if named:
             best = max(named.values())
             signals["name"] = sorted(((s, v / best) for s, v in named.items()), key=lambda p: (-p[1], p[0]))[:80]
@@ -612,8 +629,12 @@ class SkillBank:
         meaning, status = self._meaning(conn, need)
         if info is not None:
             info["meaning"] = status
+        close: dict[str, float] = {}
         if meaning:
-            signals["meaning"] = meaning
+            top = meaning[0][1]
+            spread = max(top - MEANING_FLOOR, 1e-6)
+            signals["meaning"] = [(slug, max(sim - MEANING_FLOOR, 0.0) / spread) for slug, sim in meaning]
+            close = dict(meaning)
 
         slugs = sorted({slug for proposals in signals.values() for slug, _ in proposals})
         if not slugs:
@@ -637,6 +658,8 @@ class SkillBank:
             terms[slug] = sorted(need_tokens & reach)
             said[slug] = len(terms[slug]) / len(need_tokens)
             coverage[slug] = 0.6 * said[slug] + 0.4 * named.get(slug, 0.0)
+            if close.get(slug, 0.0) >= MEANING_NEAR:  # says the same in other words
+                coverage[slug] = max(coverage[slug], 0.85 * (close[slug] - MEANING_FLOOR) / (1.0 - MEANING_FLOOR) + 0.45)
             if suggest and (r["state"] == "retired" or r["missing"] or r["duplicate_of"]):
                 priors[slug] = 0.0
                 continue
@@ -651,6 +674,8 @@ class SkillBank:
         for entry in ranked:
             entry["coverage"] = round(said.get(entry["slug"], 0.0), 3)
             entry["head"] = heads.get(entry["slug"], frozenset())
+            if entry["slug"] in close:
+                entry["signals"]["meaning"] = round(close[entry["slug"]], 4)  # report the similarity itself
             entry["why"] = {"signals": entry["signals"], "matched_tags": sorted(set(matched_tags.get(entry["slug"], []))),
                             "matched_terms": terms.get(entry["slug"], []), "coverage": entry["coverage"],
                             "agreement": entry["agreement"]}
@@ -669,7 +694,7 @@ class SkillBank:
         if not rows:
             return [], "not_indexed"
         matrix = [unpack_vec(r["vector"], dim) for r in rows]
-        return [(rows[pos]["slug"], float(sim)) for pos, sim in topk(matrix, vector, 40, min_score=0.3)], "used"
+        return [(rows[pos]["slug"], float(sim)) for pos, sim in topk(matrix, vector, 40, min_score=MEANING_FLOOR)], "used"
 
     def recommend(self, need: str, *, app: str = "", actor: str = "", limit: int = 5, include_candidates: bool = True) -> dict:
         """The skills that best fit a stated need, each with the reason. An unserved need is kept as a gap."""
@@ -693,7 +718,7 @@ class SkillBank:
                 items.append(item)
                 self._event(conn, entry["slug"], "served", actor, app, need, "")
             best = chosen[0] if chosen else None
-            strong = best is not None and (best["coverage"] >= GAP_COVERAGE or best["signals"].get("meaning", 0) >= 0.55)
+            strong = best is not None and (best["coverage"] >= GAP_COVERAGE or best["signals"].get("meaning", 0) >= MEANING_SERVES)
             gap = None
             if not strong:
                 gap = self._gap(conn, need, app, best)
@@ -895,5 +920,5 @@ class SkillBank:
                          (repo.lower(), _now(), int(found), note[:200]))
 
 
-def open_bank(data_dir, *, embedder=None, store=None, fetch=None) -> SkillBank:
-    return SkillBank(Path(data_dir), embedder=embedder, store=store, fetch=fetch)
+def open_bank(data_dir, *, embedder=None, store=None, fetch=None, head=None) -> SkillBank:
+    return SkillBank(Path(data_dir), embedder=embedder, store=store, fetch=fetch, head=head)

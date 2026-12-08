@@ -15,7 +15,8 @@ Data lives in `<data-dir>/skillbank/`: `skills.db`, `cache/<source>/` (unpacked 
 | `folder` | A folder on this computer | Every `SKILL.md` (it owns its folder and support files), plus the markdown files of folders named `skills`, `commands`, `agents`, `rules` or `prompts` that carry `name` and `description` front matter. `.claude`, `.cursor`, `.agents`, `.codex` and `.github` are entered; other dot-folders, `node_modules` and build output are not. |
 | `github` | `owner/repo`, a repository address, optionally `@ref` and `:subpath` | The repository archive, unpacked into the cache without images, archives or files above 1 MiB, then read as a folder. The commit is recorded and each skill links to its file at that commit. |
 
-Scanning is incremental: a file whose SHA-256 has not changed is skipped. A skill whose file disappears is marked
+Scanning is incremental: a repository still on the commit read last time is not downloaded again, and a file
+whose SHA-256 has not changed is skipped. A skill whose file disappears is marked
 missing and stops being suggested; it returns when the file does. Removing a source retires its skills instead of
 deleting them. One failing source never stops the others.
 
@@ -58,7 +59,7 @@ in English and Spanish (`_data/tags.json`), and an open tail: whatever else auth
 |---|---|
 | `text` | Full-text match over name, description, tags and body. The words of the need are joined by every spelling of the tags they name, so a need written in Spanish reaches a skill written in English. |
 | `tags` | Tags the need names that the skill carries, rarer tags counting more. |
-| `name` | The skill's own name says a word of the need, or one of its spellings. |
+| `name` | The skill's own name says a word of the need, or one of its spellings. A word many names share counts less. |
 | `meaning` | Cosine similarity between the need and the skill's name, description and tags, when an embedding model is available. |
 
 A skill's strength blends how much of the need its headline covers with the signal's score, fades with its position
@@ -72,12 +73,16 @@ inside the signal, and grows when other signals propose it too. It is then weigh
 Weak proposals are cut relative to the strongest one, near-identical headlines are suggested once, and at most
 `limit` survive. Every suggestion carries its reason (`why`: signals, matched tags, matched words).
 
-If nothing covers at least a third of the need (and no close match by meaning exists), the need is stored as a
-**gap**. Gaps count how often they were asked and close when a skill later gets helpful feedback for the same need.
+A skill close to the need in meaning (similarity from 0.45) counts as covering it even with no word in common.
 
-The embedding model is this instance's own (`MOPPLE_EMBED_URL`, `MOPPLE_EMBED_MODEL`) when configured, else the
-family's shared one through the hub; `MOPPLE_FAMILY_EMBED=0` turns the second off. Without a model the bank works
-with the other three signals and says so (`meaning: "no_model"`).
+If nothing covers at least a third of the need and nothing is clearly close in meaning (similarity from 0.55), the
+need is stored as a **gap**; the closest skills are still returned, marked as not serving it. Gaps count how often they were asked and close when a skill later gets helpful feedback for the same need.
+
+The embedding model is this instance's own: an endpoint (`MOPPLE_EMBED_URL`, `MOPPLE_EMBED_MODEL`), or a
+multilingual model run on the processor inside the app when the `fastembed` package is installed
+(`MOPPLE_EMBED_LOCAL_MODEL`, off with `MOPPLE_EMBED_LOCAL=0`; `Start.cmd` installs it). Failing both, the family's
+shared model through the hub (`MOPPLE_FAMILY_EMBED=0` turns that off). Without a model the bank works with the
+other three signals and says so (`meaning: "no_model"`).
 
 ## Feedback
 

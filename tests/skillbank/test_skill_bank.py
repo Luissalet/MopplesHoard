@@ -324,3 +324,16 @@ def test_a_skill_takes_tags_other_skills_use_from_its_own_name(bank, tmp_path):
     skill = bank.get("scroll-craft", log=False)
     assert "scroll" in skill["auto_tags"]
     assert bank.recommend("scroll")["items"][0]["slug"] == "scroll-craft"
+
+
+def test_a_repository_on_the_same_commit_is_not_downloaded_again(tmp_path):
+    commit = "0123456789abcdef0123456789abcdef01234567"
+    downloads = []
+    bank = open_bank(tmp_path / "data", fetch=lambda spec: downloads.append(1) or repo_zip({"pack/SKILL.md": REVIEW}, commit),
+                     head=lambda spec: commit)
+    source = bank.add_source("github", "someone/pack")
+    assert bank.scan(source["id"])["added"] == 1 and len(downloads) == 1
+    again = bank.scan(source["id"])["sources"][0]
+    assert again["same_commit"] and again["unchanged"] == 1 and len(downloads) == 1
+    bank.scan(source["id"], force=True)
+    assert len(downloads) == 2 and bank.search()["total"] == 1

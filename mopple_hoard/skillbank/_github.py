@@ -51,6 +51,18 @@ def download(spec: dict, *, timeout: float = 120.0) -> bytes:
     return data
 
 
+def head_commit(spec: dict, *, timeout: float = 20.0) -> str:
+    """The commit the ref points at now, or "" when it cannot be asked (offline, rate limit, private)."""
+    url = f"https://api.github.com/repos/{spec['owner']}/{spec['repo']}/commits/{spec.get('ref') or 'HEAD'}"
+    request = Request(url, headers={"User-Agent": "mopple-hoard-skillbank", "Accept": "application/vnd.github.sha"})
+    try:
+        with urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed https host
+            commit = response.read(100).decode("ascii", errors="ignore").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+    return commit if re.fullmatch(r"[0-9a-f]{40}", commit) else ""
+
+
 def unpack(data: bytes, target: Path) -> str:
     """Replace ``target`` with the text files of the archive, without its top folder. Returns the commit."""
     archive = zipfile.ZipFile(io.BytesIO(data))

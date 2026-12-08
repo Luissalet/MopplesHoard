@@ -23,6 +23,8 @@ python -m pip install -r requirements.txt
 python -m mopple_hoard --no-browser
 ```
 
+La búsqueda por significado usa un modelo de embeddings: `Start.cmd` instala uno multilingüe pequeño que corre en el procesador (`pip install fastembed` en otros casos), o define `MOPPLE_EMBED_URL` y `MOPPLE_EMBED_MODEL` para usar un endpoint compatible con OpenAI. Sin ninguno, la búsqueda funciona por palabras y etiquetas.
+
 El directorio de datos predeterminado es `data/`. Define `MOPPLE_DATA_DIR` y `MOPPLE_PORT` para arrancar otra instancia, o indica `--data-dir` y `--port` en la línea de comandos.
 
 ## Conexión de agentes
