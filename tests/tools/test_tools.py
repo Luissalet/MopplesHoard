@@ -10,8 +10,8 @@ MEMORY = "hoard://mopple/memory/fixture"
 DOCUMENT = "hoard://mopple/document/fixture"
 WORK = {"sphere": "work", "project": "test"}
 PLAN_NAMES = """
-    recall ask remember fact relate around where recommend entity timeline note_read
-    note_write ingest shelf review ratify catalog term query gaps
+    recall ask remember fact relate around where recommend feedback silence restore declare entity timeline note_read
+    note_write ingest shelf review ratify catalog term query ontology gaps
     skills_recommend skills_search skill_read skill_feedback skills_tags skill_save skill_curate
     skills_sources skills_gaps skills_grow skill_export skills_review
     skills_for_app skill_assign
@@ -123,8 +123,6 @@ def test_catalogue_contains_plan_tools_and_embed_tools(tmp_path):
     [
         ("ingest", {"path_or_url": "https://example.invalid/test"}, "extraction"),
         ("shelf", {}, "shelf"),
-        ("term", {"term": "orders"}, "term"),
-        ("query", {"question": "How many orders?"}, "SQL"),
         ("gaps", {}, "gap"),
         ("where", {"thing": "Some item"}, "resolver"),
     ],

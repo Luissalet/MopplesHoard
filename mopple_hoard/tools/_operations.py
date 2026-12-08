@@ -28,6 +28,19 @@ class Context:
         self._store = store
         self._store_lock = Lock()
         self._bank = None
+        self._ontology = None
+
+    @property
+    def ontology(self):
+        with self._store_lock:
+            if self._ontology is None:
+                module = component("ontology", "The ontology is not installed.")
+                try:
+                    embedder = component("skillbank._embedder", "").default_embedder()
+                except Unavailable:
+                    embedder = None
+                self._ontology = module.open_ontology(self.data_dir, embedder=embedder)
+            return self._ontology
 
     @property
     def store(self):
@@ -108,6 +121,125 @@ def where(context, args):
         "ok": True, "uri": item["uri"], "app": app, "kind": kind, "record": unquote(record),
         "title": item["title"], "source": item["source"], "by_app": item["by_app"],
     }
+
+
+def _family_chat():
+    from mopple_hoard.hoard_link import family
+    return family.chat
+
+
+def term(context, args):
+    """Where a business term lives in the declared databases, what its tables join to and the SQL already reviewed."""
+    found = context.ontology.term(args.term)
+    if not found["terms"]:
+        return _missing("No term matches. Declare the app's tables (mopple_declare) and compile the ontology (mopple_ontology).")
+    return {"ok": True, **found}
+
+
+def query(context, args):
+    """Answer a question from the declared databases. With ``sql`` the statement is validated and run read-only; without
+    it the terms and tables for the question come back so the caller can write it, or the local model writes it."""
+    ontology = context.ontology
+    module = component("ontology", "The ontology is not installed.")
+    try:
+        if args.sql.strip():
+            return {"ok": True, **ontology.run(args.sql, question=args.question)}
+        answer = component("ontology._model", "The ontology is not installed.").answer(ontology, _family_chat(), args.question)
+        if answer.get("kind") == "no_model":
+            return {"ok": False, "kind": "needs_sql", "error": "No local model wrote the SQL. Write one SELECT from what was retrieved and call again with sql.",
+                    "retrieved": answer["retrieved"]}
+        return answer
+    except module.QueryError as exc:
+        return {"ok": False, "kind": "invalid_sql", "error": str(exc), "retrieved": ontology.retrieve(args.question)}
+
+
+def _describe_later(found) -> bool:
+    """The model words the new terms after the answer goes out: a compile never waits for it."""
+    describer = component("ontology._model", "The ontology is not installed.").describer
+    return found.describe_in_background(describer(_family_chat())) or True
+
+
+def ontology(context, args):
+    found = context.ontology
+    if args.action == "sync":
+        declared = component("ontology._family", "The ontology is not installed.")
+        report = declared.sync_catalogs(found)
+        return {"ok": True, **report, "describing": bool(args.describe and report["compiled"]) and _describe_later(found)}
+    if args.action == "compile":
+        return {"ok": True, **found.compile(), "describing": bool(args.describe) and _describe_later(found)}
+    if args.action == "terms":
+        return {"ok": True, "terms": found.terms(state=args.state or "", source=args.source)}
+    if args.action == "joins":
+        return {"ok": True, "joins": found.joins(state=args.state or "")}
+    if args.action == "sql":
+        return {"ok": True, "sql": found.reviewed_sql(args.state or "")}
+    if args.action == "review":
+        if not args.what or not args.id or not args.state:
+            raise ValueError("A review names what (term, join or sql), its id and the new state.")
+        try:
+            return {"ok": True, **found.review(args.what, args.id, args.state)}
+        except KeyError:
+            return _missing("Nothing with that id.")
+    return {"ok": True, **found.stats()}
+
+
+def feedback(context, args):
+    """Say how a recalled item did. Helpful and unhelpful marks move its place in later recalls."""
+    from ._caller import caller
+    entry = context.store.log_usage(args.actor or "agent", args.uri, args.outcome, {"note": args.note} if args.note else None,
+                                    by_app=args.by_app or caller.get() or None, idempotency_key=args.idempotency_key)
+    return {"ok": True, "usage": {k: entry[k] for k in ("uri", "item_uri", "action", "actor", "by_app") if k in entry}}
+
+
+def _visibility(context, args, silence: bool):
+    change = context.store.silence if silence else context.store.restore
+    item = change(args.uri, scope=_scope(args), by_app=args.by_app, idempotency_key=args.idempotency_key)
+    if item is None:
+        return _missing("No item matches that URI in the requested scope.")
+    return {"ok": True, "item": item}
+
+
+def silence(context, args):
+    return _visibility(context, args, True)
+
+
+def restore(context, args):
+    return _visibility(context, args, False)
+
+
+def _family_data_dir(app: str) -> str:
+    """Where a family app keeps its data, asked of the hub. Empty when the hub does not know."""
+    from mopple_hoard.hoard_link import family
+    try:
+        answer = family.call("hoardhub", "hub_app_status", {"app": app}, timeout=8.0)
+    except Exception:  # noqa: BLE001 - the hub may be closed
+        return ""
+    result = answer.get("result") if isinstance(answer, dict) else None
+    result = result.get("result", result) if isinstance(result, dict) else None
+    return str(result.get("data_dir") or "") if isinstance(result, dict) else ""
+
+
+def declare(context, args):
+    """An app says which of its own tables hold knowledge; they are profiled read-only and listed in the catalog."""
+    from ._caller import caller
+    app = (args.app or caller.get() or "").strip().lower()
+    if not app:
+        raise ValueError("Say which app declares the catalog (app).")
+    block = args.catalog
+    if "catalog" not in block and ("writes" in block or "events" in block):
+        # The app keeps no tables of its own to ask: it only writes items or emits events.
+        return {"ok": True, "app": app, "source": None, "writes": list(block.get("writes") or []),
+                "events": list(block.get("events") or [])}
+    declaration = block["catalog"] if isinstance(block.get("catalog"), dict) else block
+    module = component("catalog", "The deterministic catalog is not installed.")
+    data_dir = args.data_dir or _family_data_dir(app)
+    source = module.open_catalog(context.data_dir).register_source(args.source_id or app, declaration,
+                                                                   source_data_dir=data_dir or None)
+    return {"ok": True, "app": app, "source": {
+        "source_id": source["source_id"], "engine": source["engine"], "declared_path": source["declared_path"],
+        "profiled_at": source["profiled_at"],
+        "tables": [{"name": t["name"], "kind": t["kind"], "columns": len(t["columns"]), "sample_rows": t["sample_rows"]}
+                   for t in source["tables"]]}}
 
 
 def entity(context, args):

@@ -41,8 +41,17 @@ def start_keeper(app) -> None:
         return
     keeper = getattr(app.state, "skill_keeper", None)
     if keeper is None:
-        keeper = app.state.skill_keeper = _harvest.Keeper(lambda: bank_of(app))
+        keeper = app.state.skill_keeper = _harvest.Keeper(lambda: bank_of(app), also=lambda: _family_data(app))
     keeper.start()
+
+
+def _family_data(app) -> dict:
+    """The other half of a growth cycle: the tables the apps declare, into the catalog and the ontology."""
+    from ..hoard_link import family
+    from ..ontology import _family as declared
+    from ..ontology._model import describer
+    from ..ontology.routes import ontology_of
+    return declared.sync_catalogs(ontology_of(app), describe=describer(family.chat))
 
 
 def _bank(request: Request) -> SkillBank:

@@ -177,10 +177,10 @@ def test_document_citation_fts_and_revision_replacement(store):
     assert hits[0]["source"] == origin
     assert hits[0]["snippet"] == "Écologie cervicale"
     assert hits[0]["why"] == {"mode": "text", "vector_status": "no_model",
-                             "signals": [{"signal": "text"}]}
+                             "signals": [{"signal": "text"}], "trust": 0.5, "weight": 1.0}
     assert store.recall("écologie", source_app="fixture") == []
     assert store.recall("écologie", kinds=["note"]) == []
-    assert store.recall_details("zzz") == {"hits": [], "mode": "text", "vector_status": "no_model"}
+    assert store.recall_details("zzz") == {"hits": [], "mode": "text", "vector_status": "no_model", "pruned": 0}
 
     new = store.add_document(DOC, "Field atlas", origin, [{"locator": "p.3", "text": "Kestrel"}])
     assert new["revision"] != old["revision"] and new["chunk_count"] == 1

@@ -47,6 +47,29 @@ class Remember(Arguments):
         return value
 
 
+class Feedback(Arguments):
+    uri: Text
+    outcome: Literal["used", "helpful", "unhelpful"]
+    actor: str = "agent"
+    note: str = ""
+    by_app: str | None = None
+    idempotency_key: str | None = None
+
+
+class Visibility(Scoped):
+    uri: Text = Field(validation_alias=AliasChoices("uri", "thing"))
+    by_app: str | None = None
+    idempotency_key: str | None = None
+
+
+class Declare(Arguments):
+    catalog: dict[str, Any]
+    app: str = ""
+    source_id: str = ""
+    data_dir: str = ""
+    idempotency_key: str | None = None
+
+
 class Fact(Scoped):
     entity_uri: Text = Field(validation_alias=AliasChoices("entity_uri", "entity"))
     attribute: Text
@@ -158,6 +181,16 @@ class Term(Arguments):
 
 class Query(Scoped):
     question: Text
+    sql: str = ""
+
+
+class OntologyAct(Arguments):
+    action: Literal["status", "sync", "compile", "terms", "joins", "sql", "review"] = "status"
+    what: Literal["term", "join", "sql"] | None = None
+    id: str = ""
+    state: Literal["proposed", "ratified", "rejected"] | None = None
+    source: str = ""
+    describe: bool = True
 
 
 class Gaps(Scoped):

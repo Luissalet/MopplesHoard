@@ -134,8 +134,9 @@ def cycle(bank, *, call=None, fetch_json=get_json, chat=None) -> dict:
 class Keeper:
     """Runs a growth cycle every ``rescan_hours`` in a background thread until stopped."""
 
-    def __init__(self, bank, first_after_s: float = 300.0):
+    def __init__(self, bank, first_after_s: float = 300.0, also=None):
         self._bank = bank  # the bank, or a function that opens it when the first cycle is due
+        self._also = also  # extra work of the same cycle: () -> dict, reported under "family_data"
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._first = first_after_s
@@ -156,6 +157,8 @@ class Keeper:
             try:
                 bank = self._bank() if callable(self._bank) else self._bank
                 self.last = cycle(bank)
+                if self._also is not None and bank.settings()["family_sync"]:
+                    self.last["family_data"] = self._also()
                 wait = float(bank.settings()["rescan_hours"]) * 3600.0
             except Exception:  # noqa: BLE001 - never let the keeper die
                 log.exception("skill bank growth cycle failed")

@@ -11,6 +11,41 @@ from ._records import record
 
 _TERMS = re.compile(r"[^\W_]+", re.UNICODE)
 
+#: A hit found only by meaning stays when it is close enough in itself and next to the best of its kind.
+VECTOR_FLOOR, VECTOR_RATIO = 0.15, 0.35
+#: Trust by use: (helpful + prior * weight) / (helpful + unhelpful + weight), mapped onto a multiplier.
+TRUST_PRIOR, TRUST_WEIGHT, TRUST_SPAN = 0.5, 4.0, 0.3
+#: Age lowers the order a little and never hides: the multiplier goes from 1 to 1 - DECAY_SPAN with this half-life.
+DECAY_SPAN, DECAY_HALF_LIFE_DAYS = 0.1, 365.0
+HELPFUL, UNHELPFUL = ("helpful",), ("unhelpful",)
+
+
+def _trust(conn, uris):
+    """How each item did when it was used: 0..1, the prior when nobody said."""
+    if not uris:
+        return {}
+    marks = ", ".join("?" for _ in uris)
+    counts = {}
+    for row in conn.execute(f"""SELECT item_uri, action, COUNT(*) AS n FROM usage
+                                WHERE item_uri IN ({marks}) AND action IN ('helpful', 'unhelpful')
+                                GROUP BY item_uri, action""", tuple(uris)):
+        counts.setdefault(row["item_uri"], {})[row["action"]] = row["n"]
+    out = {}
+    for uri in uris:
+        good, bad = counts.get(uri, {}).get("helpful", 0), counts.get(uri, {}).get("unhelpful", 0)
+        out[uri] = {"value": (good + TRUST_PRIOR * TRUST_WEIGHT) / (good + bad + TRUST_WEIGHT), "helpful": good, "unhelpful": bad}
+    return out
+
+
+def _decay(valid_from, valid):
+    """1 for something of today, falling towards 1 - DECAY_SPAN as it ages."""
+    from datetime import datetime
+    try:
+        age = (datetime.fromisoformat(valid) - datetime.fromisoformat(valid_from)).total_seconds() / 86400.0
+    except (TypeError, ValueError):
+        return 1.0
+    return 1.0 - DECAY_SPAN * (1.0 - 0.5 ** (max(age, 0.0) / DECAY_HALF_LIFE_DAYS))
+
 
 def _filters(scope, kinds, valid, source_app):
     sql = """i.sphere = ? AND i.project = ? AND i.world = ? AND i.silenced_at IS NULL
@@ -107,7 +142,7 @@ def _graph(conn, seeds, scope, valid, where, params, count):
 
 def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, status):
     if not query.strip() or limit == 0 or kinds == ():
-        return {"hits": [], "mode": "text",
+        return {"hits": [], "mode": "text", "pruned": 0,
                 "vector_status": "available" if query_vector is not None else status}
     where, params = _filters(scope, kinds, valid, source_app)
     candidates = max(40, 4 * limit)
@@ -120,9 +155,22 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
     graph = _graph(conn, seeds, scope, valid, where, params, candidates) if compatible else {}
     ranking = rrf([list(lexical), list(dense), list(graph)], weights=[1.0, 1.0, 0.5])
 
+    # Meaning alone is weak evidence: keep such a hit only when it is close in itself and next to the best one.
+    best = max((similarity for _, similarity in dense.values()), default=0.0)
+    floor = max(VECTOR_FLOOR, VECTOR_RATIO * best)
+    kept = [(uri, score) for uri, score in ranking
+            if uri in lexical or uri in graph or dense.get(uri, (None, 0.0))[1] >= floor]
+    pruned = len(ranking) - len(kept)
+    pool = kept[:max(limit, min(len(kept), 3 * limit))]
+    trust = _trust(conn, [uri for uri, _ in pool])
+    rows = {uri: raw_item(conn, uri) for uri, _ in pool}
+    weights = {uri: (1.0 + TRUST_SPAN * (trust[uri]["value"] - TRUST_PRIOR)) * _decay(rows[uri]["valid_from"], valid)
+               for uri, _ in pool}
+    ranking = sorted(((uri, score * weights[uri]) for uri, score in pool), key=lambda pair: (-pair[1], pair[0]))
+
     hits = []
     for uri, score in ranking[:limit]:
-        item = record(conn, raw_item(conn, uri), ("meta",))
+        item = record(conn, rows[uri], ("meta",))
         signals = []
         chunk_uri = None
         snippet = item["text"][:240] or item["title"]
@@ -151,6 +199,7 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
             "source": citation["source"], "by_app": citation["by_app"],
             "locator": chunk["locator"] if chunk else None,
             "snippet": snippet, "score": score,
-            "why": {"mode": mode, "vector_status": status, "signals": signals},
+            "why": {"mode": mode, "vector_status": status, "signals": signals,
+                    "trust": round(trust[uri]["value"], 3), "weight": round(weights[uri], 4)},
         })
-    return {"hits": hits, "mode": mode, "vector_status": status}
+    return {"hits": hits, "mode": mode, "vector_status": status, "pruned": pruned}

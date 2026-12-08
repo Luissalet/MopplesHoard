@@ -63,6 +63,17 @@ s.log_usage(actor, uri, action, context=None, *, source=None, by_app=None, idemp
   comparison of operation and normalized arguments. Reusing the key for a different request raises
   `IdempotencyConflict`. The receipt and mutation commit together.
 
+## Recall order
+
+`recall` fuses text, meaning and graph neighbours by reciprocal rank and then:
+
+- drops a hit found only by meaning unless its similarity is at least 0.15 and 35 % of the best one (`pruned` says how many);
+- multiplies each score by `1 + 0.3 * (trust - 0.5)`, where trust is `(helpful + 2) / (helpful + unhelpful + 4)` from the
+  `helpful` and `unhelpful` entries of `log_usage` (the tool `mopple_feedback` writes them);
+- multiplies by an age factor that goes from 1 for an item of today towards 0.9, with a one-year half-life.
+
+Every hit carries `why.trust` and `why.weight`.
+
 ## HTTP API
 
 Mount `mopple_hoard.store.routes.router` in FastAPI. It uses `app.state.store` when supplied. Otherwise it

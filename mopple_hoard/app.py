@@ -14,7 +14,7 @@ from .hoard_link.service import install_spa
 from .hoard_link.tokens import check_bearer, read_or_create_token, read_token
 from .settings import get_settings
 
-MODULES = ("store", "brain", "embed", "tools", "catalog", "skillbank")
+MODULES = ("store", "brain", "embed", "tools", "catalog", "skillbank", "ontology")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
@@ -61,6 +61,8 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
     tools = _optional_module(f"{__package__}.tools")
     if install_agent_routes := getattr(tools, "install_agent_routes", None):
         install_agent_routes(app, data_dir=settings.data_dir)
+        from .tools._caller import CallerMiddleware
+        app.add_middleware(CallerMiddleware)
         modules["tools"] = True
 
     def health() -> dict:

@@ -8,6 +8,8 @@ Mopple es el servicio local de memoria y conocimiento de la familia Hoard. Cada 
 
 - **Biblioteca**: una búsqueda sobre ítems, documentos y hechos guardados, por texto, ámbito y fecha.
 - **Skills**: un banco de procedimientos para agentes recogidos de carpetas y repositorios públicos, etiquetados por ámbito, tipo de trabajo, tecnología, resultado y app. Recomienda skills para una necesidad descrita con el motivo de cada una, registra cómo funcionaron, lista las necesidades que nada cubrió sigue leyendo sus fuentes y buscando otras nuevas en segundo plano, y muestra para cada app de la familia las skills que lleva y las que podría añadir. Ver [el banco de skills](docs/SKILLBANK.md).
+- **Ontología**: términos de negocio sobre las bases que declaran las apps, las tablas y columnas donde vive cada uno, uniones confirmadas contra los datos y SQL validado antes de ejecutarse en solo lectura (una consulta puede unir dos apps). Una persona ratifica lo que es fiable. Ver [la ontología](docs/ONTOLOGY.md).
+- **Orden del recall**: un resultado encontrado solo por significado tiene que estar cerca para quedarse, la valoración de un ítem (`mopple_feedback`) lo sube o lo baja en búsquedas posteriores y la antigüedad lo baja un poco.
 - **Cerebro**: una bóveda markdown con notas, wikilinks, bases, lienzo y preguntas al grafo de conocimiento.
 - **Entidades** y **Revisión**: personas, proyectos y cosas con hechos fechados, y los hechos pendientes de confirmar.
 - **Fuentes**: qué módulos de esta instancia están cargados.

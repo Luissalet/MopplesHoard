@@ -1,8 +1,9 @@
-import { BookOpen, Brain, ClipboardCheck, Database, GraduationCap, Users } from 'lucide-react';
+import { BookOpen, Brain, ClipboardCheck, Database, GraduationCap, Network, Users } from 'lucide-react';
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router';
 import { BrainScreen } from './screens/Brain';
 import { EntitiesScreen } from './screens/Entities';
 import { LibraryScreen } from './screens/Library';
+import { OntologyScreen } from './screens/Ontology';
 import { ReviewScreen } from './screens/Review';
 import { SkillsScreen } from './screens/Skills';
 import { SourcesScreen } from './screens/Sources';
@@ -15,6 +16,7 @@ const NAV = [
   { to: '/entities', label: 'Entities', icon: Users },
   { to: '/review', label: 'Review', icon: ClipboardCheck },
   { to: '/sources', label: 'Sources', icon: Database },
+  { to: '/ontology', label: 'Ontology', icon: Network },
 ];
 
 export function Shell() {
@@ -51,6 +53,7 @@ export function Shell() {
           <Route path="/entities" element={<EntitiesScreen />} />
           <Route path="/review" element={<ReviewScreen />} />
           <Route path="/sources" element={<SourcesScreen />} />
+          <Route path="/ontology" element={<OntologyScreen />} />
           <Route path="*" element={<Navigate to="/library" replace />} />
         </Routes>
       </main>

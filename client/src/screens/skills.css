@@ -50,3 +50,11 @@
 .mp-apps__detail h3 { margin: 18px 0 8px; }
 .mp-apps__hint { flex-shrink: 0; font-size: 0.8rem; }
 @media (max-width: 900px) { .mp-apps { grid-template-columns: 1fr; } }
+.mp-onto { display: grid; gap: 12px; }
+.mp-onto__form { display: grid; gap: 8px; justify-items: start; }
+.mp-onto__form .fs-input { width: 100%; }
+.mp-onto__sql { font-family: var(--hoard-font-mono); font-size: 0.85rem; resize: vertical; }
+.mp-onto__table { overflow: auto; max-height: 55vh; border: 1px solid var(--hoard-border); border-radius: var(--hoard-radius); }
+.mp-onto__table table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+.mp-onto__table th, .mp-onto__table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--hoard-border); white-space: nowrap; }
+.mp-onto__table th { position: sticky; top: 0; background: var(--hoard-surface); }
