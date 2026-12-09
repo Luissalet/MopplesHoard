@@ -1,10 +1,41 @@
-"""Prepare or apply a reviewed snapshot of agent knowledge through the store API."""
+"""Import or reconcile a reviewed snapshot of agent knowledge through the Store API.
+
+The snapshot root holds the coding agent's memory (``MEMORY.md``), the shared protocols
+(``AGENTS.md``, ``CRITERIOS.md`` and the ``AGENTS.md`` of three launchers) and, optionally,
+``agents-migration.json``: the reviewed Markdown chosen from ``Research/`` and ``notes/``, each
+with its SHA-256 and an explicit scope.
+
+The first load and every later snapshot go through the same path. The destination's rows that
+this importer owns (``hoard://agents/note/`` and ``hoard://agents/document/`` written by
+``codex`` or ``agents`` with an importer citation) are read read-only and compared with the
+snapshot: new entries are added, entries that differ (text, title, metadata, citation, scope or
+writer) are written again under the same URI, entries the snapshot no longer has are silenced,
+and a silenced entry that comes back is restored. Nothing is deleted. The same snapshot applied
+twice writes nothing, and a stopped run is resumed by running it again.
+
+What counts as "no longer has" is deliberately narrow, so an incomplete snapshot never hides
+what was imported:
+
+* a fixed file that is missing or empty keeps its entries (``missing``/``empty``, ``kept``);
+* a fixed file that is present retires its sections past the new end;
+* without ``agents-migration.json`` the library is left alone; with it, a document that is no
+  longer selected is silenced (``{"files": []}`` retires every library document).
+
+Scopes: the memory and the protocols are the agents' own general knowledge and go to the
+personal sphere with no project and no world. Each selected library document carries the scope
+its selection declares; a document taken from a project's folder names that project.
+"""
+
+from __future__ import annotations
 
 from bisect import bisect_right
+from collections import Counter
+from contextlib import closing
 from hashlib import sha256
 import json
 from pathlib import Path, PurePosixPath
 import re
+import sqlite3
 import stat
 
 
@@ -27,9 +58,21 @@ _CHUNK_SIZE = 4_000
 _FENCE = re.compile(r"^ {0,3}(?P<mark>~{3,}|`{3,})(?P<tail>.*)$")
 _HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
 
+VERSION = "agents-v2"
+WRITERS = ("codex", "agents")
+NOTE_PREFIX = "hoard://agents/note/"
+DOCUMENT_PREFIX = "hoard://agents/document/"
+PERSONAL = {"sphere": "personal", "project": None, "world": None}
+CHANGES = ("added", "changed", "removed", "restored", "unchanged", "kept")
+
 
 def _digest(text):
     return sha256(text.encode("utf-8")).hexdigest()
+
+
+def _dump(value):
+    # The Store's canonical JSON, so a planned revision equals the stored one.
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
 def _stat(path):
@@ -66,7 +109,7 @@ def _file(root, relative, *, library=False):
 
 def _scope(value=None):
     if value is None:
-        value = {"sphere": "personal"}
+        return dict(PERSONAL)
     if (
         not isinstance(value, dict)
         or value.get("sphere") not in ("personal", "work", "freelance")
@@ -178,7 +221,7 @@ def _entries(relative, disposition, raw, scope):
     chunks = list(_chunks(text)) if disposition in {"memory", "library"} else []
 
     if disposition == "library":
-        uri = f"hoard://agents/document/{_digest(relative.casefold())}"
+        uri = f"{DOCUMENT_PREFIX}{_digest(relative.casefold())}"
         return [("add_document", dict(
             uri=uri, title=title, origin=citation, chunks=chunks, scope=scope, by_app=by_app,
         ))]
@@ -187,7 +230,7 @@ def _entries(relative, disposition, raw, scope):
     entries = []
     for slot, section in enumerate(sections, 1):
         locator = section["locator"]
-        uri = f"hoard://agents/note/{_digest(f'{relative.casefold()}#{slot}')}"
+        uri = f"{NOTE_PREFIX}{_digest(f'{relative.casefold()}#{slot}')}"
         if disposition == "memory":
             title = f"Codex memory ({locator})"
         meta = {"legacy_kind": "memory"} if disposition == "memory" else {
@@ -201,6 +244,7 @@ def _entries(relative, disposition, raw, scope):
 
 
 def _prepare(source_path):
+    """Read the snapshot: the counts-only report, the planned writes and what they speak for."""
     root = Path(source_path).absolute()
     info = _stat(root)
     if info is None or not stat.S_ISDIR(info.st_mode):
@@ -212,6 +256,9 @@ def _prepare(source_path):
         "missing": [], "selection_manifest": manifest is not None,
     }
     operations = []
+    # Fixed files whose current entries this snapshot speaks for: present and not empty.
+    # The library is spoken for as a whole when a selection manifest is present.
+    covered = set()
     candidates = {**_FIXED, **dict.fromkeys(selections, "library")}
     for relative, disposition in candidates.items():
         path = _file(root, relative, library=disposition == "library")
@@ -231,69 +278,174 @@ def _prepare(source_path):
         report["empty"] += not entries
         report["chunks"] += sum(len(args.get("chunks", ())) for _, args in entries)
         operations.extend(entries)
+        if entries and disposition != "library":
+            covered.add(relative.casefold())
     report["items"] = len(operations)
-    return report, operations
+    scopes = [args["scope"] for _, args in operations]
+    report["scopes"] = {
+        "personal_general": sum(scope == PERSONAL for scope in scopes),
+        "with_project": sum(scope["project"] is not None for scope in scopes),
+        "other": sum(scope != PERSONAL and scope["project"] is None for scope in scopes),
+    }
+    return report, operations, covered, manifest is not None
 
 
 def plan(source_path) -> dict:
     """Count the proposed writes from a workspace snapshot without opening a store."""
-    report, _ = _prepare(source_path)
+    report, _, _, _ = _prepare(source_path)
     return report
 
 
-def _different_fields(current, operation, args):
-    expected = {key: args[key] for key in ("title", "scope", "by_app")}
+# -- the destination ---------------------------------------------------------
+
+def _loads(text):
+    try:
+        return json.loads(text) if text is not None else None
+    except ValueError:
+        return text
+
+
+def _inventory(store):
+    """The destination's rows this importer owns, read-only, keyed by URI."""
+    path = getattr(store, "path", None)
+    if path is None:
+        raise ValueError("Reconciling agent knowledge needs a file-backed Store")
+    path = Path(path)
+    if not path.is_file():
+        return {}
+    inventory = {}
+    with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("BEGIN")
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+        if not {"items", "sources", "documents"} <= tables:
+            return {}
+        for row in conn.execute("""
+            SELECT i.uri, i.kind, i.title, i.text, i.meta, i.silenced_at, i.recorded_from, i.by_app,
+                   i.sphere, i.project, i.world, s.payload AS source, d.revision
+            FROM items i LEFT JOIN sources s ON s.uri = i.source_uri
+            LEFT JOIN documents d ON d.uri = i.uri
+            WHERE i.uri >= 'hoard://agents/' AND i.uri < 'hoard://agents0'
+        """):
+            uri = row["uri"]
+            if not uri.startswith((NOTE_PREFIX, DOCUMENT_PREFIX)) or row["by_app"] not in WRITERS:
+                continue
+            source = _loads(row["source"])
+            # Only rows carrying this importer's citation: what an agent wrote by hand stays.
+            if not isinstance(source, dict) or not {"path", "sha256", "disposition"} <= source.keys():
+                continue
+            entry = dict(row)
+            entry["source"] = source
+            entry["meta"] = _loads(row["meta"])
+            entry["scope"] = {"sphere": row["sphere"], "project": row["project"] or None,
+                              "world": row["world"] or None}
+            inventory[uri] = entry
+    return inventory
+
+
+def _revision(args):
+    fragments = [[chunk["locator"], chunk["text"]] for chunk in args["chunks"]]
+    return "sha256:" + sha256(_dump([args["title"], args["origin"], fragments]).encode("utf-8")).hexdigest()
+
+
+def _matches(row, operation, args):
+    if row["scope"] != args["scope"] or row["by_app"] != args["by_app"] or row["title"] != args["title"]:
+        return False
     if operation == "add_document":
-        expected.update(kind="document", source=args["origin"])
-    else:
-        expected.update({key: args[key] for key in ("kind", "text", "source", "meta")})
-    return [key for key, value in expected.items() if current.get(key) != value]
+        return row["kind"] == "document" and row["revision"] == _revision(args)
+    current, wanted = row["source"], args["source"]
+    if wanted.get("disposition") == "memory":
+        # A memory section cites the file version it was last written from: an edit elsewhere
+        # in the file changes the file digest but leaves an unchanged section alone.
+        current = {key: value for key, value in current.items() if key != "sha256"}
+        wanted = {key: value for key, value in wanted.items() if key != "sha256"}
+    return (row["kind"], row["text"], row["meta"], current) == (args["kind"], args["text"], args["meta"], wanted)
 
 
-def run(source_path, store, dry_run=True):
-    """Compare with the store and, when requested, write missing snapshot entries."""
-    report, operations = _prepare(source_path)
-    differences = dict.fromkeys(("create", "unchanged", "conflict", "written", "failed", "pending"), 0)
-    report.update(dry_run=dry_run, differences=differences, issues=[])
-    creates = []
-    for index, (operation, args) in enumerate(operations):
+def _retirable(row, covered, library):
+    if row["source"].get("disposition") == "library":
+        return library
+    return str(row["source"].get("path", "")).casefold() in covered
+
+
+def _reconcile(operations, covered, library, inventory):
+    """The writes that bring the destination to the snapshot: (change, method, arguments, key)."""
+    writes, changes = [], Counter()
+    wanted = set()
+    for operation, args in operations:
         uri = args["uri"]
-        try:
-            current = store.get_item(uri, scope=args["scope"], include_silenced=True)
-        except Exception as error:
-            differences["failed"] += 1
-            differences["pending"] = len(creates) + len(operations) - index - 1
-            report["issues"].append({"uri": uri, "reason": "store_error", "error_type": type(error).__name__})
-            break
-        if current is None:
-            creates.append((operation, args))
-            continue
-        fields = _different_fields(current, operation, args)
-        if fields:
-            differences["conflict"] += 1
-            report["issues"].append({"uri": uri, "reason": "destination_differs", "fields": fields})
+        wanted.add(uri)
+        row = inventory.get(uri)
+        if row is not None and _matches(row, operation, args):
+            changes["unchanged"] += 1
         else:
-            differences["unchanged"] += 1
-    differences["create"] = len(creates)
+            change = "changed" if row is not None else "added"
+            changes[change] += 1
+            # The current row's transaction time is part of the key, so content that comes
+            # back to an earlier version is written again, not replayed from a receipt.
+            mark = row["recorded_from"] if row is not None else None
+            key = f"{VERSION}:" + _digest(_dump([operation, args, mark]))
+            writes.append((change, operation, args, key))
+        if row is not None and row["silenced_at"] is not None:
+            changes["restored"] += 1
+            writes.append(("restored", "restore",
+                           {"uri": uri, "scope": args["scope"], "by_app": args["by_app"]}, None))
+    for uri, row in sorted(inventory.items()):
+        if uri in wanted or row["silenced_at"] is not None:
+            continue
+        if _retirable(row, covered, library):
+            changes["removed"] += 1
+            writes.append(("removed", "silence",
+                           {"uri": uri, "scope": row["scope"], "by_app": row["by_app"]}, None))
+        else:
+            changes["kept"] += 1
+    return writes, changes
 
-    if differences["conflict"] and not differences["failed"]:
-        differences["pending"] = len(creates)
-    elif not dry_run and not differences["failed"]:
-        for index, (operation, args) in enumerate(creates):
-            uri = args["uri"]
-            try:
-                # Bind the receipt to the logical slot. Competing snapshots with
-                # different arguments conflict instead of replacing that slot.
-                result = getattr(store, operation)(**args, idempotency_key=f"agents-v1:{_digest(uri)}")
-                if result.get("uri") != uri or (
-                    operation == "add_document" and result.get("chunk_count") != len(args["chunks"])
-                ):
-                    raise ValueError("Unexpected store receipt")
-                differences["written"] += 1
-            except Exception as error:
-                differences["failed"] += 1
-                differences["pending"] = len(creates) - index - 1
-                report["issues"].append({"uri": uri, "reason": "store_error", "error_type": type(error).__name__})
-                break
-    report["complete"] = not (differences["conflict"] or differences["failed"])
-    return report
+
+def _apply(store, writes, accepted):
+    for change, method, args, key in writes:
+        options = {"idempotency_key": key} if key is not None else {}
+        result = getattr(store, method)(**args, **options)
+        if result is None or result.get("uri") != args["uri"] or (
+            method == "add_document" and result.get("chunk_count") != len(args["chunks"])
+        ):
+            raise ValueError("Unexpected store receipt")
+        accepted[change] += 1
+
+
+def run(source_path, store, dry_run=True) -> dict:
+    """Reconcile a snapshot with the destination, or return the counts-only plan without one.
+
+    With a destination, a dry run reports what would be added, changed, removed, restored and
+    kept without writing. An apply writes only those differences and compares again. The
+    report holds counts only, never text, titles or paths.
+    """
+    if type(dry_run) is not bool:
+        raise TypeError("dry_run must be a boolean")
+    report, operations, covered, library = _prepare(source_path)
+    result = {"dry_run": dry_run, **report}
+    if store is None:
+        if not dry_run:
+            raise ValueError("A Mopple Store is required for a write")
+        result["status"] = "dry_run"
+        return result
+    writes, changes = _reconcile(operations, covered, library, _inventory(store))
+    result["changes"] = {name: changes.get(name, 0) for name in CHANGES}
+    result["writes"] = len(writes)
+    if dry_run:
+        result.update(status="dry_run", complete=True)
+        return result
+    accepted, error = Counter(), None
+    try:
+        _apply(store, writes, accepted)
+    except Exception as exc:
+        # Store and SQLite messages can carry private text: keep the class only.
+        error = {"type": type(exc).__name__}
+    result["accepted"] = dict(sorted(accepted.items()))
+    result["error"] = error
+    if error is None:
+        remaining, _ = _reconcile(operations, covered, library, _inventory(store))
+        result["unsettled"] = len(remaining)
+    result["complete"] = error is None and not result.get("unsettled")
+    result["status"] = "complete" if result["complete"] else "partial"
+    return result

@@ -170,6 +170,48 @@ The report keeps the counts-only plan and adds `status` (`dry_run`, `complete` o
 `edges:<table>`), `expected` and `acknowledged` (writes by category), `passes` and `differences`
 (`unresolved_links`, `unsettled`, `removed_edges_not_yet_valid`, `facts_already_retired`).
 
+## Agent knowledge (`agents`)
+
+The snapshot is prepared outside the repo by `pull-agents.ps1` (the entry's `prepare`), which copies only the
+selected files of the agents workspace to a folder the entry's tree then copies: the agents' memory `MEMORY.md`, the
+protocols (`AGENTS.md`, `CRITERIOS.md`, `Agents/{cursor,faustus-agora,gemini-agora}/AGENTS.md`) and the reviewed
+Markdown listed in its selection file, with `agents-migration.json` (path, SHA-256 of the copied bytes, scope). The
+script reads each file until it is stable, builds the snapshot aside, refuses it if it holds credentials, keys,
+tokens, configuration, session histories, anything not on the list or secret-like text, and only then swaps it in.
+
+```json
+{"name": "agents", "source": "agents", "every_hours": 12,
+ "trees": [{"from": "E:/Development/IA/HoardData/mopple-refresh/agents", "as": ".", "suffixes": [".md", ".json"]}],
+ "source_path": ".",
+ "prepare": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+             "E:\\Development\\IA\\HoardData\\mopple-refresh\\pull-agents.ps1"]}
+```
+
+The importer reconciles: the destination's rows under `hoard://agents/note/` and `hoard://agents/document/` written
+by `codex` or `agents` and carrying the importer's citation (`path`, `sha256`, `disposition`) are compared with the
+snapshot. New entries are added; an entry whose text, title, metadata, citation, scope or writer differs is written
+again under the same URI; an entry the snapshot no longer has is silenced; a silenced entry that comes back is
+restored. A memory section that did not change keeps the file digest of the version it was written from, so an edit
+elsewhere in the memory rewrites only the sections whose text or line range moved (an append adds only the new
+sections). The same snapshot applied twice writes nothing.
+
+Retirement is narrow on purpose:
+
+- a fixed file that is missing or empty keeps its entries (counted as `kept`), so a failed copy never hides memory;
+- a fixed file that is present retires its sections past its new end;
+- without `agents-migration.json` the library is left alone; with it, a document no longer listed is silenced
+  (`{"files": []}` retires them all).
+
+Scopes: the memory and the protocols are general agent knowledge, `{"sphere": "personal"}` with no project and no
+world. A selected document carries the scope of its selection; the selection script gives a document under
+`Research/<folder>/` the project `<folder>`. Rows written by agents through `mopple_remember` (their own URIs, see
+`docs/AGENT_MEMORY.md`) are never touched.
+
+The report keeps the counts-only plan (`files`, `items`, `chunks`, `empty`, `missing`, `selection_manifest`,
+`scopes`: `personal_general`, `with_project`, `other`) and adds `changes` (`added`, `changed`, `removed`, `restored`,
+`unchanged`, `kept`), `writes`, `accepted`, `error` (exception class only), `unsettled`, `complete` and `status`
+(`dry_run`, `complete` or `partial`).
+
 ## Links (`links`)
 
 Links lists everything by the date a link was saved. The link item, its highlights, the article document, the digest
@@ -203,7 +245,7 @@ any other field changed is written again on the next refresh (archiving and rest
 ## Limits
 
 - Whole snapshots are read each time. Deletions in a source are not propagated unless that importer handles them
-  (`faustus-brain`, `faustus-documents` and `darwin` do).
+  (`faustus-brain`, `faustus-documents`, `darwin` and `agents` do).
 - An item has one current row in the Store: a changed note replaces the previous text, which is not kept.
 - A source on another machine needs a `prepare` command that brings its files to a path the plan can read.
 - The snapshot is taken from files on this computer; a source that is mid-write is copied at a consistent point only
