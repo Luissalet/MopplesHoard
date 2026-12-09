@@ -34,6 +34,47 @@
 .mp-alsoin__list li { display: flex; flex-wrap: wrap; gap: 0 4px; align-items: baseline; }
 .mp-alsoin__uri { flex-basis: 100%; font-family: var(--hoard-font-mono); font-size: 0.76rem; color: var(--hoard-text-dim); overflow-wrap: anywhere; }
 
+/* Options that only apply to some matches: a checkbox on the same baseline as the selects. */
+.mp-opts { display: flex; flex-wrap: wrap; gap: 4px 14px; align-self: end; }
+.mp-view .mp-opt { display: inline-flex; align-items: center; gap: 6px; align-self: end; min-block-size: 32px; font-size: 0.86rem; color: var(--hoard-text); cursor: pointer; }
+.mp-view .mp-opt:has(input:disabled) { color: var(--hoard-text-dim); cursor: not-allowed; }
+.mp-opt input { margin: 0; accent-color: var(--hoard-accent); }
+.mp-opt input:focus-visible { outline: none; box-shadow: var(--hoard-focus); }
+
+/* Advanced filters, folded under the search fields. */
+.mp-advanced { flex-basis: 100%; display: grid; gap: 8px; }
+.mp-advanced__toggle { justify-self: start; }
+.mp-advanced__count { min-height: 0; padding: 0 6px; font-size: 0.72rem; line-height: 1.5; }
+.mp-advanced__body { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: start; }
+.mp-advanced__body label { display: grid; gap: 4px; flex: 1 1 200px; font-size: 0.8rem; color: var(--hoard-text-muted); }
+.mp-advanced__body .mp-advanced__meta { flex: 2 1 320px; }
+.mp-advanced__body small { font-size: 0.74rem; line-height: 1.4; }
+.mp-advanced__error { color: var(--hoard-danger); }
+.mp-advanced__body input[aria-invalid] { border-color: var(--hoard-danger); }
+
+/* The words the store used, under the search box. */
+.mp-terms { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: -4px 0 0; }
+.mp-term { color: var(--hoard-text); font-family: var(--hoard-font-mono); font-size: 0.82rem; }
+
+/* How fresh each app on the page is. */
+.mp-fresh { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-fresh__app {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px;
+  padding: 3px 9px; border: 1px solid var(--hoard-border); border-radius: 999px;
+  font-size: 0.78rem; color: var(--hoard-text-muted); background: var(--hoard-surface);
+}
+.mp-fresh__app strong { color: var(--hoard-text); font-weight: 500; }
+.mp-fresh__app[data-stale] { border-color: color-mix(in srgb, var(--hoard-warning) 50%, var(--hoard-border)); }
+.mp-fresh__icon, .mp-fresh__warn { color: var(--hoard-warning); }
+
+/* The substring index while it is built. */
+.mp-index { display: grid; gap: 8px; }
+.mp-index p { margin: 0; }
+.mp-index .fs-btn, .mp-index button { justify-self: start; }
+.mp-index__bar { block-size: 6px; max-inline-size: 420px; border-radius: 999px; background: var(--hoard-sunken); overflow: hidden; }
+.mp-index__bar span { display: block; block-size: 100%; background: var(--hoard-accent); border-radius: inherit; transition: inline-size 300ms ease; }
+@media (prefers-reduced-motion: reduce) { .mp-index__bar span { transition: none; } }
+
 .mp-pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 4px 0 8px; }
 .mp-pager .fs-muted { font-variant-numeric: tabular-nums; }
 
@@ -43,5 +84,8 @@
   .mp-filters input, .mp-filters select { min-width: 0; width: 100%; box-sizing: border-box; }
   .mp-view label { flex: 1 1 140px; }
   .mp-view select { width: 100%; }
+  .mp-opts { flex: 1 1 100%; }
+  .mp-view .mp-opt { flex: 0 1 auto; }
   .mp-seg { flex: 1 1 100%; }
+  .mp-advanced__body label, .mp-advanced__body .mp-advanced__meta { flex: 1 1 100%; }
 }

@@ -277,10 +277,10 @@ same synthetic store and queries as above, `meta` written on every item, no filt
 |---|---|---|---|---|---|
 | `phrase` | relevance | 0.06 / 0.54 | 0.06 / 0.58 | 0.04 / 0.87 | 0.04 / 0.46 |
 | `phrase` | recent | 0.01 / 0.25 | 0.01 / 0.27 | 0.01 / 0.36 | 0.00 / 0.44 |
-| `all` + `prefix` | relevance | 0.58 / 1.65 | 1.09 / 5.58 | 0.44 / 1.68 | 0.94 / 4.62 |
-| `all` + `prefix` | recent | 0.33 / 1.38 | 0.77 / 5.74 | 0.34 / 1.36 | 0.73 / 5.18 |
-| `text` + `prefix` | relevance | 0.63 / 1.95 | 1.08 / 5.96 | 0.64 / 1.70 | 0.93 / 5.63 |
-| `text` + `prefix` | recent | 0.39 / 1.28 | 0.78 / 5.01 | 0.52 / 1.46 | 0.80 / 4.64 |
+| `all` + `prefix` | relevance | 0.24 / 0.72 | 0.28 / 0.74 | 0.44 / 1.68 | 0.94 / 4.62 |
+| `all` + `prefix` | recent | 0.15 / 0.36 | 0.15 / 0.29 | 0.34 / 1.36 | 0.73 / 5.18 |
+| `text` + `prefix` | relevance | 0.38 / 0.57 | 0.43 / 0.67 | 0.64 / 1.70 | 0.93 / 5.63 |
+| `text` + `prefix` | recent | 0.18 / 0.37 | 0.21 / 0.35 | 0.52 / 1.46 | 0.80 / 4.64 |
 | `substring` | relevance | 0.17 / 0.65 | 0.22 / 0.68 | 0.14 / 0.97 | 0.19 / 0.92 |
 | `substring` | recent | 0.10 / 0.25 | 0.21 / 0.38 | 0.07 / 0.70 | 0.13 / 0.83 |
 | `all` + `with_title` | relevance | 0.11 / 0.67 | 0.12 / 0.80 | 0.07 / 0.54 | 0.08 / 0.56 |
@@ -296,7 +296,8 @@ Above 0.5 s at `limit` 100: every case whose query matches a third or more of th
 such as `"tema"` or `"de la"` with `text`), as with the options of the section above; and `prefix` with a prefix
 that stands for many words: in this store `"w12"` is the start of 111 different words, and `"w12"`,
 `"w5999 w17"` and `"examen de la w12 w400"` take 1 to 2 s. Pages of 500 cost little more than pages of 100,
-except with such prefixes (up to 6 s): the snippets of 500 hits re-run the prefix query on each of their rows.
+except passages with such prefixes (up to 6 s): their snippets still re-run the prefix query on each row. Documents
+read the snippets of a prefix query once per batch of 500 rows (they took up to 6 s before, one run per row).
 
 ## HTTP API
 

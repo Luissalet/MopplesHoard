@@ -72,12 +72,25 @@ def _unique_hits(rows, count):
 def _snippets(conn, index, column, match, rowids):
     """``{text index row: snippet}`` for the given rows of a text index."""
     found = {}
+    # ``rowid IN (...)`` makes SQLite run the text query once per row. That is a seek for plain words, but a prefix
+    # (``word*``) merges the lists of every word it stands for on each run: 500 rows took seconds. With a prefix,
+    # the query runs once per batch over the rowid range of the batch and the rows are picked as it goes (``+rowid``
+    # keeps the list away from the text index). The snippet of a row depends only on the row and the query, so the
+    # answer is the same either way.
+    rowids = sorted(set(rowids)) if "*" in (match or "") else rowids
     for begin in range(0, len(rowids), 500):
         part = rowids[begin:begin + 500]
-        found.update(conn.execute(f"""
-            SELECT rowid, snippet({index}, {column}, '', '', ' \u2026 ', 24) FROM {index}
-            WHERE {index} MATCH ? AND rowid IN ({','.join('?' * len(part))})
-        """, (match, *part)).fetchall())
+        marks = ",".join("?" * len(part))
+        if "*" in (match or ""):
+            found.update(conn.execute(f"""
+                SELECT rowid, snippet({index}, {column}, '', '', ' \u2026 ', 24) FROM {index}
+                WHERE {index} MATCH ? AND rowid BETWEEN ? AND ? AND +rowid IN ({marks})
+            """, (match, part[0], part[-1], *part)).fetchall())
+        else:
+            found.update(conn.execute(f"""
+                SELECT rowid, snippet({index}, {column}, '', '', ' \u2026 ', 24) FROM {index}
+                WHERE {index} MATCH ? AND rowid IN ({marks})
+            """, (match, *part)).fetchall())
     return found
 
 
