@@ -6,6 +6,7 @@ import re
 
 from ..hoard_link.docs.vecmath import rrf, topk, unpack_vec
 
+from . import _vector_index
 from ._graph import Neighborhood, raw_item
 from ._records import record
 
@@ -100,6 +101,9 @@ def _lexical(conn, query, where, params, count):
 def _dense(conn, query_vector, where, params, count):
     if query_vector is None:
         return {}, False
+    if _vector_index.available():
+        path = conn.execute("PRAGMA database_list").fetchone()[2]
+        return _vector_index.nearest(conn, path, query_vector, where, params, count)
     model, dim, vector = query_vector
     rows = conn.execute(f"""
         SELECT i.uri AS uri, NULL AS chunk_uri, v.vector

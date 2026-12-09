@@ -99,3 +99,12 @@ dimension, and a search only compares vectors of the model that embedded the que
 While the app is up a background filler calls it in batches of 16 (a search waits for the batch in flight, so they are kept short) until nothing is left, then looks again every
 five minutes. `GET /api/store/vectors` shows, per table, how many rows have text and how many have a vector under
 each model, and what the filler is doing. `MOPPLE_VECTOR_FILLER=0` turns it off.
+
+## The matrix behind the search by meaning
+
+With numpy installed (it comes with the local embedding model) the vectors of the model in use are kept as one
+matrix in memory per database, model and dimension, instead of being read from disk on every query. New vectors are
+appended; a deleted or rewritten one makes the matrix rebuild. The filter of the query (scope, kinds, validity,
+source app) is applied to the best rows in growing windows, so a narrow filter still finds its items. The memory it
+takes is rows x dimension x 4 bytes (about 250 MB for 80,000 vectors of 768). Without numpy the search reads the
+vectors from disk as before.
