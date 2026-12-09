@@ -7,7 +7,7 @@ import sqlite3
 
 import pytest
 
-from mopple_hoard.migrate.faustus_brain import plan, run
+from mopple_hoard.migrate.faustus_brain import _scope, _uri, plan, run
 
 
 @pytest.fixture
@@ -211,13 +211,17 @@ def test_public_store_contract(brain, tmp_path):
     store = real.open_store(tmp_path / "mopple")
     report = run(brain, store, dry_run=False)
     assert report["complete"], report
-    assert run(brain, store, dry_run=False) == report
+    again = run(brain, store, dry_run=False)
+    assert again["complete"] and again["accepted"] == {} and again["expected"] == {}
+    assert again["changes"]["unchanged"] == report["changes"]["added"]
     with sqlite3.connect(store.path) as conn:
         item, scope = conn.execute(
             "SELECT uri, world FROM items WHERE title='Subject'"
         ).fetchone()
         count = conn.execute("SELECT COUNT(*) FROM outbox_seen").fetchone()[0]
-        assert count == sum(report["written_or_replayed"].values())
+        # Visibility changes carry no receipt: they are idempotent state changes.
+        written = report["written_or_replayed"]
+        assert count == sum(written.values()) - written["hidden_entities"]
     assert store.get_item(item) is None
     scoped = {"world": scope}
     assert store.get_item(item, scope=scoped)["title"] == "Subject"
@@ -236,6 +240,151 @@ def test_public_store_contract(brain, tmp_path):
         })
     assert response.status_code == 200
     assert {fact["value"] for fact in response.json() if fact["attribute"] == "works_at"} == {"Second"}
+
+
+def _tables(store):
+    """Every destination row the importer can write, for before/after comparisons."""
+    with sqlite3.connect(store.path) as conn:
+        return {table: sorted(map(tuple, conn.execute(f"SELECT * FROM {table}")))
+                for table in ("items", "edges", "facts", "outbox_seen")}
+
+
+def _note(owner, path):
+    return _uri("note", owner, path), {"sphere": "personal", "world": _scope(owner)["world"]}
+
+
+def test_reconcile_same_snapshot_changes_nothing(brain, tmp_path):
+    real = pytest.importorskip("mopple_hoard.store")
+    store = real.open_store(tmp_path / "mopple")
+    preview = run(brain, store)
+    assert preview["dry_run"] and preview["accepted"] == {}
+    assert preview["changes"]["added"] == sum(preview["reconcile"]["added"].values()) > 0
+    assert _tables(store)["items"] == []
+    first = run(brain, store, dry_run=False)
+    assert first["complete"] and first["remaining"] == {}
+    assert first["reconcile"]["added"] == preview["reconcile"]["added"]
+    before = _tables(store)
+    for dry_run in (True, False):
+        again = run(brain, store, dry_run=dry_run)
+        assert again["expected"] == {} and again["accepted"] == {} and again["remaining"] == {}
+        assert again["changes"] == {"added": 0, "changed": 0, "removed": 0,
+                                    "unchanged": first["changes"]["added"]}
+        assert _tables(store) == before
+
+
+def test_reconcile_later_snapshot(brain, tmp_path):
+    real = pytest.importorskip("mopple_hoard.store")
+    store = real.open_store(tmp_path / "mopple")
+    assert run(brain, store, dry_run=False)["complete"]
+    before = _tables(store)
+    subject = _uri("entity", "reader", "e1")
+    scoped = {"world": _scope("reader")["world"]}
+    loose, reader = _note("reader", "Loose.md")
+    loose_before = store.get_item(loose, scope=reader)
+
+    vault = brain / "vault"
+    (vault / "reader/Added.md").write_bytes(b"# Added")
+    (vault / "reader/Loose.md").write_bytes(b"# Loose, edited")
+    (vault / "editor/Notes/Notebook.md").unlink()
+    with sqlite3.connect(brain / "brain.db") as db:
+        db.execute("INSERT INTO notes(owner,path,title) VALUES('reader','Added.md','Added')")
+        db.execute("INSERT INTO links VALUES('reader','Notes/Notebook.md','Added','Added.md','',0)")
+        db.execute("DELETE FROM notes WHERE owner='editor'")
+        db.execute("DELETE FROM notes_fts WHERE owner='editor'")
+        db.execute("DELETE FROM relations WHERE id='r3'")
+        db.execute("UPDATE relations SET dst_value='Third' WHERE id='r2'")
+
+    preview = run(brain, store)
+    assert _tables(store) == before
+    added, changed, removed = (preview["reconcile"][name] for name in ("added", "changed", "removed"))
+    assert added == {"links": 1, "vault_note": 1, "wikilink_edges": 1}
+    assert changed == {"fact_projections": 1, "relations": 1, "snapshot": 1, "vault_note": 1}
+    assert removed == {"edges": 1, "fact_projections": 1, "note": 1, "relations": 1}
+    assert preview["changes"]["replaced"] == 1
+
+    report = run(brain, store, dry_run=False)
+    assert report["complete"], report
+    assert report["accepted"] == report["expected"] and report["remaining"] == {}
+    assert report["reconcile"] == preview["reconcile"]
+    assert "Third" not in json.dumps(report) and "Added" not in json.dumps(report)
+
+    # No duplicates: every first-load URI is still the one row it was, plus the additions.
+    after = _tables(store)
+    assert len(after["items"]) == len(before["items"]) + 2
+    new, new_scope = _note("reader", "Added.md")
+    assert store.get_item(new, scope=new_scope)["title"] == "Added"
+    edited = store.get_item(loose, scope=reader)
+    assert edited["text"] == "# Loose, edited"
+    assert edited["valid_from"] == loose_before["valid_from"]
+    assert edited["recorded_from"] > loose_before["recorded_from"]
+    gone, gone_scope = _note("editor", "Notes/Notebook.md")
+    assert store.get_item(gone, scope=gone_scope) is None
+    assert store.get_item(gone, scope=gone_scope, include_silenced=True)["silenced_at"]
+    assert {edge["rel"] for edge in store.around(subject, scope=scoped)["edges"]} == {"mentions"}
+    with sqlite3.connect(store.path) as conn:
+        closed = conn.execute("SELECT valid_to FROM edges WHERE rel='knows' AND to_uri=?",
+                              (_uri("entity", "reader", "e2"),)).fetchone()[0]
+    assert closed is not None  # closed, not deleted
+    current = {fact["attribute"]: fact["value"] for fact in store.facts(subject, scope=scoped)}
+    assert current["works_at"] == "Third" and "knows" not in current
+    assert {edge["rel"] for edge in store.around(new, scope=new_scope)["edges"]} == {"wikilink"}
+
+    settled = _tables(store)
+    again = run(brain, store, dry_run=False)
+    assert again["complete"] and again["expected"] == {} and _tables(store) == settled
+
+    (vault / "editor/Notes/Notebook.md").write_bytes(b"# Other notebook")
+    with sqlite3.connect(brain / "brain.db") as db:
+        db.execute("INSERT INTO notes(owner,path,title) VALUES('editor','Notes/Notebook.md','Notebook')")
+    restored = run(brain, store, dry_run=False)
+    assert restored["complete"] and restored["changes"]["restored"] == 1
+    assert restored["reconcile"]["added"] == {} and restored["reconcile"]["removed"] == {}
+    assert restored["reconcile"]["changed"] == {"snapshot": 1}
+    assert store.get_item(gone, scope=gone_scope)["text"] == "# Other notebook"
+
+
+def test_reconcile_keeps_a_sibling_fact_with_the_same_value(brain, tmp_path):
+    real = pytest.importorskip("mopple_hoard.store")
+    store = real.open_store(tmp_path / "mopple")
+    with sqlite3.connect(brain / "brain.db") as db:
+        db.executemany(
+            "INSERT INTO relations(id,owner,src,rel,dst,dst_value,evidence,status) VALUES(?,?,?,?,?,?,?,?)",
+            [(ident, "reader", "e1", "drinks", "", "Water", "[]", "active") for ident in ("r8", "r9")],
+        )
+    assert run(brain, store, dry_run=False)["complete"]
+    with sqlite3.connect(brain / "brain.db") as db:
+        db.execute("DELETE FROM relations WHERE id='r9'")
+    report = run(brain, store, dry_run=False)
+    assert report["complete"], report
+    assert report["reconcile"]["removed"]["fact_projections"] == 1
+    assert report["changes"]["reasserted"] == 1
+    subject, scoped = _uri("entity", "reader", "e1"), {"world": _scope("reader")["world"]}
+    drinks = [fact for fact in store.facts(subject, scope=scoped) if fact["attribute"] == "drinks"]
+    assert [fact["evidence"]["record"] for fact in drinks] == [_uri("brain-record", "relations", "r8")]
+    assert run(brain, store, dry_run=False)["expected"] == {}
+
+
+def test_reconcile_stopped_run_resumes(brain, tmp_path, monkeypatch):
+    real = pytest.importorskip("mopple_hoard.store")
+    store = real.open_store(tmp_path / "mopple")
+    assert run(brain, store, dry_run=False)["complete"]
+    (brain / "vault/reader/Loose.md").write_bytes(b"# Loose, edited")
+    with sqlite3.connect(brain / "brain.db") as db:
+        db.execute("DELETE FROM relations WHERE id='r3'")
+    original = type(store).link
+
+    def failing(self, *args, **kwargs):
+        raise RuntimeError("Private data from destination")
+
+    monkeypatch.setattr(type(store), "link", failing)
+    stopped = run(brain, store, dry_run=False)
+    assert not stopped["complete"] and stopped["error"] == {"category": "edges", "type": "RuntimeError"}
+    assert stopped["remaining"] and "Private data" not in json.dumps(stopped)
+    monkeypatch.setattr(type(store), "link", original)
+    resumed = run(brain, store, dry_run=False)
+    assert resumed["complete"], resumed
+    assert resumed["reconcile"]["changed"] == stopped["reconcile"]["changed"]
+    assert run(brain, store, dry_run=False)["expected"] == {}
 
 
 SCHEMA = """

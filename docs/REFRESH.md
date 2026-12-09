@@ -65,9 +65,37 @@ tail of stderr (or stdout) of a failed run.
   once. `only` limits it to named sources (an unknown name is a 400); `force` ignores `every_hours`.
 - Agent tool `mopple_sources_refresh` with `action` `status` or `run`, plus `only` and `force` for `run`.
 
+## The brain source (`faustus-brain`)
+
+The brain importer reconciles a later snapshot of the same brain with what the destination already holds. It reads
+the destination's brain rows read-only (items, edges and facts under the `hoard://faustus/` note, base, canvas,
+vault-trash-file, entity and brain-record URIs) and compares them with the snapshot:
+
+- added: a note, file, entity, archived row, edge or fact the destination does not have is written.
+- changed: an item whose kind, title, text, metadata, scope or source differs is written again under the same URI.
+  The valid time is kept and the Store records the new transaction time (`recorded_from`). An edge whose label,
+  source or interval differs is rewritten (a closed edge is reopened). A fact projection that differs supersedes
+  its old row and asserts the new one.
+- removed: nothing is deleted. An edge the snapshot no longer has gets `valid_to` set to the time of the run, a
+  fact projection is superseded, and an item is silenced. An item that comes back is restored.
+
+URIs are the same as in the first load, so nothing already imported is duplicated. Applying the same snapshot again
+writes nothing, and a stopped run is resumed by running it again. With a destination, a dry run
+(`run(source, store, dry_run=True)`) reports the same counts without writing; the command line has no destination
+in a dry run, so there it prints only the counts-only plan.
+
+The report keeps the counts-only plan fields and adds `changes` (totals: `added`, `changed`, `removed`,
+`unchanged`, plus `silenced`, `restored`, `replaced` and `reasserted` when they occur), `reconcile` (the same by
+category), `expected`, `accepted` and `remaining` (writes by category) and `passes`. A Store retires every
+overlapping fact row with the same value when one is superseded, so the importer re-asserts the projections that
+share it and compares again after writing, up to three passes; `differences.unsettled_after_passes` is set if the
+destination still differs.
+
 ## Limits
 
-- Whole snapshots are re-imported each time. Deletions in a source are not propagated unless that importer handles them.
+- Whole snapshots are read each time. Deletions in a source are not propagated unless that importer handles them
+  (`faustus-brain` does).
+- An item has one current row in the Store: a changed note replaces the previous text, which is not kept.
 - A source on another machine needs a `prepare` command that brings its files to a path the plan can read.
 - The snapshot is taken from files on this computer; a source that is mid-write is copied at a consistent point only
   if it is SQLite. Other files are copied as they are.

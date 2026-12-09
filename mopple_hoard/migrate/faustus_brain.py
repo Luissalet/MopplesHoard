@@ -1,8 +1,10 @@
-"""Prepare a snapshot of the legacy brain through the public Store API.
+"""Import or reconcile a snapshot of the legacy brain through the public Store API.
 
-The source is opened read-only. Plan and dry run count rows and enumerate file
-formats without reading content. Apply to a dedicated target with its embedder
-disabled and with the source writers stopped.
+The source is opened read-only. Plan and a dry run without a destination count
+rows and enumerate file formats without reading content. With a destination,
+a later snapshot of the same source is reconciled: additions, changes and
+removals are written, and nothing already imported is duplicated. Apply with
+the destination's embedder disabled and with the source writers stopped.
 """
 
 from __future__ import annotations
@@ -190,27 +192,16 @@ def _rows(conn, names):
 
 
 class _Import:
-    def __init__(self, store, report):
-        self.store = store
+    """Collect the writes a snapshot implies, in the order the first load issued them."""
+
+    def __init__(self, report):
         self.report = report
         self.differences = Counter(report["differences"])
-        self.completed = Counter()
+        self.operations = []
         self.edge_keys = set()
 
     def write(self, category, key, method, **kwargs):
-        # The target's atomic receipts bind the stable record key to its arguments.
-        # A changed snapshot fails on the first conflicting receipt, even on resume.
-        try:
-            result = getattr(self.store, method)(
-                **kwargs, by_app=_APP, idempotency_key=f"{_VERSION}:{_digest(category, key)}"
-            )
-        except Exception as error:
-            # Error messages from SQLite or the store may contain private values.
-            # Retain counts and the exception class, without propagating its text.
-            self.report["error"] = {"category": category, "type": type(error).__name__}
-            raise _Interrupted from None
-        self.completed[category] += 1
-        return result
+        self.operations.append((category, key, method, kwargs))
 
     def item(self, category, uri, kind, owner, *, project="", title="", text="",
              metadata, ref=""):
@@ -429,14 +420,307 @@ def _links_and_mentions(migration, rows, scopes):
         migration.edge("mention_edges", source, target, "mentions", scopes[source], archive)
 
 
-def run(source_path, store, dry_run=True) -> dict:
-    """Import a frozen snapshot, or return the counts-only plan by default.
+# Reconciliation against the destination.
+#
+# The Store keeps one current row per item and per edge, plus fact rows with a
+# recorded interval. A later snapshot is compared with that current state:
+# what is missing is added, what differs is written again (the Store records
+# the new transaction time, the valid time is kept), and what the source no
+# longer has is closed: edges get a valid_to, facts are superseded and items
+# are silenced. Nothing is deleted.
 
-    A stopped attempt can be run again with the same snapshot and destination.
-    Writes completed or replayed are counted without emitting record content.
-    """
-    if dry_run:
-        return {**plan(source_path), "dry_run": True}
+_BRAIN_KINDS = ("note", "base", "canvas", "vault-trash-file", "entity", "brain-record")
+_RECORD_PREFIX = f"hoard://{_APP}/brain-record/"
+_ENTITY_PREFIX = f"hoard://{_APP}/entity/"
+_SETTLE_PASSES = 3
+
+
+def _dump(value):
+    # The Store's own canonical JSON, so stored text compares byte for byte.
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _hash(value):
+    return None if value is None else sha256(value.encode("utf-8")).hexdigest()
+
+
+def _instant(value):
+    if value is None:
+        return None
+    stamp = datetime.fromisoformat(value) if isinstance(value, str) else value
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return stamp.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+
+def _scope_key(scope):
+    return (scope.get("sphere") or "personal", scope.get("project") or "", scope.get("world") or "")
+
+
+def _scope_dict(sphere, project, world):
+    return {"sphere": sphere, "project": project or None, "world": world or None}
+
+
+def _prefix_range(prefix):
+    # Every brain URI continues with a lowercase hex digest, so this range is exact.
+    return prefix, prefix[:-1] + "0"
+
+
+def _inventory(store):
+    """Read the destination's current brain rows, read-only, or None for a store without a file."""
+    path = getattr(store, "path", None)
+    if path is None:
+        return None
+    path = Path(path)
+    inventory = {"items": {}, "edges": {}, "facts": defaultdict(list), "fact_marks": {}}
+    if not path.is_file():
+        return inventory
+    with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.create_function("brain_hash", 1, _hash, deterministic=True)
+        conn.execute("BEGIN")
+        for kind in _BRAIN_KINDS:
+            for row in conn.execute("""
+                SELECT i.uri, i.kind, brain_hash(i.title) AS title, brain_hash(i.text) AS text,
+                       brain_hash(i.meta) AS meta, i.sphere, i.project, i.world, i.silenced_at,
+                       i.recorded_from, s.payload AS source,
+                       CASE WHEN i.kind = 'brain-record' AND json_valid(i.meta)
+                            THEN json_extract(i.meta, '$.table') END AS archive_table
+                FROM items i LEFT JOIN sources s ON s.uri = i.source_uri
+                WHERE i.uri >= ? AND i.uri < ?
+            """, _prefix_range(f"hoard://{_APP}/{kind}/")):
+                inventory["items"][row["uri"]] = dict(row)
+        for row in conn.execute("""
+            SELECT e.from_uri, e.to_uri, e.rel, e.sphere, e.project, e.world, e.from_label,
+                   e.to_label, e.valid_from, e.valid_to, e.recorded_from, s.payload AS source
+            FROM edges e JOIN sources s ON s.uri = e.source_uri
+            WHERE e.from_uri >= ? AND e.from_uri < ?
+        """, _prefix_range(f"hoard://{_APP}/")):
+            source = json.loads(row["source"])
+            if not (isinstance(source, dict) and str(source.get("record", "")).startswith(_RECORD_PREFIX)):
+                continue
+            if any(not uri.startswith(tuple(f"hoard://{_APP}/{kind}/" for kind in _BRAIN_KINDS))
+                   for uri in (row["from_uri"], row["to_uri"])):
+                continue
+            identity = (row["from_uri"], row["to_uri"], row["rel"],
+                        (row["sphere"], row["project"], row["world"]))
+            inventory["edges"][identity] = {**dict(row), "source": source}
+        for row in conn.execute("""
+            SELECT uri, entity_uri, attribute, value, evidence, state, sphere, project, world,
+                   valid_from, valid_to, recorded_from, recorded_to
+            FROM facts WHERE entity_uri >= ? AND entity_uri < ?
+        """, _prefix_range(_ENTITY_PREFIX)):
+            try:
+                evidence = json.loads(row["evidence"])
+            except (TypeError, ValueError):
+                continue
+            record = evidence.get("record") if isinstance(evidence, dict) else None
+            if not isinstance(record, str) or not record.startswith(_RECORD_PREFIX):
+                continue
+            marks = inventory["fact_marks"]
+            marks[record] = max(marks.get(record) or "", row["recorded_from"])
+            if row["recorded_to"] is None and row["state"] in ("proposed", "ratified"):
+                inventory["facts"][record].append(dict(row))
+    return inventory
+
+
+def _item_signature(arguments):
+    return (arguments["kind"], _hash(arguments["title"]), _hash(arguments["text"]),
+            _hash(_dump(arguments["meta"])), _scope_key(arguments["scope"]),
+            _dump(arguments["source"]))
+
+
+def _stored_item_signature(row):
+    source = _dump(json.loads(row["source"])) if row["source"] is not None else None
+    return (row["kind"], row["title"], row["text"], row["meta"],
+            (row["sphere"], row["project"], row["world"]), source)
+
+
+def _edge_matches(arguments, row):
+    if arguments["valid_from"] is not None and _instant(arguments["valid_from"]) != _instant(row["valid_from"]):
+        return False
+    return (row["from_label"] == arguments["from_label"] and row["to_label"] == ""
+            and row["source"] == arguments["source"]
+            and _instant(arguments["valid_to"]) == _instant(row["valid_to"]))
+
+
+def _fact_signature(entity, attribute, value, evidence, state, scope, start, end):
+    return (entity, attribute, value, evidence, state, scope, _instant(start), _instant(end))
+
+
+def _planned_fact_signature(arguments):
+    return _fact_signature(arguments["entity_uri"], arguments["attribute"], _dump(arguments["value"]),
+                           _dump(arguments["evidence"]), arguments["state"],
+                           _scope_key(arguments["scope"]), arguments["valid_from"], arguments["valid_to"])
+
+
+def _stored_fact_signature(row):
+    return _fact_signature(row["entity_uri"], row["attribute"], row["value"], row["evidence"],
+                           row["state"], (row["sphere"], row["project"], row["world"]),
+                           row["valid_from"], row["valid_to"])
+
+
+def _overlaps(first, second):
+    start_a, end_a = _instant(first[0]), _instant(first[1])
+    start_b, end_b = _instant(second[0]), _instant(second[1])
+    return (end_b is None or start_a < end_b) and (end_a is None or start_b < end_a)
+
+
+def _removed_category(row):
+    if row["kind"] == "brain-record":
+        return row["archive_table"] or "snapshot"
+    return row["kind"]
+
+
+class _Plan:
+    """The writes that bring the destination to the snapshot, by stage."""
+
+    def __init__(self):
+        self.writes = []
+        self.changes = {name: Counter() for name in ("added", "changed", "removed", "unchanged")}
+        self.differences = Counter()
+
+    def add(self, stage, category, change, method, arguments, key):
+        self.writes.append((stage, category, change, method, arguments, key))
+        if change in self.changes:
+            self.changes[change][category] += 1
+
+
+def _reconcile(operations, inventory, fingerprint, now):
+    """Compare the planned writes with the destination and return what must be written."""
+    plan = _Plan()
+
+    def key(category, identity, mark):
+        return f"{_VERSION}:" + _digest(category, identity, "reconcile", fingerprint, mark)
+
+    items, hidden, edges, facts = {}, set(), {}, {}
+    for category, identity, method, arguments in operations:
+        if method == "put_item":
+            items[arguments["uri"]] = (category, identity, arguments)
+        elif method == "silence":
+            hidden.add(arguments["uri"])
+        elif method == "link":
+            edges[(arguments["from_uri"], arguments["to_uri"], arguments["rel"],
+                   _scope_key(arguments["scope"]))] = (category, identity, arguments)
+        elif method == "put_fact":
+            facts[arguments["evidence"]["record"]] = (category, identity, arguments)
+
+    # 1. Close the edges the snapshot no longer has, before any endpoint changes scope.
+    for identity, row in sorted(inventory["edges"].items()):
+        if identity in edges:
+            continue
+        if row["valid_to"] is not None and row["valid_to"] <= now:
+            plan.changes["unchanged"]["closed_edges"] += 1
+            continue
+        if row["valid_from"] >= now:
+            plan.differences["removed_edges_not_yet_valid"] += 1
+            continue
+        arguments = dict(from_uri=row["from_uri"], to_uri=row["to_uri"], rel=row["rel"],
+                         from_label=row["from_label"], to_label=row["to_label"],
+                         scope=_scope_dict(*identity[3]), source=row["source"], valid_to=now)
+        plan.add(1, "edges", "removed", "link", arguments,
+                 key("close-edge", identity, row["recorded_from"]))
+
+    # 2. Supersede the fact rows no planned projection keeps. The Store retires
+    #    every overlapping row with the same value, so step 6 re-asserts the
+    #    unchanged projections that share it.
+    pending_facts, superseded = [], []
+    for record in sorted(inventory["facts"].keys() | facts.keys()):
+        rows = inventory["facts"].get(record, [])
+        planned = facts.get(record)
+        if planned is not None:
+            wanted = _planned_fact_signature(planned[2])
+            if any(_stored_fact_signature(row) == wanted for row in rows):
+                pending_facts.append((record, planned, "unchanged"))
+                continue
+            pending_facts.append((record, planned, "changed" if rows else "added"))
+        for row in rows:
+            scope = (row["sphere"], row["project"], row["world"])
+            arguments = dict(entity_uri=row["entity_uri"], attribute=row["attribute"],
+                             value=json.loads(row["value"]), valid_from=row["valid_from"],
+                             valid_to=row["valid_to"], evidence=json.loads(row["evidence"]),
+                             state="superseded", scope=_scope_dict(*scope), source={"record": record})
+            superseded.append((row["entity_uri"], row["attribute"], row["value"], scope,
+                               (row["valid_from"], row["valid_to"])))
+            plan.add(2, "fact_projections", "removed" if planned is None else "replaced", "put_fact",
+                     arguments, key("supersede-fact", row["uri"], row["recorded_from"]))
+
+    # 3-4. Items: add or rewrite, and restore what the source shows again.
+    for uri, (category, identity, arguments) in items.items():
+        row = inventory["items"].get(uri)
+        mark = row["recorded_from"] if row else None
+        if row is None:
+            plan.add(3, category, "added", "put_item", arguments, key(category, identity, mark))
+        elif _stored_item_signature(row) != _item_signature(arguments):
+            plan.add(3, category, "changed", "put_item", arguments, key(category, identity, mark))
+        else:
+            plan.changes["unchanged"][category] += 1
+        if row is not None and row["silenced_at"] is not None and uri not in hidden:
+            plan.add(4, category, "restored", "restore", {"uri": uri, "scope": arguments["scope"]}, None)
+
+    # 5. Edges: add, rewrite or reopen.
+    for identity, (category, edge_key, arguments) in edges.items():
+        row = inventory["edges"].get(identity)
+        if row is None:
+            plan.add(5, category, "added", "link", arguments, key(category, edge_key, None))
+        elif not _edge_matches(arguments, row):
+            plan.add(5, category, "changed", "link", arguments, key(category, edge_key, row["recorded_from"]))
+        else:
+            plan.changes["unchanged"][category] += 1
+
+    # 6. Facts: assert what is new or changed, and what step 2 retires as a side effect.
+    for record, (category, identity, arguments), change in pending_facts:
+        mark = inventory["fact_marks"].get(record)
+        if change == "unchanged":
+            value = _dump(arguments["value"])
+            interval = (arguments["valid_from"], arguments["valid_to"])
+            scope = _scope_key(arguments["scope"])
+            if not any(entry[:4] == (arguments["entity_uri"], arguments["attribute"], value, scope)
+                       and _overlaps(entry[4], interval) for entry in superseded):
+                plan.changes["unchanged"][category] += 1
+                continue
+            change = "reasserted"
+        plan.add(6, category, change, "put_fact", arguments, key(category, identity, mark))
+
+    # 7. Silence hidden entities and everything the source no longer has.
+    for uri, row in sorted(inventory["items"].items()):
+        if row["silenced_at"] is not None:
+            continue
+        scope = _scope_dict(row["sphere"], row["project"], row["world"])
+        if uri in hidden:
+            plan.add(7, "hidden_entities", "silenced", "silence", {"uri": uri, "scope": scope}, None)
+        elif uri not in items:
+            plan.add(7, _removed_category(row), "removed", "silence", {"uri": uri, "scope": scope}, None)
+    for uri in sorted(hidden - inventory["items"].keys()):
+        plan.add(7, "hidden_entities", "silenced", "silence", {"uri": uri, "scope": items[uri][2]["scope"]}, None)
+
+    plan.writes.sort(key=lambda write: write[0])
+    return plan
+
+
+def _apply(store, plan, accepted, report):
+    for _, category, _, method, arguments, key in plan.writes:
+        try:
+            options = {"idempotency_key": key} if key is not None else {}
+            getattr(store, method)(**arguments, by_app=_APP, **options)
+        except Exception as error:
+            if (method == "put_fact" and arguments.get("state") == "superseded"
+                    and type(error) is ValueError):
+                # Another supersession in this run already retired the row.
+                plan.differences["facts_already_retired"] += 1
+                continue
+            # Error messages from SQLite or the store may contain private values.
+            # Retain counts and the exception class, without propagating its text.
+            report["error"] = {"category": category, "type": type(error).__name__}
+            raise _Interrupted from None
+        accepted[category] += 1
+
+
+def _expected(plan):
+    return Counter(category for _, category, _, _, _, _ in plan.writes)
+
+
+def _load(source_path):
     with _source(source_path) as (conn, vault):
         report, files = _plan(conn, vault)
         rows = _rows(conn, report["source_tables"])
@@ -444,31 +728,106 @@ def run(source_path, store, dry_run=True) -> dict:
         if "notes_fts" in report["source_tables"]:
             fts = {(row["owner"], row["path"]): row["body"] for row in conn.execute(
                 "SELECT owner, path, body FROM notes_fts ORDER BY rowid")}
-    migration = _Import(store, report)
+    migration = _Import(report)
     vault_data = [(owner, relative, category, path.read_bytes())
                   for owner, relative, category, path in _partition_files(rows, files, migration)]
     fingerprint = _digest(
         report, rows, sorted(fts.items()),
         [(owner, path, kind, sha256(raw).hexdigest()) for owner, path, kind, raw in vault_data],
     )
-    try:
-        migration.item("snapshot", _uri("brain-record", "snapshot"), "brain-record", "",
-                       metadata={"migration_version": _VERSION, "fingerprint": fingerprint})
-        scopes = _vault_items(migration, rows, vault_data, fts)
-        scopes.update(_entities(migration, rows["entities"]))
-        ratified = {(row["owner"], row["ref"]): row for row in rows["brain_ratified"]}
-        projects = {(row["owner"], row["id"]): row["project"] for row in rows["relations"]}
-        for table in sorted(_SCHEMA.keys() - {"notes", "entities", "relations", "links", "mentions"}):
-            for row in rows[table]:
-                key = tuple(row[column] for column in _SCHEMA[table])
-                migration.archive(table, row, key, row["owner"],
-                                  projects.get((row["owner"], row.get("relation_id")), ""))
-        _relations(migration, rows["relations"], scopes, ratified)
-        _links_and_mentions(migration, rows, scopes)
-    except _Interrupted:
-        pass
-    return {
-        **report, "dry_run": False, "complete": "error" not in report,
-        "written_or_replayed": dict(sorted(migration.completed.items())),
-        "differences": {key: value for key, value in sorted(migration.differences.items()) if value},
+    migration.item("snapshot", _uri("brain-record", "snapshot"), "brain-record", "",
+                   metadata={"migration_version": _VERSION, "fingerprint": fingerprint})
+    scopes = _vault_items(migration, rows, vault_data, fts)
+    scopes.update(_entities(migration, rows["entities"]))
+    ratified = {(row["owner"], row["ref"]): row for row in rows["brain_ratified"]}
+    projects = {(row["owner"], row["id"]): row["project"] for row in rows["relations"]}
+    for table in sorted(_SCHEMA.keys() - {"notes", "entities", "relations", "links", "mentions"}):
+        for row in rows[table]:
+            key = tuple(row[column] for column in _SCHEMA[table])
+            migration.archive(table, row, key, row["owner"],
+                              projects.get((row["owner"], row.get("relation_id")), ""))
+    _relations(migration, rows["relations"], scopes, ratified)
+    _links_and_mentions(migration, rows, scopes)
+    return report, migration, fingerprint
+
+
+def _replay(store, migration, report):
+    """Write every planned operation under its first-load key (a store without a readable file)."""
+    accepted = Counter()
+    for category, key, method, arguments in migration.operations:
+        try:
+            getattr(store, method)(**arguments, by_app=_APP,
+                                   idempotency_key=f"{_VERSION}:{_digest(category, key)}")
+        except Exception as error:
+            # The receipt binds the key to its arguments: a changed snapshot fails here.
+            report["error"] = {"category": category, "type": type(error).__name__}
+            break
+        accepted[category] += 1
+    return accepted
+
+
+def run(source_path, store, dry_run=True) -> dict:
+    """Reconcile a snapshot with the destination, or return the counts-only plan.
+
+    Without a destination a dry run is the plan. With one, the dry run reports
+    how many records would be added, changed and removed, without writing. An
+    apply writes only those differences, so the same snapshot applied twice
+    writes nothing the second time, and a stopped run can simply be repeated.
+    The report carries counts and categories, never record content.
+    """
+    inventory = _inventory(store) if store is not None else None
+    if dry_run and inventory is None:
+        return {**plan(source_path), "dry_run": True}
+    report, migration, fingerprint = _load(source_path)
+    differences = migration.differences
+    if inventory is None:
+        expected = Counter(category for category, _, _, _ in migration.operations)
+        accepted = _replay(store, migration, report)
+        changes = {"added": sum(expected.values())}
+        detail = {"added": dict(sorted(expected.items()))}
+        passes = 1
+    else:
+        first = _reconcile(migration.operations, inventory, fingerprint,
+                           _instant(datetime.now(timezone.utc)))
+        expected, accepted, passes = _expected(first), Counter(), 0
+        detail = {name: dict(sorted(counts.items())) for name, counts in first.changes.items()}
+        changes = {name: sum(counts.values()) for name, counts in first.changes.items()}
+        for _, _, change, _, _, _ in first.writes:
+            if change in ("restored", "silenced", "replaced", "reasserted"):
+                changes[change] = changes.get(change, 0) + 1
+        differences.update(first.differences)
+        if not dry_run:
+            current = first
+            try:
+                while current.writes and passes < _SETTLE_PASSES:
+                    passes += 1
+                    if passes > 1:
+                        expected += _expected(current)
+                    _apply(store, current, accepted, report)
+                    differences["facts_already_retired"] += current.differences["facts_already_retired"]
+                    # Fact supersession can retire rows of a sibling projection. Compare
+                    # again, which also proves the destination now matches the snapshot.
+                    current = _reconcile(migration.operations, _inventory(store), fingerprint,
+                                         _instant(datetime.now(timezone.utc)))
+                if current.writes:
+                    differences["unsettled_after_passes"] += len(current.writes)
+            except _Interrupted:
+                pass
+    remaining = {category: count - accepted[category] for category, count in sorted(expected.items())
+                 if count - accepted[category]}
+    result = {
+        "dry_run": dry_run,
+        "changes": changes,
+        **report,
+        "expected": dict(sorted(expected.items())),
+        "accepted": dict(sorted(accepted.items())),
+        "remaining": remaining,
+        "reconcile": detail,
+        "passes": passes,
     }
+    if not dry_run:
+        result["complete"] = ("error" not in report and not remaining
+                              and not differences["unsettled_after_passes"])
+        result["written_or_replayed"] = dict(sorted(accepted.items()))
+    result["differences"] = {key: value for key, value in sorted(differences.items()) if value}
+    return result
