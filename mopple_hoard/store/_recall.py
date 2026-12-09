@@ -70,26 +70,44 @@ def _unique_hits(rows, count):
     return hits
 
 
+def _snippets(conn, index, column, match, hits):
+    """The kept hits as dicts, each with the snippet of its own row."""
+    rows = {uri: dict(row) for uri, row in hits.items()}
+    wanted = [row["fts_rowid"] for row in rows.values()]
+    found = {}
+    for begin in range(0, len(wanted), 500):
+        part = wanted[begin:begin + 500]
+        found.update(conn.execute(f"""
+            SELECT rowid, snippet({index}, {column}, '', '', ' \u2026 ', 24) FROM {index}
+            WHERE {index} MATCH ? AND rowid IN ({','.join('?' * len(part))})
+        """, (match, *part)).fetchall())
+    for row in rows.values():
+        row["snippet"] = found.get(row.pop("fts_rowid"), "")
+    return rows
+
+
 def _lexical(conn, query, where, params, count):
     terms = list(dict.fromkeys(_TERMS.findall(query)))[:64]
     if not terms:
         return {}, {}
     match = " OR ".join(f'"{term}"' for term in terms)
-    items = _unique_hits(conn.execute(f"""
-        SELECT i.uri, snippet(items_fts, -1, '', '', ' … ', 24) AS snippet,
-               bm25(items_fts, 4.0, 1.0) AS rank
-        FROM items_fts JOIN items AS i ON i.rowid = items_fts.rowid
+    # CROSS JOIN keeps the text index first: left to choose, the planner walks the items of the scope and probes
+    # the index for each one, which takes tens of seconds on a large store.
+    # Ranking first, snippets after: a snippet re-reads the whole text of a row, and a common word matches
+    # tens of thousands of rows of which only a few dozen are kept.
+    items = _snippets(conn, "items_fts", -1, match, _unique_hits(conn.execute(f"""
+        SELECT i.uri, items_fts.rowid AS fts_rowid, bm25(items_fts, 4.0, 1.0) AS rank
+        FROM items_fts CROSS JOIN items AS i ON i.rowid = items_fts.rowid
         WHERE items_fts MATCH ? AND {where}
         ORDER BY rank, i.uri
-    """, (match, *params)), count)
-    chunks = _unique_hits(conn.execute(f"""
-        SELECT i.uri, c.uri AS chunk_uri, snippet(chunks_fts, 0, '', '', ' … ', 24) AS snippet,
-               bm25(chunks_fts) AS rank
-        FROM chunks_fts JOIN chunks AS c ON c.rowid = chunks_fts.rowid
-        JOIN items AS i ON i.uri = c.document_uri
+    """, (match, *params)), count))
+    chunks = _snippets(conn, "chunks_fts", 0, match, _unique_hits(conn.execute(f"""
+        SELECT i.uri, c.uri AS chunk_uri, chunks_fts.rowid AS fts_rowid, bm25(chunks_fts) AS rank
+        FROM chunks_fts CROSS JOIN chunks AS c ON c.rowid = chunks_fts.rowid
+        CROSS JOIN items AS i ON i.uri = c.document_uri
         WHERE chunks_fts MATCH ? AND {where}
         ORDER BY rank, i.uri, c.ordinal
-    """, (match, *params)), count)
+    """, (match, *params)), count))
     lexical = dict(items)
     for uri, row in chunks.items():
         if uri not in lexical or row["rank"] < lexical[uri]["rank"]:
