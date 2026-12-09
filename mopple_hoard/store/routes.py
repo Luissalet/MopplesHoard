@@ -111,6 +111,10 @@ class RecallRead(Scoped):
     source_app: str | None = None
     granularity: Literal["document", "passage"] = "document"
     per_document: int = Field(default=2, ge=1, le=20, strict=True)
+    # Naming any of these three gives the paged answer, with total and has_more; see docs/STORE.md.
+    match: Literal["any", "all", "text"] | None = None
+    order: Literal["relevance", "recent"] | None = None
+    offset: int | None = Field(default=None, ge=0, strict=True)
 
 
 class UsageWrite(Write):

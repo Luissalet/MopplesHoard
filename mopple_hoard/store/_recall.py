@@ -87,6 +87,13 @@ def _lexical(conn, query, where, params, count):
     if not terms:
         return {}, {}, None
     match = " OR ".join(f'"{term}"' for term in terms)
+    lexical, chunks = _lexical_match(conn, match, where, params, count)
+    return lexical, chunks, match
+
+
+def _lexical_match(conn, match, where, params, count):
+    """``(best rows by words, best fragment row of each document)`` for a text index query ``match``: the first
+    ``count`` documents by their best rank, of their own text or of any of their fragments, then uri."""
     # CROSS JOIN keeps the text index first: left to choose, the planner walks the items of the scope and probes
     # the index for each one, which takes tens of seconds on a large store.
     # Ranking first, snippets after: a snippet re-reads the whole text of a row, and a common word matches
@@ -111,7 +118,7 @@ def _lexical(conn, query, where, params, count):
         if uri not in lexical or row["rank"] < lexical[uri]["rank"]:
             lexical[uri] = row
     ranking = sorted(lexical, key=lambda uri: (lexical[uri]["rank"], uri))[:count]
-    return {uri: lexical[uri] for uri in ranking}, chunks, match
+    return {uri: lexical[uri] for uri in ranking}, chunks
 
 
 def _dense(conn, query_vector, where, params, count):
@@ -214,13 +221,19 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
     weights = {uri: (1.0 + TRUST_SPAN * (trust[uri]["value"] - TRUST_PRIOR)) * _decay(rows[uri]["valid_from"], valid)
                for uri, _ in pool}
     ranking = sorted(((uri, score * weights[uri]) for uri, score in pool), key=lambda pair: (-pair[1], pair[0]))
+    hits = _hits(conn, ranking[:limit], lexical, lexical_chunks, dense, graph, match, rows, trust, weights,
+                 mode, status, query_vector)
+    return {"hits": hits, "mode": mode, "vector_status": status, "pruned": pruned}
 
+
+def _hits(conn, page, lexical, lexical_chunks, dense, graph, match, rows, trust, weights, mode, status, query_vector):
+    """The answer of each ``(uri, score)`` of ``page``, in order, with the passage it cites and its reasons."""
     # A document found both ways cites the passage of the signal that placed it higher: with a question in another
     # language, or one that only shares common words, the best worded passage is not the one that answers it.
     lexical_place = {uri: place for place, uri in enumerate(lexical)}
     dense_place = {uri: place for place, uri in enumerate(dense)}
     # The fragments the hits cite, and the sources of hits and fragments, are read in one query each.
-    cited = {uri: _cited(uri, lexical, lexical_chunks, dense, lexical_place, dense_place) for uri, _ in ranking[:limit]}
+    cited = {uri: _cited(uri, lexical, lexical_chunks, dense, lexical_place, dense_place) for uri, _ in page}
     fragments = {row["uri"]: row for row in keyed(conn, "chunks", {c for c in cited.values() if c is not None})}
     sources = payloads(conn, [*(rows[uri] for uri in cited), *fragments.values()])
     # A hit found by words shows the snippet of its best fragment by words, or else of its own text.
@@ -232,7 +245,7 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
                                                           if uri not in lexical_chunks]),
     }
     hits = []
-    for uri, score in ranking[:limit]:
+    for uri, score in page:
         item = record(conn, rows[uri], ("meta",), sources)
         signals = []
         chunk_uri = None
@@ -268,4 +281,4 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
             "why": {"mode": mode, "vector_status": status, "signals": signals,
                     "trust": round(trust[uri]["value"], 3), "weight": round(weights[uri], 4)},
         })
-    return {"hits": hits, "mode": mode, "vector_status": status, "pruned": pruned}
+    return hits

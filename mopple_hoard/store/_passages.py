@@ -43,6 +43,12 @@ def _lexical(conn, query, where, params, count, per_document):
     if not terms:
         return {}, None
     match = " OR ".join(f'"{term}"' for term in terms)
+    return _lexical_match(conn, match, where, params, count, per_document), match
+
+
+def _lexical_match(conn, match, where, params, count, per_document):
+    """``{(item uri, fragment uri or ''): row}``, the first ``count`` passages for a text index query ``match`` by
+    rank, at most ``per_document`` of each document."""
     # As in the document recall: CROSS JOIN keeps the text index first, and snippets are read only for the
     # passages that are finally listed.
     items = _capped(conn.execute(f"""
@@ -60,7 +66,7 @@ def _lexical(conn, query, where, params, count, per_document):
     """, (match, *params)), count, per_document)
     units = {**items, **chunks}
     ranking = sorted(units, key=lambda key: (units[key]["rank"], key))[:count]
-    return {key: units[key] for key in ranking}, match
+    return {key: units[key] for key in ranking}
 
 
 def _dense(conn, query_vector, where, params, count, per_document):
@@ -165,38 +171,49 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
         if chosen is None:
             continue
         key, chunk = chosen
-        uri, chunk_uri = key
-        taken[uri] = taken.get(uri, 0) + 1
-        item = record(conn, rows[uri], ("meta",), sources)
-        citation = record(conn, chunk, (), sources) if chunk else item
-        signals = []
-        if key in lexical:
-            signals.append({"signal": "text"})
-        if key in dense:
-            signals.append({"signal": "vector", "similarity": dense[key],
-                            "model": query_vector[0], "dim": query_vector[1]})
-        also_in = []
-        for (other, other_chunk_uri), other_chunk in group["members"]:
-            if other != uri and all(seen["uri"] != other for seen in also_in):
-                also_in.append({"uri": other, "title": rows[other]["title"], "chunk_uri": other_chunk_uri or None,
-                                "locator": other_chunk["locator"] if other_chunk else None})
-        text = chunk["text"] if chunk else item["text"]
-        hits.append({
-            **{name: item[name] for name in ("uri", "kind", "title", "scope")},
-            "chunk_uri": chunk_uri or None,
-            "source": citation["source"], "by_app": citation["by_app"],
-            "locator": chunk["locator"] if chunk else None,
-            "snippet": text[:240] or item["title"], "score": group["score"], "also_in": also_in,
-            "why": {"mode": mode, "vector_status": status, "signals": signals,
-                    "trust": round(trust[uri]["value"], 3), "weight": round(weights[uri], 4)},
-        })
+        taken[key[0]] = taken.get(key[0], 0) + 1
+        hits.append(_hit(conn, key, chunk, group, rows, sources, lexical, dense, query_vector, mode, status,
+                         trust, weights))
         keys.append(key)
-
-    if match is not None:
-        worded = [(hit, lexical[key]) for hit, key in zip(hits, keys) if key in lexical]
-        for index, column, fragment in (("chunks_fts", 0, True), ("items_fts", -1, False)):
-            own = [(hit, row) for hit, row in worded if bool(row["chunk_uri"]) == fragment]
-            found = _snippets(conn, index, column, match, [row["fts_rowid"] for _, row in own])
-            for hit, row in own:
-                hit["snippet"] = found.get(row["fts_rowid"]) or hit["snippet"]
+    _worded_snippets(conn, match, hits, keys, lexical)
     return {"hits": hits, "mode": mode, "vector_status": status, "pruned": pruned, "granularity": "passage"}
+
+
+def _hit(conn, key, chunk, group, rows, sources, lexical, dense, query_vector, mode, status, trust, weights):
+    """The answer for passage ``key`` (fragment row ``chunk``, or None for an item) cited for ``group``."""
+    uri, chunk_uri = key
+    item = record(conn, rows[uri], ("meta",), sources)
+    citation = record(conn, chunk, (), sources) if chunk else item
+    signals = []
+    if key in lexical:
+        signals.append({"signal": "text"})
+    if key in dense:
+        signals.append({"signal": "vector", "similarity": dense[key],
+                        "model": query_vector[0], "dim": query_vector[1]})
+    also_in = []
+    for (other, other_chunk_uri), other_chunk in group["members"]:
+        if other != uri and all(seen["uri"] != other for seen in also_in):
+            also_in.append({"uri": other, "title": rows[other]["title"], "chunk_uri": other_chunk_uri or None,
+                            "locator": other_chunk["locator"] if other_chunk else None})
+    text = chunk["text"] if chunk else item["text"]
+    return {
+        **{name: item[name] for name in ("uri", "kind", "title", "scope")},
+        "chunk_uri": chunk_uri or None,
+        "source": citation["source"], "by_app": citation["by_app"],
+        "locator": chunk["locator"] if chunk else None,
+        "snippet": text[:240] or item["title"], "score": group["score"], "also_in": also_in,
+        "why": {"mode": mode, "vector_status": status, "signals": signals,
+                "trust": round(trust[uri]["value"], 3), "weight": round(weights[uri], 4)},
+    }
+
+
+def _worded_snippets(conn, match, hits, keys, lexical):
+    """Give each hit found by words the snippet of its passage around those words."""
+    if match is None:
+        return
+    worded = [(hit, lexical[key]) for hit, key in zip(hits, keys) if key in lexical]
+    for index, column, fragment in (("chunks_fts", 0, True), ("items_fts", -1, False)):
+        own = [(hit, row) for hit, row in worded if bool(row["chunk_uri"]) == fragment]
+        found = _snippets(conn, index, column, match, [row["fts_rowid"] for _, row in own])
+        for hit, row in own:
+            hit["snippet"] = found.get(row["fts_rowid"]) or hit["snippet"]

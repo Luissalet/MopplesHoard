@@ -23,9 +23,9 @@ s.facts(entity_uri, as_of=None, believed_at=None, *, scope=None, states=None) ->
 s.add_document(uri, title, origin, chunks, scope=None,
                *, valid_from=None, valid_to=None, by_app=None, idempotency_key=None) -> dict
 s.recall(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
-         granularity="document", per_document=2) -> list[dict]
+         granularity="document", per_document=2, match=None, order=None, offset=None) -> list[dict]
 s.recall_details(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
-                 granularity="document", per_document=2) -> dict
+                 granularity="document", per_document=2, match=None, order=None, offset=None) -> dict
 s.log_usage(actor, uri, action, context=None, *, source=None, by_app=None, idempotency_key=None) -> dict
 ```
 
@@ -93,6 +93,91 @@ through them, so a match on its title alone does not list it.
 - Each hit has the fields of document recall plus `chunk_uri` (null for an item without fragments) and
   `also_in`; `recall_details` adds `granularity: "passage"`. `granularity="document"`, the default, returns
   exactly what it did before.
+
+## Paged recall: match, order, offset
+
+Apps that serve their own search box from Mopple need a search-engine answer: every word required, newest first,
+pages, and nothing when no text matches. `recall_details` (store), `POST /api/store/recall` and the tool
+`mopple_recall` take three optional arguments for that:
+
+| Argument | Values | Default |
+|---|---|---|
+| `match` | `"any"`, `"all"`, `"text"` | `"any"` |
+| `order` | `"relevance"`, `"recent"` | `"relevance"` |
+| `offset` | integer >= 0 | `0` |
+
+When none of the three is given (or all are `null`), recall answers exactly as before, without the new fields. When
+any of them is given, the answer is the paged one, for both granularities and with every filter (scope, kinds,
+`as_of`, `source_app`, `per_document`); it adds `match`, `order`, `offset`, `total` (number of hits in the whole
+list) and `has_more` (`offset + len(hits) < total`). `limit: 0` gives the count alone. A wrong value raises
+`ValueError` in the store and answers 422 over HTTP and from the tool.
+
+The list. Every paged answer cuts one list that depends on the query and the filters, never on `limit` or `offset`:
+
+1. The head: the hybrid ranking of the classic recall (words, meaning, graph links; pruning of weak hits found only
+   by meaning; trust and age weights), computed with a fixed depth of 400 candidates per signal (the window the
+   classic recall uses for `limit` 100) and ordered by score.
+2. The tail: every other item (or passage) whose text matches, in the order of the text index (bm25 rank, then uri;
+   for passages, the passage key). Hits of the tail carry `score: 0.0`.
+
+`offset` and `limit` slice that list, so consecutive pages neither overlap nor leave gaps, ties included. The order
+of the head depends on the age weight, which is measured against `as_of` (now when omitted): to page with exactly
+the same order, pass the same `as_of` on every page.
+
+`match`:
+
+- `any`: the words of the query are OR'ed, as in the classic recall. The list holds every item whose text matches
+  plus the hits of the head found only by meaning or by a link that the classic pruning keeps.
+- `all`: every content word of the query must appear in the item's own title or text, or inside one single fragment
+  of a document (a document whose words are spread across fragments, or between its title and a fragment, does not
+  match). In the text index this is an AND query. Meaning and links only reorder the head: they never add a hit.
+- `text`: at least one content word must appear (OR over the content words). Meaning and links only reorder.
+
+A content word is a word of the query, as the text index splits it (runs of letters and digits), that is not in a
+short internal list of common English and Spanish words (`_paged.STOPWORDS`: articles, pronouns, prepositions,
+conjunctions and auxiliaries such as `the, of, and, is, de, la, que, el, los, y, para, con`), compared without case
+or accents. A query made only of such words keeps them all (`"de la"` with `all` needs both). The list is used only
+by `all` and `text`; `any` keeps every word, as before. The text index folds case and accents, so `cancion` finds
+`Canción`. With `all` or `text` and no matching word the answer is empty with `total: 0`.
+
+`order`:
+
+- `relevance`: head, then tail.
+- `recent`: the same set of hits, by `valid_from` from newest to oldest, ties by uri (passages: by uri, then the
+  fragment's place in its document). With `all` and `text` no query vector is computed for it.
+
+`total`: the exact length of the list. For `all` and `text` that is exactly the number of items (or passages,
+after the per-document cap and the folding of identical passages, applied over the whole list) whose text matches.
+For `any` it is exact for the list that can be paged, which counts every text match but only the hits found by
+meaning or links in the head; it is not a count of everything somewhat similar in meaning.
+
+Passages: the cap of `per_document` passages per document and the folding of identical passages into one hit
+(`also_in`) apply over the whole list, so a document never appears more than `per_document` times across pages.
+
+Cost. An exact `total` means reading every match once per query (its uri, rank and date, not its text); the
+classic recall already ranks every match by `bm25`, so a paged answer costs that plus the count:
+
+- Documents: the matches are read without joining each fragment to its document (each document is checked against
+  the filter once), and a candidate's text is tested in one pass over the matches (`+rowid IN (...)`), never once
+  per row, which costs milliseconds per row for a common word.
+- Passages: folding needs the folded text of every matching passage. Its key (a 16-byte hash of the folded text) is
+  kept in memory per database, under the fragment uri (a fragment is never rewritten) or the item uri and
+  `recorded_from` (a rewrite changes it), up to 300,000 keys; only texts not seen before are read. Without repeated
+  texts the count is computed per document and only the start of the list is put in order.
+
+`python -m mopple_hoard.store.bench record DATA_DIR OUT.json --queries Q.txt --vectors V.json --paged` times every
+`match` and `order` on the first and second page. On a synthetic store of 95,000 items and 52,000 fragments (random
+words; 10 queries from one rare word to four very common ones, with and without a `kinds` filter; a machine shared
+with other work), `limit` 100, in seconds (p50 / p95; the classic recall in the same run: documents 0.29 / 0.42,
+passages 0.34 / 0.46):
+
+| | any, relevance | any, recent | all, relevance | all, recent | text, relevance | text, recent |
+|---|---|---|---|---|---|---|
+| documents | 0.50 / 0.69 | 0.56 / 0.75 | 0.18 / 0.54 | 0.02 / 0.23 | 0.43 / 0.61 | 0.19 / 0.29 |
+| passages | 0.73 / 1.18 | 0.80 / 1.26 | 0.20 / 0.91 | 0.03 / 0.61 | 0.65 / 1.11 | 0.40 / 0.87 |
+
+The slow cases are queries that match a third or more of the store (`"tema examen"` with `text`: 49,000 documents,
+51,000 passages): ranking and counting all of them is the cost. A query of rarer words answers in 0.05 to 0.15 s.
 
 ## HTTP API
 

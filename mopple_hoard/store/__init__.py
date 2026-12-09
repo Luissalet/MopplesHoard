@@ -12,6 +12,9 @@ from ._embeddings import _batches, embed_documents, embed_query, save_vector
 from ._facts import read_facts, write_fact
 from ._graph import Neighborhood, is_visible, raw_item
 from ._migrations import migrate
+from ._paged import MATCHES, ORDERS
+from ._paged import search_documents as search_paged_documents
+from ._paged import search_passages as search_paged_passages
 from ._passages import GRANULARITIES, PER_DOCUMENT
 from ._passages import search as search_passages
 from ._recall import search
@@ -384,12 +387,17 @@ class Store:
         return {"status": "available", "model": model, "dim": dim, "embedded": embedded}
 
     def recall(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
-               granularity="document", per_document=PER_DOCUMENT) -> list[dict]:
+               granularity="document", per_document=PER_DOCUMENT, match=None, order=None, offset=None) -> list[dict]:
         return self.recall_details(query, scope, kinds, as_of, limit, source_app=source_app,
-                                   granularity=granularity, per_document=per_document)["hits"]
+                                   granularity=granularity, per_document=per_document,
+                                   match=match, order=order, offset=offset)["hits"]
 
     def recall_details(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
-                       granularity="document", per_document=PER_DOCUMENT) -> dict:
+                       granularity="document", per_document=PER_DOCUMENT, match=None, order=None,
+                       offset=None) -> dict:
+        """Hybrid recall. Naming any of ``match`` (any|all|text), ``order`` (relevance|recent) or ``offset`` gives
+        the paged answer of ``_paged``, which adds ``match``, ``order``, ``offset``, ``total`` and ``has_more``;
+        leaving all three out gives the classic answer unchanged."""
         query, scope, valid = string(query, "query", empty=True), scope_values(scope), instant(as_of)
         if kinds is not None:
             if not isinstance(kinds, (tuple, list)):
@@ -403,9 +411,30 @@ class Store:
             raise ValueError("granularity must be one of: " + ", ".join(GRANULARITIES))
         if type(per_document) is not int or per_document < 1:
             raise ValueError("per_document must be a positive integer")
-        vector, status = (embed_query(self.embedder, query) if query.strip() and limit and kinds != ()
+        paged = match is not None or order is not None or offset is not None
+        if paged:
+            match = "any" if match is None else match
+            order = "relevance" if order is None else order
+            offset = 0 if offset is None else offset
+            if not isinstance(match, str) or match not in MATCHES:
+                raise ValueError("match must be one of: " + ", ".join(MATCHES))
+            if not isinstance(order, str) or order not in ORDERS:
+                raise ValueError("order must be one of: " + ", ".join(ORDERS))
+            if type(offset) is not int or offset < 0:
+                raise ValueError("offset must be a nonnegative integer")
+            # Meaning adds hits with match=any and orders the head by relevance; newest-first text needs none.
+            wanted = query.strip() and kinds != () and (match == "any" or (order == "relevance" and limit))
+        else:
+            wanted = query.strip() and limit and kinds != ()
+        vector, status = (embed_query(self.embedder, query) if wanted
                           else (None, "no_model" if self.embedder is None else "not_searched"))
         with self._transaction() as conn:
+            if paged and granularity == "passage":
+                return search_paged_passages(conn, query, scope, kinds, valid, limit, offset, source_app, vector,
+                                             status, match, order, per_document)
+            if paged:
+                return search_paged_documents(conn, query, scope, kinds, valid, limit, offset, source_app, vector,
+                                              status, match, order)
             if granularity == "passage":
                 return search_passages(conn, query, scope, kinds, valid, limit, source_app, vector, status, per_document)
             return search(conn, query, scope, kinds, valid, limit, source_app, vector, status)

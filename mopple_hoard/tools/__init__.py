@@ -19,7 +19,8 @@ from . import arguments as a
 __all__ = ["install_agent_routes"]
 
 TOOLS = (
-    ("mopple_recall", "Search knowledge and citations / Buscar conocimiento y citas", a.Recall, op.recall),
+    ("mopple_recall", "Search knowledge and citations, pageable / Buscar conocimiento y citas, paginable", a.Recall,
+     op.recall),
     ("mopple_ask", "Ask the knowledge graph / Preguntar al grafo de conocimiento", a.Ask, brain.ask),
     ("mopple_remember", "Store or update an item / Guardar o actualizar un ítem", a.Remember, op.remember),
     ("mopple_fact", "Propose a dated fact / Proponer un hecho con vigencia", a.Fact, op.fact),

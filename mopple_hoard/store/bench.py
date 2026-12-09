@@ -7,8 +7,10 @@
 for both granularities and limits 10, 50 and 100, at one fixed valid time, and writes for each case the hit uris in
 order, a digest of the whole answer and the seconds it took. ``--vectors`` holds ``{query: {model, dim, vector}}``
 computed beforehand, so the time is the store's own and not the embedding model's; without it the instance's model
-embeds each query. Opening a store migrates it: point ``DATA_DIR`` at a copy. ``compare`` says how many cases differ
-in their hits or order and in their whole answer, and the percentiles of both runs.
+embeds each query. ``--paged`` also runs every ``match`` and ``order`` of the paged recall, at offset 0 and at
+offset ``limit`` (the second page), and records its ``total``. Opening a store migrates it: point ``DATA_DIR`` at a
+copy. ``compare`` says how many cases differ in their hits or order and in their whole answer, and the percentiles of
+both runs.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import time
 from pathlib import Path
 
 from . import open_store
+from ._paged import MATCHES, ORDERS
 
 LIMITS = (10, 50, 100)
 GRANULARITIES = ("document", "passage")
@@ -74,6 +77,23 @@ def record(args) -> dict:
                     cases[f"{granularity}|{limit}|{name}|{query}"] = {
                         "hits": [[hit["uri"], hit.get("chunk_uri"), hit["locator"]] for hit in answer["hits"]],
                         "answer": _digest(answer), "seconds": round(took, 4)}
+    for granularity in GRANULARITIES if args.paged else ():
+        for limit in LIMITS:
+            for match in MATCHES:
+                for order in ORDERS:
+                    for offset in (0, limit):
+                        for name, kw in filters.items():
+                            for query in queries:
+                                start = time.perf_counter()
+                                answer = store.recall_details(query, limit=limit, as_of=args.as_of,
+                                                              granularity=granularity, match=match, order=order,
+                                                              offset=offset, **kw)
+                                took = time.perf_counter() - start
+                                seconds.setdefault(f"{granularity}|{limit}|{match}|{order}", []).append(took)
+                                hits = [[hit["uri"], hit.get("chunk_uri"), hit["locator"]] for hit in answer["hits"]]
+                                cases[f"{granularity}|{limit}|{match}|{order}|{offset}|{name}|{query}"] = {
+                                    "hits": hits, "total": answer["total"], "answer": _digest(answer),
+                                    "seconds": round(took, 4)}
     timing = {key: _percentiles(values) for key, values in seconds.items()}
     Path(args.out).write_text(json.dumps({"timing": timing, "cases": cases}, indent=1), encoding="utf-8")
     return timing
@@ -106,6 +126,8 @@ def main(argv=None) -> int:
     run.add_argument("--kinds", help="comma separated")
     run.add_argument("--scope", action="append", help='JSON, e.g. {"world": "w1"}; may repeat')
     run.add_argument("--as-of", default="2026-12-01T00:00:00+00:00")
+    run.add_argument("--paged", action="store_true",
+                     help="also time every match and order, on the first page and on the next one")
     check = commands.add_parser("compare")
     check.add_argument("before")
     check.add_argument("after")

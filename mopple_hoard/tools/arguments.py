@@ -109,6 +109,17 @@ class Recall(Scoped):
                     "documents that hold the same passage text.")
     per_document: Annotated[int, Field(ge=1, le=20)] = Field(
         default=2, description="With granularity=passage, the most passages listed from one document.")
+    match: Literal["any", "all", "text"] | None = Field(
+        default=None,
+        description="any (default): any word, plus hits close in meaning. all: every content word must appear in "
+                    "the item's text or title, or within one fragment. text: at least one content word must appear. "
+                    "With all and text, meaning and links only reorder; a query without any match gives no hits. "
+                    "Content words leave out common English and Spanish words such as the, of, de, la, que.")
+    order: Literal["relevance", "recent"] | None = Field(
+        default=None, description="relevance (default), or recent: the same hits, newest valid_from first.")
+    offset: Annotated[int, Field(ge=0)] | None = Field(
+        default=None, description="Hits to skip, to page through the results. Naming match, order or offset adds "
+                                  "total (hits in the whole list) and has_more to the answer.")
 
 
 class Ask(Scoped):
