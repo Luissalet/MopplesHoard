@@ -197,7 +197,7 @@ tokens, configuration, session histories, anything not on the list or secret-lik
 
 ```json
 {"name": "agents", "source": "agents", "every_hours": 12,
- "trees": [{"from": "E:/Development/IA/HoardData/mopple-refresh/agents", "as": ".", "suffixes": [".md", ".json"]}],
+ "trees": [{"from": "<snapshot folder>/agents", "as": ".", "suffixes": [".md", ".json"]}],
  "source_path": ".",
  "prepare": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
              "E:\\Development\\IA\\HoardData\\mopple-refresh\\pull-agents.ps1"]}

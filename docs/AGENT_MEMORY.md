@@ -24,7 +24,7 @@ If Mopple or the Hub is not running, work from the protocol on disk and say that
 
 | Field | Value |
 | --- | --- |
-| `uri` | `hoard://<agent>/memory/<stable-slug>`: your agent name (`codex`, `claude`, `cursor`, `gemini`, `faustus`) and a slug that names the subject, e.g. `hoard://codex/memory/store-test-isolation`. Never use `hoard://agents/...`: those URIs belong to the import and are rewritten or silenced by it. |
+| `uri` | `hoard://<agent>/memory/<stable-slug>`: your agent name (the short lowercase name you work under, e.g. `faustus`) and a slug that names the subject, e.g. `hoard://faustus/memory/store-test-isolation`. Never use `hoard://agents/...`: those URIs belong to the import and are rewritten or silenced by it. |
 | `kind` | `note` for a lesson, decision, procedure or project state. |
 | `title` | One line a person can scan. |
 | `text` | Self-contained: what, why, and how to check it. Dates in the text when they matter. |
@@ -52,7 +52,7 @@ next refresh follows it.
 ## Scope
 
 - Knowledge about one project (an app, a repo, a client task): `{"sphere": "<sphere>", "project": "<project>"}`,
-  with the project's short lowercase name (`mopple`, `faustus`, `relevo`...). Work for an employer or a client uses
+  with the project's short lowercase name (`mopple`, `faustus`...). Work for an employer or a client uses
   `sphere: "work"` or `"freelance"`.
 - Knowledge about how agents work in general (protocol lessons, tooling, conventions):
   `{"sphere": "personal"}`, no project, no world. This is the scope of the imported memory and protocols.
