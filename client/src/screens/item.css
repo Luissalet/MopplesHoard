@@ -56,3 +56,9 @@ a.hoard-uri { color: var(--hoard-accent); text-decoration: underline dotted; tex
 .mp-lineage-form input, .mp-lineage-form select { min-inline-size: 0; }
 .mp-lineage-form [role='alert'] { grid-column: 1 / -1; }
 .mp-item__links > .fs-btn { margin: 8px 8px 0 0; }
+
+.mp-item [data-hoard-arrived] { outline: 2px solid var(--hoard-accent); outline-offset: 3px; }
+
+@media (max-width: 760px) {
+  .mp-item__actions .fs-btn { min-block-size: 44px; }
+}

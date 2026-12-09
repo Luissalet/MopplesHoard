@@ -1,6 +1,16 @@
 /* eslint-disable */
 /** Spanish. Keys are the English source strings used in the UI. */
 export const es: Record<string, string> = {
+  'Filters': 'Filtros',
+  'Back to Library': 'Volver a la Biblioteca',
+  'Copy address': 'Copiar dirección',
+  'Address copied': 'Dirección copiada',
+  'Opened from the family: {title}': 'Abierto desde la familia: {title}',
+  'text': 'texto',
+  'hybrid': 'híbrido',
+  'no_model': 'sin modelo de vectores',
+  'no_compatible_vectors': 'sin vectores compatibles',
+  'no embedding model configured': 'sin modelo de vectores configurado',
   'Related across the family': 'Relacionado en la familia',
   'Looking in the other apps…': 'Buscando en las otras aplicaciones…',
   'The central memory could not answer.': 'La memoria central no ha podido contestar.',

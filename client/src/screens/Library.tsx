@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { AlertTriangle, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router';
 import { ALL_SCOPES, ScopeSelect, scopeLabel, scopeRequest } from './ScopeSelect';
 import { Button, EmptyState, Skeleton } from '../components';
@@ -396,6 +396,7 @@ export function LibraryScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<RecallResult | null>(null);
+  const [mobileFilters, setMobileFilters] = useState(false);
   const [asked, setAsked] = useState<RecallQuery | null>(null);
   const [seenKinds, setSeenKinds] = useState<string[]>([]);
   const [seenApps, setSeenApps] = useState<string[]>([]);
@@ -407,6 +408,8 @@ export function LibraryScreen() {
   const focusSummary = useRef(false);
   const appListId = useId();
   const advancedId = useId();
+  const filterId = useId();
+  const viewId = useId();
   const metaHintId = useId();
 
   async function run(q: RecallQuery) {
@@ -486,6 +489,7 @@ export function LibraryScreen() {
     if ('error' in parsed) {
       setMetaError(parsed.error);
       setAdvancedOpen(true);
+      setMobileFilters(true);
       return null;
     }
     setMetaError('');
@@ -575,7 +579,7 @@ export function LibraryScreen() {
     ) : null;
 
   return (
-    <section className="mp-screen" data-testid="library">
+    <section className="mp-screen" data-testid="library" data-mobile-filters={mobileFilters || undefined}>
       <header className="mp-screen__head">
         <h1 className="hoard-display">{t('Library')}</h1>
       </header>
@@ -584,6 +588,13 @@ export function LibraryScreen() {
           <span className="mp-sr">{t('Search')}</span>
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search notes, documents and facts')} data-testid="library-query" />
         </label>
+        <button type="button" className="fs-btn mp-library-filter-toggle" aria-expanded={mobileFilters}
+          aria-controls={`${filterId} ${viewId}`} onClick={() => setMobileFilters(!mobileFilters)}
+          data-testid="library-filters-toggle">
+          <SlidersHorizontal size={16} aria-hidden />
+          {t('Filters')}
+        </button>
+        <div className="mp-library-fields" id={filterId}>
         <label>
           <span>{t('Type')}</span>
           <select value={kind} onChange={(e) => setKind(e.target.value)} data-testid="library-kind">
@@ -607,8 +618,9 @@ export function LibraryScreen() {
           <span>{t('Valid on')}</span>
           <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} data-testid="library-asof" />
         </label>
+        </div>
         <Button type="submit" variant="primary" icon={Search} label={t('Search')} loading={busy} disabled={!query.trim()} testId="library-submit" />
-        <div className="mp-advanced">
+        <div className="mp-advanced mp-library-advanced">
           <button
             type="button"
             className="mp-alsoin__toggle mp-advanced__toggle"
@@ -658,7 +670,7 @@ export function LibraryScreen() {
 
       {result?.terms && <TermsLine terms={result.terms} />}
 
-      <div className="mp-view" data-testid="library-view">
+      <div className="mp-view mp-library-options" id={viewId} data-testid="library-view">
         <Segmented
           label={t('Search by')}
           value={granularity}
@@ -794,8 +806,8 @@ export function LibraryScreen() {
               ? rangeText(result.offset, result.hits.length, result.total)
               : tn(result.hits.length, '{n} result', '{n} results')}
             {` · ${passages ? t('passages') : t('documents')}`}
-            {result.mode && ` · ${t('mode')}: ${result.mode}`}
-            {result.vectorStatus && ` · ${t('vectors')}: ${result.vectorStatus}`}
+            {result.mode && ` · ${t('mode')}: ${t(result.mode)}`}
+            {result.vectorStatus && ` · ${t('vectors')}: ${t(result.vectorStatus)}`}
           </p>
           <FreshnessList entries={result.freshness} />
           {result.hits.length === 0 ? (

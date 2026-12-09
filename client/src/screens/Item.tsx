@@ -121,8 +121,8 @@ function CopyUri({ uri }: { uri: string }) {
   }
   return (
     <>
-      <Button size="sm" icon={copied ? Check : Copy} label={copied ? t('Copied') : t('Copy URI')} onClick={() => void copy()} testId="item-copy" />
-      <span className="mp-sr" role="status">{copied ? t('URI copied') : ''}</span>
+      <Button size="sm" icon={copied ? Check : Copy} label={copied ? t('Copied') : t('Copy address')} onClick={() => void copy()} testId="item-copy" />
+      <span className="mp-sr" role="status">{copied ? t('Address copied') : ''}</span>
     </>
   );
 }
@@ -160,6 +160,8 @@ export function ItemScreen() {
   const [page, setPage] = useState<ItemPage | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const headerRef = useRef<HTMLElement>(null);
   const fragmentRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const linksRef = useFamilyLinks();
 
@@ -172,6 +174,7 @@ export function ItemScreen() {
     setState('loading');
     loadItemPage(uri, scopeMode === 'all' ? null : scope, abort.signal, scopeMode, locator)
       .then((found) => {
+        if (abort.signal.aborted) return;
         setPage(found);
         setState(found ? 'ready' : 'missing');
       })
@@ -182,17 +185,24 @@ export function ItemScreen() {
       });
     return () => abort.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uri, scopeKey, scopeMode, locator]);
+  }, [uri, scopeKey, scopeMode, locator, retry]);
 
   const current = page?.fragments.find((f) => f.locator === locator) ?? null;
+  const pageRevision = metaText(page?.meta.revision) || page?.revision || page?.card.recordedFrom;
+  const viewingOldRevision = Boolean(revision && revision !== pageRevision);
   useEffect(() => {
-    if (state !== 'ready' || !current) return;
-    const el = fragmentRefs.current[current.locator];
-    if (el) {
-      el.scrollIntoView?.({ block: 'center' });
-      el.focus({ preventScroll: true });
-    }
-  }, [state, current]);
+    if (state !== 'ready') return;
+    const element = (!viewingOldRevision && current && fragmentRefs.current[current.locator]) || headerRef.current;
+    if (!element) return;
+    element.scrollIntoView?.({ block: current && !viewingOldRevision ? 'center' : 'nearest' });
+    element.focus({ preventScroll: true });
+    element.setAttribute('data-hoard-arrived', '');
+    const timer = window.setTimeout(() => element.removeAttribute('data-hoard-arrived'), 4000);
+    return () => {
+      window.clearTimeout(timer);
+      element.removeAttribute('data-hoard-arrived');
+    };
+  }, [state, current, page, viewingOldRevision]);
 
   function withParams(patch: Record<string, string | null>) {
     const next = new URLSearchParams(params);
@@ -219,7 +229,8 @@ export function ItemScreen() {
   if (state === 'error') {
     return (
       <section className="mp-screen" data-testid="item" data-state="error">
-        <EmptyState tone="error" title={t('The item could not be read')} body={error} />
+        <EmptyState tone="error" title={t('The item could not be read')} body={error}
+          primaryAction={{ label: t('Try again'), onClick: () => setRetry(retry + 1) }} />
       </section>
     );
   }
@@ -238,17 +249,18 @@ export function ItemScreen() {
         />
         {uri && <code className="mp-item__uri" data-testid="item-uri">{uri}</code>}
         {uri && picker}
+        <Link to="/library">{t('Back to Library')}</Link>
       </section>
     );
   }
 
   const { card } = page;
-  const currentRevision = metaText(page.meta.revision) || page.revision || card.recordedFrom;
-  const viewingOldRevision = Boolean(revision && revision !== currentRevision);
+  const currentRevision = pageRevision || '';
   const metaEntries = Object.entries(page.meta).filter(([, v]) => metaText(v) !== '');
   return (
     <section key={`${card.uri}|${page.revision}`} ref={linksRef} className="mp-screen mp-item" data-testid="item" data-state="ready">
-      <header className="mp-item__head">
+      <header className="mp-item__head" tabIndex={-1} ref={headerRef}>
+        <p className="mp-sr" role="status">{t('Opened from the family: {title}', { title: card.title })}</p>
         <p className="mp-item__crumbs fs-muted">
           <Link to="/library">{t('Library')}</Link> / <Link to="/recent">{t('News')}</Link>
         </p>
@@ -314,6 +326,11 @@ export function ItemScreen() {
         </section>
       )}
 
+      {!viewingOldRevision && locator && !current && (
+        <p className="fs-notice" data-tone="warning" role="status" data-testid="item-locator-missing">
+          {t('No fragment here has the locator “{locator}”.', { locator: readableLocator(locator) })}
+        </p>
+      )}
       {!viewingOldRevision && page.fragments.length > 0 && (
         <section data-testid="item-fragments">
           <h2>
@@ -324,11 +341,6 @@ export function ItemScreen() {
                 : `(${page.fragmentCount})`}
             </span>
           </h2>
-          {locator && !current && (
-            <p className="fs-notice" data-tone="warning" data-testid="item-locator-missing">
-              {t('No fragment here has the locator “{locator}”.', { locator })}
-            </p>
-          )}
           <ol className="mp-item__fragments">
             {page.fragments.map((fragment) => (
               <li
