@@ -7,7 +7,8 @@ MOPPLE_EMBED_QUERY_PREFIX and MOPPLE_EMBED_DOCUMENT_PREFIX support asymmetric
 models.
 
 Without an endpoint, a multilingual model runs on the processor inside this process when the optional
-``fastembed`` package is installed (``pip install mopple-hoard[embed]``). MOPPLE_EMBED_LOCAL_MODEL names it,
+``fastembed`` package is installed (``pip install mopple-hoard[embed]``). MOPPLE_EMBED_LOCAL_MODEL names it, or the
+first line of ``<data-dir>/embed-model`` when an instance measured a better one for its own corpus,
 MOPPLE_EMBED_LOCAL=0 turns it off. Its files are kept under ``<data-dir>/models``. A search query never waits
 for the model to load: until it is ready the call answers with a structured error and the load goes on in the
 background. With neither an endpoint nor the package, calls return a structured error.
@@ -287,6 +288,18 @@ def _configured_provider(
     ))
 
 
+MODEL_FILE = "embed-model"
+
+
+def _instance_model(data_dir) -> str:
+    """The model this instance chose for itself: the first line of ``<data-dir>/embed-model``, if the file is there."""
+    try:
+        lines = (data_dir / MODEL_FILE).read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return ""
+    return lines[0].strip() if lines else ""
+
+
 @lru_cache(maxsize=4)
 def _local_provider(model: str, cache_dir: str) -> EmbeddingService:
     return EmbeddingService(LocalBackend(model, cache_dir))
@@ -296,8 +309,9 @@ def provider() -> EmbeddingService:
     """Return the shared service for the current process configuration."""
     if not os.getenv("MOPPLE_EMBED_URL", "").strip() and local_available():
         from ..settings import get_settings
-        return _local_provider(os.getenv("MOPPLE_EMBED_LOCAL_MODEL", "").strip() or LOCAL_MODEL,
-                               str(get_settings().data_dir / "models"))
+        data_dir = get_settings().data_dir
+        return _local_provider(os.getenv("MOPPLE_EMBED_LOCAL_MODEL", "").strip() or _instance_model(data_dir) or LOCAL_MODEL,
+                               str(data_dir / "models"))
     return _configured_provider(
         os.getenv("MOPPLE_EMBED_URL", "").strip(),
         os.getenv("MOPPLE_EMBED_MODEL", "").strip(),

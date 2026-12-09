@@ -57,3 +57,11 @@ def test_switch_and_endpoint_take_precedence(local, monkeypatch):
     monkeypatch.setenv("MOPPLE_EMBED_URL", "http://127.0.0.1:9/v1/embeddings")
     monkeypatch.setenv("MOPPLE_EMBED_MODEL", "remote")
     assert embed.provider().embed_status()["backend"] == "http"
+
+
+def test_an_instance_can_name_its_own_model_in_its_data_folder(local, tmp_path, monkeypatch):
+    (tmp_path / "embed-model").write_text("measured/bilingual-model\n# chosen by measuring\n", encoding="utf-8")
+    embed._local_provider.cache_clear()
+    assert embed.provider().embed_texts(["abc"])["model"] == "measured/bilingual-model"
+    monkeypatch.setenv("MOPPLE_EMBED_LOCAL_MODEL", "named/in-the-environment")
+    assert embed.provider().embed_texts(["abc"])["model"] == "named/in-the-environment"

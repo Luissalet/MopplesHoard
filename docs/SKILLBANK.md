@@ -92,7 +92,7 @@ need is stored as a **gap**; the closest skills are still returned, marked as no
 
 The embedding model is this instance's own: an endpoint (`MOPPLE_EMBED_URL`, `MOPPLE_EMBED_MODEL`), or a
 multilingual model run on the processor inside the app when the `fastembed` package is installed
-(`MOPPLE_EMBED_LOCAL_MODEL`, off with `MOPPLE_EMBED_LOCAL=0`; `Start.cmd` installs it). Failing both, the family's
+(`MOPPLE_EMBED_LOCAL_MODEL`, or the first line of `<data-dir>/embed-model` for an instance that measured a better one for its own corpus; off with `MOPPLE_EMBED_LOCAL=0`; `Start.cmd` installs it). Failing both, the family's
 shared model through the hub (`MOPPLE_FAMILY_EMBED=0` turns that off). Without a model the bank works with the
 other three signals and says so (`meaning: "no_model"`).
 
