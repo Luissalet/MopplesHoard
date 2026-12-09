@@ -57,6 +57,7 @@ describe('Library', () => {
       query: 'bank',
       kinds: ['note'],
       scope: { sphere: 'work', project: 'house', world: null },
+      scope_mode: 'project',
       source_app: 'ledger',
       as_of: '2026-01-31',
       limit: 20,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Link } from 'react-router';
+import { ALL_SCOPES, ScopeSelect, scopeLabel, scopeRequest } from './ScopeSelect';
 import { Button, EmptyState, Skeleton } from '../components';
 import {
   itemHref,
@@ -9,14 +10,12 @@ import {
   type ItemCard,
   type RecentQuery,
   type RecentResult,
-  type Sphere,
 } from '../adapters/mopple';
 import { absoluteTime, dayLabel, relativeTime } from '../lib/time';
 import { FamilyLink } from '../components/FamilyLinks';
 import { t, tn } from '../i18n';
 import './item.css';
 
-const SPHERES: Sphere[] = ['personal', 'work', 'freelance'];
 export const SINCE: { value: string; label: string }[] = [
   { value: '24h', label: 'Last 24 hours' },
   { value: '7d', label: 'Last 7 days' },
@@ -57,6 +56,7 @@ function Row({ item }: { item: ItemCard }) {
         </Link>
         <span className="fs-chip">{t(item.kind)}</span>
         <span className="fs-muted">{item.app}</span>
+        <span className="fs-chip">{scopeLabel(item.scope)}</span>
         <span className="fs-chip mp-change" data-change={item.change}>{item.change === 'new' ? t('New') : t('Changed')}</span>
       </div>
       <p className="mp-hit__meta fs-muted">
@@ -80,9 +80,7 @@ export function RecentScreen() {
   const [groupBy, setGroupBy] = useState<GroupBy>('day');
   const [app, setApp] = useState('');
   const [kind, setKind] = useState('');
-  const [sphere, setSphere] = useState<Sphere>('personal');
-  const [project, setProject] = useState('');
-  const [world, setWorld] = useState('');
+  const [scope, setScope] = useState(ALL_SCOPES);
   const [operational, setOperational] = useState(false);
   const [result, setResult] = useState<RecentResult | null>(null);
   const [items, setItems] = useState<ItemCard[]>([]);
@@ -98,7 +96,7 @@ export function RecentScreen() {
     apps: app ? [app] : [],
     kinds: kind ? [kind] : [],
     includeOperational: operational,
-    scope: { sphere, project: project.trim() || null, world: world.trim() || null },
+    ...scopeRequest(scope),
     limit: RECENT_PAGE,
     offset,
   });
@@ -126,7 +124,7 @@ export function RecentScreen() {
   useEffect(() => {
     void run(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [since, groupBy, app, kind, sphere, operational]);
+  }, [since, groupBy, app, kind, scope, operational]);
 
   const counts = new Map((result?.groups ?? []).map((g) => [g.key, g.count]));
   const appNames = Object.keys(apps).sort();
@@ -181,22 +179,7 @@ export function RecentScreen() {
             {kind && !kindNames.includes(kind) && <option value={kind}>{t(kind)}</option>}
           </select>
         </label>
-        <label>
-          <span>{t('Sphere')}</span>
-          <select value={sphere} onChange={(e) => setSphere(e.target.value as Sphere)} data-testid="recent-sphere">
-            {SPHERES.map((k) => (
-              <option key={k} value={k}>{t(k)}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>{t('Project')}</span>
-          <input value={project} onChange={(e) => setProject(e.target.value)} data-testid="recent-project" />
-        </label>
-        <label>
-          <span>{t('World')}</span>
-          <input value={world} onChange={(e) => setWorld(e.target.value)} data-testid="recent-world" />
-        </label>
+        <ScopeSelect value={scope} onChange={setScope} prefix="recent" />
         <label className="mp-opt mp-recent__opt">
           <input type="checkbox" checked={operational} onChange={(e) => setOperational(e.target.checked)} data-testid="recent-operational" />
           <span>{t('Show operational records')}</span>

@@ -101,7 +101,13 @@ MetaValue = str | int | float | bool
 CLASSIC_LIMIT = 100
 
 
-class Recall(Scoped):
+class ReadScope(Scoped):
+    scope_mode: Literal["all", "sphere", "project"] | None = Field(
+        default=None, description="All scopes, a whole sphere, or one project across its worlds. "
+                                  "Leave out for an exact (sphere, project, world) match.")
+
+
+class Recall(ReadScope):
     query: Text
     kinds: list[Text] | None = None
     as_of: str | None = None
@@ -158,7 +164,7 @@ class Recall(Scoped):
                                   "(the item's; a passage's document's). Paged answers have them unless false; "
                                   "the classic answer only with true.")
     facets: list[Literal["origin_app", "kind"]] | None = Field(
-        default=None, description="Exact counts of the whole result list by origin_app and/or kind, in the same "
+        default=None, description="Counts excluding history by origin_app and/or kind, in the same "
                                   "call (facets: {origin_app: {app: n}, kind: {kind: n}}). Gives the paged answer.")
     matched_terms: StrictBool | None = Field(
         default=None, description="Add to each hit matched_terms (the query words found in the text it cites) and "
@@ -175,7 +181,7 @@ class Recall(Scoped):
         return self
 
 
-class Recent(Scoped):
+class Recent(ReadScope):
     since: str | None = Field(
         default=None, description="From when: an ISO date or timestamp, or a duration back from now (30m, 12h, 7d, "
                                   "2w, P7D). Leave out for no lower bound.")
@@ -205,7 +211,7 @@ class Recent(Scoped):
                                   "only the page; has_more stays exact.")
 
 
-class Get(Scoped):
+class Get(ReadScope):
     uris: list[Text] = Field(min_length=1, max_length=100, validation_alias=AliasChoices("uris", "uri"),
                              description="One URI or up to 100.")
     as_of: str | None = None

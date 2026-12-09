@@ -217,6 +217,28 @@ def test_export_without_native_storage(tmp_path):
     assert run(export, MemoryStore(), dry_run=False)["inserted"] == 1
 
 
+def test_native_and_curated_minutes_keep_their_scopes(native):
+    root, audio = native
+    with closing(sqlite3.connect(audio)) as db, db:
+        db.execute("ALTER TABLE sessions ADD COLUMN sphere TEXT")
+        db.execute("ALTER TABLE sessions ADD COLUMN project TEXT")
+        db.execute("UPDATE sessions SET sphere = 'work', project = 'demo'")
+    _write_export(root, _curated("meeting_minutes", "exported"))
+    store = MemoryStore()
+    assert plan(root)["by_kind"]["meeting_minutes"] == 2
+    report = run(root, store, dry_run=False)
+    assert report["ineligible_minutes"] == 4
+    assert report["inserted"] == 2
+    assert all(item["scope"] == _WORK for item in store.items.values())
+    assert run(root, store, dry_run=False)["unchanged"] == 2
+    # The curated version takes precedence if the same session appears in both inputs.
+    _write_export(root, _curated("meeting_minutes", "demo-1"))
+    assert plan(root)["candidates"] == 1
+    fresh = MemoryStore()
+    assert run(root, fresh, dry_run=False)["inserted"] == 1
+    assert fresh.items[_MEETING_URI]["title"] == "Prototype workshop"
+
+
 def test_store_round_trip(native, tmp_path):
     open_store = pytest.importorskip("mopple_hoard.store").open_store
     root, _ = native

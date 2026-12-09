@@ -7,7 +7,7 @@ import re
 from ..hoard_link.docs.vecmath import rrf, topk, unpack_vec
 
 from . import _vector_index
-from ._records import SCOPE_SQL, VALID_SQL, keyed, payloads, record
+from ._records import VALID_SQL, keyed, payloads, record
 
 _TERMS = re.compile(r"[^\W_]+", re.UNICODE)
 
@@ -55,8 +55,14 @@ def _decay(valid_from, valid):
     return 1.0 - DECAY_SPAN * (1.0 - 0.5 ** (max(age, 0.0) / DECAY_HALF_LIFE_DAYS))
 
 
+def scope_predicate(scope, alias=""):
+    """Match the selected prefix of (sphere, project, world); an empty prefix selects all."""
+    columns = ("sphere", "project", "world")[:len(scope)]
+    return " AND ".join(f"{alias}{column} = ?" for column in columns) or "1"
+
+
 def _filters(scope, kinds, valid, source_app):
-    sql = """i.sphere = ? AND i.project = ? AND i.world = ? AND i.silenced_at IS NULL
+    sql = f"""{scope_predicate(scope, "i.")} AND i.silenced_at IS NULL
              AND i.valid_from <= ? AND (i.valid_to IS NULL OR ? < i.valid_to)"""
     params = [*scope, valid, valid]
     if kinds:
@@ -183,7 +189,7 @@ def _graph(conn, seeds, scope, valid, where, params, count):
     The filter holds the visibility of an item (scope, silencing, valid time), so an item it lets through is also
     one a walk of the scoped graph would show, and an item it rejects, or an external reference, is never listed."""
     edges_of = f"""
-        SELECT * FROM edges WHERE (from_uri = ? OR to_uri = ?) AND {SCOPE_SQL} AND {VALID_SQL}
+        SELECT * FROM edges WHERE (from_uri = ? OR to_uri = ?) AND {scope_predicate(scope)} AND {VALID_SQL}
         ORDER BY from_uri, to_uri, rel
     """
     seeds = [seed for seed, _ in seeds[:count]]

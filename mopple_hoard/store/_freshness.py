@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ._recall import scope_predicate
+
 STATE_FILE = "refresh-state.json"
 
 
@@ -47,8 +49,8 @@ def freshness(conn, directory: Path, apps, scope) -> dict:
     imports = _imports(directory)
     out = {}
     for app in sorted(set(apps)):
-        last = conn.execute("""SELECT MAX(recorded_from) FROM items
-                               WHERE origin_app = ? AND sphere = ? AND project = ? AND world = ?""",
+        last = conn.execute(f"""SELECT MAX(recorded_from) FROM items
+                               WHERE origin_app = ? AND {scope_predicate(scope)}""",
                             (app, *scope)).fetchone()[0]
         runs = [_run(name, entry) for name, entry in sorted(imports.items()) if _counts_for(name, entry, app)]
         out[app] = {"last_recorded": last, "imports": [run for run in runs if run is not None]}

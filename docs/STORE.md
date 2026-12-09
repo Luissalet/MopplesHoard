@@ -6,12 +6,28 @@
 `embed_texts(texts, *, kind="document") -> {ok, model, dim, vectors}` and
 `embed_query(text) -> {ok, model, dim, vector}`. Batch size is at most 64.
 
+## Ámbitos de lectura
+
+Biblioteca, Novedades y la ficha abierta por URI consultan todos los ámbitos inicialmente. El selector permite elegir una esfera, un proyecto y un mundo. Cada resultado indica el ámbito en el que se guardó.
+
+| Consulta | Argumentos |
+| --- | --- |
+| Todos los elementos visibles | `{"scope_mode":"all"}` |
+| Todos los proyectos y mundos de una esfera | `{"scope_mode":"sphere","scope":{"sphere":"work"}}` |
+| Todos los mundos de un proyecto | `{"scope_mode":"project","scope":{"sphere":"work","project":"demo"}}` |
+| Ámbito exacto | `{"scope":{"sphere":"work","project":"demo","world":null}}` |
+
+Los modos se aplican a `recall`, `recent`, `get_item`, `get_many` e `item_page`. Las herramientas `mopple_recall`, `mopple_recent` y `mopple_get` aceptan los mismos argumentos. El catálogo `mopple_scopes` o `GET /api/store/scopes` devuelve `scopes`, una lista de combinaciones de `sphere`, `project` y `world` con su `count` de elementos visibles. Las lecturas sin modo conservan su coincidencia exacta y la ficha HTTP puede deducir el ámbito al recibir únicamente la URI.
+
+Las actas nativas heredan la esfera y el proyecto de su sesión cuando existen esas columnas. El formato curado admite `meeting_minutes`. Si un acta figura en ambas fuentes, se importa una sola vez con la versión curada.
+
 ## Python API
 
 ```python
 s.put_item(uri, kind, title, text="", scope=None, source=None, valid_from=None, meta=None,
            *, valid_to=None, by_app=None, idempotency_key=None) -> dict
-s.get_item(uri, *, scope=None, as_of=None, include_silenced=False) -> dict | None
+s.scopes() -> list[dict]
+s.get_item(uri, *, scope=None, scope_mode=None, as_of=None, include_silenced=False) -> dict | None
 s.silence(uri, *, scope=None, by_app=None, idempotency_key=None, owner_app=None) -> dict | None
 s.restore(uri, *, scope=None, by_app=None, idempotency_key=None, owner_app=None) -> dict | None
 s.link(from_uri, to_uri, rel, from_label="", to_label="", by_app="",
@@ -332,7 +348,7 @@ answer that does not name it, and `tests/store/test_recall_equivalence.py` still
 |---|---|---|
 | `dates` | `true` / `false` | `valid_from`, `valid_to` and `recorded_from` on each hit (the item's; a passage's document's). The paged answer has them unless `false`; the classic answer only with `true` |
 | `source_app` | an app or a list of up to 50 | hits of any of these origin apps (`IN`); `total` stays exact and `freshness` covers each app named |
-| `facets` | list of `"origin_app"`, `"kind"` | exact counts of the whole list (the set `total` counts) by each: `facets: {origin_app: {app: n}, kind: {kind: n}}`, most first. Naming it gives the paged answer |
+| `facets` | list of `"origin_app"`, `"kind"` | counts of matching records excluding `history`, by each: `facets: {origin_app: {app: n}, kind: {kind: n}}`, most first. Naming it gives the paged answer |
 | `matched_terms` | `true` / `false` | on each hit `matched_terms` (the words of the query found in the text it cites) and `matched_words` (the words of that text they matched), in both answers |
 
 Why `dates` is opt-in for the classic answer: the equivalence test fixes a digest of the whole classic answer, and
@@ -343,8 +359,8 @@ in all 60 cases, p50 per case within the noise of the machine (documents 10/50/1
 0.183/0.253/0.252 s with; passages 0.263/0.305/0.331 s without, 0.240/0.212/0.290 s with).
 
 `facets` runs one aggregation (`json_each` over the uris of the list, joined to `items`, `GROUP BY origin_app,
-kind`), never one query per value. A passage counts for its document's app and kind, so the counts add up to
-`total` in both granularities (with `per_document`, a document counts for the passages it gives). Cost on the
+kind`), never one query per value. A passage counts for its document's app and kind. The sum for each facet is
+`total` minus the matching history records in both granularities (with `per_document`, a document counts for the passages it gives). Cost on the
 same store, `limit` 50, ten queries of 0 to 74,000 hits, p50 without and with `facets`: documents `text` 0.378 /
 0.424 s, documents `any` 0.370 / 0.467 s, passages `text` 0.364 / 0.513 s, passages `any` 0.605 / 0.678 s: the
 aggregation costs about 1 to 2 microseconds per hit of the list, so the queries that match half the store pay it.
@@ -365,7 +381,7 @@ freshness=False)`, `POST /api/store/recent` (same arguments as JSON), `GET /api/
 
 - `since`: an ISO date or timestamp, or a duration back from now: `30m`, `12h`, `7d`, `2w` or ISO 8601 `P7D`,
   `PT12H`. None: no lower bound. `until`: an ISO timestamp.
-- One scope only (`scope`, default personal), as recall: another scope is never mixed in. The items listed are
+- Scope selection follows recall. Omitting `scope_mode` selects the exact scope (default personal). The items listed are
   the ones visible at `as_of` (now by default): not silenced, valid then.
 - `source_app`: an app or a list; `kinds`: only these kinds.
 - Left out unless `include_operational` (or named in `kinds`): `brain-record`, `migration-record`, `migration`,

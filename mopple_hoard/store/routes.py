@@ -50,7 +50,20 @@ class ItemWrite(Scoped, Write, Validity):
     meta: Any = None
 
 
-class ItemRead(Scoped):
+ScopeMode = Literal["all", "sphere", "project"]
+
+
+class ReadScope(Scoped):
+    scope_mode: ScopeMode | None = None
+
+
+def _query_scope(sphere, project, world):
+    if sphere is None and project is None and world is None:
+        return None
+    return Scope(sphere=sphere or "personal", project=project, world=world)
+
+
+class ItemRead(ReadScope):
     uri: str
     as_of: str | None = None
     include_silenced: bool = False
@@ -103,7 +116,7 @@ class DocumentWrite(Scoped, Write, Validity):
     chunks: list[Chunk]
 
 
-class RecallRead(Scoped):
+class RecallRead(ReadScope):
     query: str
     kinds: list[str] | None = None
     as_of: str | None = None
@@ -129,7 +142,7 @@ class RecallRead(Scoped):
     matched_terms: bool | None = Field(default=None, strict=True)
 
 
-class RecentRead(Scoped):
+class RecentRead(ReadScope):
     """What was recorded last, without a query; see docs/STORE.md "Recent"."""
     since: str | None = None
     until: str | None = None
@@ -146,7 +159,7 @@ class RecentRead(Scoped):
     freshness: bool = Field(default=False, strict=True)
 
 
-class ManyRead(Scoped):
+class ManyRead(ReadScope):
     uris: list[str] = Field(min_length=1, max_length=100)
     as_of: str | None = None
     include_silenced: bool = Field(default=False, strict=True)
@@ -214,10 +227,10 @@ def get_item(payload: ItemRead, store: StoreDependency):
 
 
 @router.get("/item")
-def item_query(uri: str, store: StoreDependency, sphere: Sphere = "personal",
+def item_query(uri: str, store: StoreDependency, sphere: Sphere | None = None, scope_mode: ScopeMode | None = None,
                project: str | None = None, world: str | None = None, as_of: str | None = None,
                include_silenced: bool = False):
-    payload = ItemRead(uri=uri, scope=Scope(sphere=sphere, project=project, world=world),
+    payload = ItemRead(uri=uri, scope=_query_scope(sphere, project, world), scope_mode=scope_mode,
                        as_of=as_of, include_silenced=include_silenced)
     return get_item(payload, store)
 
@@ -280,6 +293,11 @@ def recall(payload: RecallRead, store: StoreDependency):
     return _call(store.recall_details, payload)
 
 
+@router.get("/scopes")
+def scopes(store: StoreDependency):
+    return {"scopes": store.scopes()}
+
+
 @router.post("/recent")
 def recent(payload: RecentRead, store: StoreDependency):
     """What was recorded last in one scope, newest first, with counts by app, kind and day."""
@@ -290,15 +308,15 @@ def recent(payload: RecentRead, store: StoreDependency):
 def recent_query(store: StoreDependency, since: str | None = None, until: str | None = None,
                  source_app: Annotated[list[str] | None, Query()] = None,
                  kinds: Annotated[list[str] | None, Query()] = None, include_operational: bool = False,
-                 sphere: Sphere = "personal", project: str | None = None, world: str | None = None,
-                 as_of: str | None = None, limit: Annotated[int, Query(ge=0, le=500)] = 50,
+                 sphere: Sphere | None = None, project: str | None = None, world: str | None = None,
+                 scope_mode: ScopeMode | None = None, as_of: str | None = None, limit: Annotated[int, Query(ge=0, le=500)] = 50,
                  offset: Annotated[int, Query(ge=0)] = 0,
                  group_by: Literal["app", "kind", "day", "none"] = "none",
                  tz_offset_minutes: Annotated[int, Query(ge=-840, le=840)] = 0, counts: bool = True,
                  order_by: Literal["recorded_from", "valid_from"] = "recorded_from", freshness: bool = False):
     payload = RecentRead(since=since, until=until, source_app=source_app, kinds=kinds,
                          include_operational=include_operational,
-                         scope=Scope(sphere=sphere, project=project, world=world), as_of=as_of, limit=limit,
+                         scope=_query_scope(sphere, project, world), scope_mode=scope_mode, as_of=as_of, limit=limit,
                          offset=offset, group_by=group_by, tz_offset_minutes=tz_offset_minutes, counts=counts,
                          order_by=order_by, freshness=freshness)
     return recent(payload, store)
@@ -312,34 +330,36 @@ def get_many(payload: ManyRead, store: StoreDependency):
 
 @router.get("/cards")
 def cards_query(store: StoreDependency, uri: Annotated[list[str], Query(min_length=1, max_length=100)],
-                sphere: Sphere = "personal", project: str | None = None, world: str | None = None,
-                as_of: str | None = None):
-    payload = ManyRead(uris=uri, scope=Scope(sphere=sphere, project=project, world=world), as_of=as_of)
+                sphere: Sphere | None = None, project: str | None = None, world: str | None = None,
+                as_of: str | None = None, scope_mode: ScopeMode | None = None):
+    payload = ManyRead(uris=uri, scope=_query_scope(sphere, project, world), scope_mode=scope_mode, as_of=as_of)
     return get_many(payload, store)
 
 
 @router.get("/item_page")
 def item_page(uri: str, store: StoreDependency, sphere: Sphere | None = None, project: str | None = None,
-              world: str | None = None, as_of: str | None = None):
+              world: str | None = None, as_of: str | None = None, scope_mode: ScopeMode | None = None):
     """Everything the item page shows: the item, its fragments, its links in the scope and its count of facts.
 
     Without any scope (a URI opened from the hub carries none) the item is shown in the one scope where it is visible,
     and the answer says so with ``scope_inferred: true`` and that ``scope`` when it is not the default personal one.
     When the URI is visible in no scope, or in several, nothing is inferred: the default personal scope is asked, as
     before, so the answer tells nothing about where else it lives (the page then offers its scope picker)."""
-    asked = Scope(sphere=sphere or "personal", project=project, world=world)
+    asked = _query_scope(sphere, project, world)
     inferred = None
-    if sphere is None and project is None and world is None:
+    if asked is None and scope_mode is None:
         try:
             scopes = store.item_scopes(uri, as_of=as_of)
         except (ValueError, OverflowError) as exc:
             raise HTTPException(422, str(exc)) from exc
         if len(scopes) == 1:
             inferred = Scope(**scopes[0])
-    payload = ItemRead(uri=uri, scope=inferred or asked, as_of=as_of)
+    payload = ItemRead(uri=uri, scope=inferred or asked, scope_mode=scope_mode, as_of=as_of)
     found = _page(store, payload)
     if found is None:
         raise HTTPException(404, "No visible item matches that URI in the requested scope")
+    if scope_mode == "all" and found["item"]["scope"] != Scope().model_dump():
+        return {**found, "scope_inferred": True, "scope": found["item"]["scope"]}
     if inferred is not None and inferred != Scope():
         return {**found, "scope_inferred": True, "scope": inferred.model_dump()}
     return found
@@ -348,7 +368,7 @@ def item_page(uri: str, store: StoreDependency, sphere: Sphere | None = None, pr
 def _page(store: Store, payload: ItemRead):
     try:
         return store.item_page(payload.uri, scope=payload.scope.model_dump() if payload.scope else None,
-                               as_of=payload.as_of)
+                               as_of=payload.as_of, scope_mode=payload.scope_mode)
     except (ValueError, OverflowError) as exc:
         raise HTTPException(422, str(exc)) from exc
 

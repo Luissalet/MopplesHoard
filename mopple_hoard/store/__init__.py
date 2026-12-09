@@ -29,6 +29,21 @@ from ._substring import SubstringIndexNotReady
 __all__ = ["IdempotencyConflict", "Store", "SubstringIndexNotReady", "open_store"]
 
 
+def _read_scope(scope, mode):
+    """The scope columns to constrain, from the sphere down to the world."""
+    if mode is None:
+        return scope_values(scope)
+    if mode == "all" and (scope is None or scope == {}):
+        return ()
+    if mode in ("sphere", "project") and isinstance(scope, dict) and scope.get("sphere"):
+        exact = scope_values(scope)
+        if mode == "sphere":
+            return exact[:1]
+        if exact[1]:
+            return exact[:2]
+    raise ValueError("Use all without scope, sphere with a sphere, or project with a sphere and project")
+
+
 def _write_interval(start, end, now, existing=None):
     start = start or (existing["valid_from"] if existing is not None else now)
     if end is not None and end <= start:
@@ -163,11 +178,12 @@ class Store:
                            (uri, kind, title, text, requested_scope, source, start, end, meta), save,
                            prepare=lambda: embed_documents(self.embedder, corpus))
 
-    def get_item(self, uri, *, scope=None, as_of=None, include_silenced=False) -> dict | None:
-        uri, scope, valid = reference(uri).uri, scope_values(scope), instant(as_of)
+    def get_item(self, uri, *, scope=None, scope_mode=None, as_of=None, include_silenced=False) -> dict | None:
+        uri, scope, valid = reference(uri).uri, _read_scope(scope, scope_mode), instant(as_of)
         with self._transaction() as conn:
             row = raw_item(conn, uri)
-            if row is not None and is_visible(row, scope, valid, include_silenced=include_silenced):
+            if row is not None and row_scope(row)[:len(scope)] == scope and is_visible(
+                    row, row_scope(row), valid, include_silenced=include_silenced):
                 return record(conn, row, ("meta",))
         return None
 
@@ -422,7 +438,7 @@ class Store:
                        granularity="document", per_document=PER_DOCUMENT, match=None, order=None,
                        offset=None, prefix=None, with_title=None, meta=None, locator_prefix=None,
                        locator_prefix_not=None, order_by=None, freshness=None, dates=None, facets=None,
-                       matched_terms=None) -> dict:
+                       matched_terms=None, scope_mode=None) -> dict:
         """Hybrid recall. Naming any of ``match`` (any|all|text|phrase|substring), ``order`` (relevance|recent),
         ``offset``, ``prefix``, ``with_title``, ``meta``, ``locator_prefix``, ``locator_prefix_not`` or
         ``order_by`` gives the paged answer of ``_paged``, which adds ``match``, ``order``, ``offset``, ``total``,
@@ -431,10 +447,10 @@ class Store:
         ``dates`` (true or false) adds or leaves out ``valid_from``, ``valid_to`` and ``recorded_from`` on each hit (the
         item's; a passage's document's): the paged answer has them unless false, the classic one only when true.
         ``source_app`` may be one app or a list of apps (``IN``; ``total`` stays exact). ``facets`` (a list of
-        ``origin_app`` and ``kind``) gives the paged answer with ``facets``: exact counts of the whole list by each,
+        ``origin_app`` and ``kind``) gives the paged answer with ``facets``: counts of matching non-history records by each,
         in one aggregation (``_annotate``). ``matched_terms`` true adds to each hit the words of the query found in
         the text it cites (``matched_terms``) and the words of that text they matched (``matched_words``)."""
-        query, scope, valid = string(query, "query", empty=True), scope_values(scope), instant(as_of)
+        query, scope, valid = string(query, "query", empty=True), _read_scope(scope, scope_mode), instant(as_of)
         if kinds is not None:
             if not isinstance(kinds, (tuple, list)):
                 raise ValueError("kinds must be a list of strings")
@@ -509,8 +525,8 @@ class Store:
                     hit.pop(name, None)
         return answer
 
-    def recent(self, since=None, *, scope=None, source_app=None, kinds=None, include_operational=False, as_of=None,
-               until=None, limit=50, offset=0, group_by="none", tz_offset_minutes=0, counts=True,
+    def recent(self, since=None, *, scope=None, scope_mode=None, source_app=None, kinds=None, include_operational=False,
+               as_of=None, until=None, limit=50, offset=0, group_by="none", tz_offset_minutes=0, counts=True,
                order_by="recorded_from", freshness=False) -> dict:
         """What was recorded last in one scope, newest first, without a query (see ``_recent``). ``since``: an ISO
         date or timestamp or a duration back from now (``7d``, ``12h``, ``P7D``), None for no lower bound;
@@ -523,7 +539,7 @@ class Store:
         true adds the ``freshness`` block of recall (per app of the window, or of ``source_app``: its newest item in
         the scope and its last import), without a query."""
         from datetime import datetime, timezone
-        scope = scope_values(scope)
+        scope = _read_scope(scope, scope_mode)
         now = datetime.now(timezone.utc)
         valid = instant(as_of) if as_of is not None else instant(now)
         start = _recent.since_instant(since, now)
@@ -565,23 +581,37 @@ class Store:
                 # Without source_app every app of the store is asked; those with nothing in this scope are left out.
                 answer["freshness"] = {app: found for app, found in fresh.items()
                                        if apps is not None or found["last_recorded"] is not None}
-        scope_out = {"sphere": scope[0], "project": scope[1] or None, "world": scope[2] or None}
+        scope_out = dict(zip(("sphere", "project", "world"), (part or None for part in scope))) or None
+        if scope_mode:
+            answer["scope_mode"] = scope_mode
         return {**answer, "since": start, "until": None if until is None else end, "as_of": valid,
                 "scope": scope_out, "source_app": apps, "kinds": list(kinds) if kinds else None,
                 "tz_offset_minutes": tz_offset_minutes}
 
-    def get_many(self, uris, *, scope=None, as_of=None, include_silenced=False) -> dict:
+    def get_many(self, uris, *, scope=None, scope_mode=None, as_of=None, include_silenced=False) -> dict:
         """The short card of each item of ``uris`` (one URI or a list of up to ``_recent.MAX_URIS``) visible in the
         scope: ``{"items": [...], "missing": [...]}``, both in the order asked."""
         uris = [uris] if isinstance(uris, str) else uris
         if not isinstance(uris, (list, tuple)) or not uris or len(uris) > _recent.MAX_URIS:
             raise ValueError(f"uris must be a URI or a list of 1 to {_recent.MAX_URIS} URIs")
         uris = [reference(uri).uri for uri in uris]
-        scope, valid = scope_values(scope), instant(as_of)
+        scope, valid = _read_scope(scope, scope_mode), instant(as_of)
         if type(include_silenced) is not bool:
             raise ValueError("include_silenced must be true or false")
         with self._transaction() as conn:
             return _recent.cards(conn, uris, scope, valid, include_silenced=include_silenced)
+
+    def scopes(self):
+        """Count visible items in each exact scope for the discovery catalogue."""
+        valid = instant(None)
+        with self._transaction() as conn:
+            rows = conn.execute("""
+                SELECT sphere, project, world, COUNT(*) FROM items
+                WHERE silenced_at IS NULL AND valid_from <= ? AND (valid_to IS NULL OR ? < valid_to)
+                GROUP BY sphere, project, world ORDER BY sphere, project, world
+            """, (valid, valid))
+            return [{"sphere": sphere, "project": project or None, "world": world or None, "count": n}
+                    for sphere, project, world, n in rows]
 
     def item_scopes(self, uri, *, as_of=None) -> list[dict]:
         """The scopes in which ``uri`` is visible (now, or at ``as_of``), as ``{sphere, project, world}``: what the item
@@ -596,11 +626,16 @@ class Store:
                     found.append(scope)
         return [{"sphere": sphere, "project": project or None, "world": world or None} for sphere, project, world in found]
 
-    def item_page(self, uri, *, scope=None, as_of=None) -> dict | None:
+    def item_page(self, uri, *, scope=None, scope_mode=None, as_of=None) -> dict | None:
         """The item, its fragments (up to 500, with ``chunk_count``), its visible links in the scope (in and out)
         and how many facts it has, or None when it is not visible in that scope."""
-        uri, scope, valid = reference(uri).uri, scope_values(scope), instant(as_of)
+        uri, scope, valid = reference(uri).uri, _read_scope(scope, scope_mode), instant(as_of)
         with self._transaction() as conn:
+            if len(scope) < 3:
+                row = raw_item(conn, uri)
+                if row is None or row_scope(row)[:len(scope)] != scope:
+                    return None
+                scope = row_scope(row)
             return _recent.page(conn, uri, scope, valid)
 
     def _substring_ready(self):

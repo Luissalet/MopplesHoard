@@ -8,6 +8,7 @@ import { obj } from './brain';
  */
 
 export type Sphere = 'personal' | 'work' | 'freelance';
+export type ScopeMode = 'all' | 'sphere' | 'project';
 export type Granularity = 'document' | 'passage';
 export type Match = 'any' | 'all' | 'text' | 'phrase' | 'substring';
 export type Order = 'relevance' | 'recent';
@@ -28,7 +29,8 @@ export interface Scope {
 
 export interface RecallQuery {
   query: string;
-  scope: Scope;
+  scope: Scope | null;
+  scopeMode?: ScopeMode;
   kinds: string[];
   sourceApp: string;
   asOf: string;
@@ -241,7 +243,7 @@ export function substringIndexFrom(raw: unknown): SubstringIndex {
 }
 
 export function recallBody(q: RecallQuery): Record<string, unknown> {
-  const body: Record<string, unknown> = { query: q.query, scope: q.scope, limit: q.limit ?? 30 };
+  const body: Record<string, unknown> = { query: q.query, ...requestScope(q), limit: q.limit ?? 30 };
   if (q.kinds.length) body.kinds = q.kinds;
   if (q.sourceApp.trim()) body.source_app = q.sourceApp.trim();
   if (q.asOf) body.as_of = q.asOf;
@@ -368,8 +370,9 @@ const DEFAULT_SCOPE: Scope = { sphere: 'personal', project: null, world: null };
 
 /** The query string of a scope (empty parts left out). */
 function scopeParams(scope: Scope | null | undefined, params = new URLSearchParams()): URLSearchParams {
-  const sc = scope ?? DEFAULT_SCOPE;
-  if (sc.sphere !== 'personal') params.set('sphere', sc.sphere);
+  if (!scope) return params;
+  const sc = scope;
+  params.set('sphere', sc.sphere);
   if (sc.project) params.set('project', sc.project);
   if (sc.world) params.set('world', sc.world);
   return params;
@@ -399,7 +402,8 @@ export type GroupBy = 'day' | 'app' | 'kind' | 'none';
 export type Change = 'new' | 'changed';
 
 export interface RecentQuery {
-  scope: Scope;
+  scope: Scope | null;
+  scopeMode?: ScopeMode;
   /** A duration back from now (`7d`, `24h`) or an ISO date; empty for no lower bound. */
   since: string;
   apps: string[];
@@ -485,9 +489,13 @@ export function recentFrom(raw: unknown): RecentResult {
   };
 }
 
+function requestScope(q: { scope: Scope | null; scopeMode?: ScopeMode }) {
+  return { ...(q.scope && { scope: q.scope }), ...(q.scopeMode && { scope_mode: q.scopeMode }) };
+}
+
 export function recentBody(q: RecentQuery): Record<string, unknown> {
   const body: Record<string, unknown> = {
-    scope: q.scope,
+    ...requestScope(q),
     limit: q.limit,
     offset: q.offset,
     group_by: q.groupBy,
@@ -569,8 +577,9 @@ export function itemPageFrom(raw: unknown): ItemPage {
 }
 
 /** `GET /api/store/item_page`: the item in that scope, or null when it is not visible there (404). */
-export async function loadItemPage(uri: string, scope: Scope, signal?: AbortSignal): Promise<ItemPage | null> {
+export async function loadItemPage(uri: string, scope: Scope | null, signal?: AbortSignal, mode?: ScopeMode): Promise<ItemPage | null> {
   const params = scopeParams(scope, new URLSearchParams({ uri }));
+  if (mode) params.set('scope_mode', mode);
   try {
     return itemPageFrom(await getJson<unknown>(`/api/store/item_page?${params.toString()}`, signal));
   } catch (err) {

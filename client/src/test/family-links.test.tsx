@@ -41,7 +41,7 @@ describe('family links', () => {
     );
     await settle();
     expect(q('[data-testid="item"]').dataset.state).toBe('ready');
-    expect(calls.find((c) => c.url.startsWith('/api/store/item_page'))?.url).toBe('/api/store/item_page?uri=hoard%3A%2F%2Ftalos%2Fdigest%2Fmeeting-3');
+    expect(calls.find((c) => c.url.startsWith('/api/store/item_page'))?.url).toBe('/api/store/item_page?uri=hoard%3A%2F%2Ftalos%2Fdigest%2Fmeeting-3&scope_mode=all');
     const notice = q('[data-testid="item-scope-inferred"]');
     expect(notice.textContent).toContain('work');
     expect(notice.textContent).toContain('p1');

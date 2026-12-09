@@ -21,6 +21,8 @@ __all__ = ["install_agent_routes"]
 TOOLS = (
     ("mopple_recall", "Search knowledge and citations; pages, facets, dates / Buscar conocimiento y citas; páginas, facetas, fechas", a.Recall,
      op.recall),
+    ("mopple_scopes", "List spheres and projects with visible items / Listar esferas y proyectos con elementos visibles",
+     a.Arguments, op.scopes),
     ("mopple_recent", "What was recorded last, by day, app or kind / Lo último registrado, por día, app o tipo",
      a.Recent, op.recent),
     ("mopple_get", "Read the short card of items by URI / Leer la ficha breve de ítems por URI", a.Get, op.get),

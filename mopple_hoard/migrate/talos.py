@@ -85,7 +85,7 @@ def _exports(path: Path | None) -> Iterator[dict]:
                 if not isinstance(row, dict) or row.keys() != _EXPORT_FIELDS:
                     raise ValueError
                 kind = row["kind"]
-                if kind not in ("project_session", "procedure"):
+                if kind not in _TYPES:
                     raise ValueError
                 scope = row["scope"]
                 if not isinstance(scope, dict) or scope.keys() != {"sphere", "project", "world"}:
@@ -113,15 +113,24 @@ def _text_list(value: str) -> list[str]:
     return [v.strip() for v in values if v.strip()]
 
 
-def _minutes(db: sqlite3.Connection) -> Iterator[dict]:
+def _minutes(db: sqlite3.Connection, curated_ids: set[str]) -> Iterator[dict]:
     # Project only the minutes' summary prose and statements. The nested action
     # evidence, participant names, transcript and media stay in the source.
+    columns = {row[1] for row in db.execute("PRAGMA table_info(sessions)")}
+    sphere_col = "s.sphere" if "sphere" in columns else "NULL"
+    project_col = "s.project" if "project" in columns else "NULL"
     cursor = db.execute(
         "SELECT m.session_id, s.title, s.started_at, s.ended_at, m.created_at,"
-        " m.summary, m.decisions, m.open_questions " + _ELIGIBLE + " ORDER BY m.session_id"
+        f" m.summary, m.decisions, m.open_questions, {sphere_col}, {project_col} " + _ELIGIBLE + " ORDER BY m.session_id"
     )
-    for source_id, title, start, end, recorded, summary, decisions, questions in cursor:
+    for source_id, title, start, end, recorded, summary, decisions, questions, sphere, project in cursor:
+        if source_id in curated_ids:
+            continue
         try:
+            sphere = (sphere or "personal").strip() or "personal"
+            if sphere not in ("personal", "work", "freelance"):
+                raise ValueError("Invalid session sphere")
+            scope = {"sphere": sphere, "project": (project or "").strip() or None, "world": None}
             sections = [summary.strip()]
             for heading, values in (("Decisions", decisions), ("Open questions", questions)):
                 statements = _text_list(values)
@@ -129,7 +138,7 @@ def _minutes(db: sqlite3.Connection) -> Iterator[dict]:
                     sections.append(f"## {heading}\n" + "\n".join(f"- {v}" for v in statements))
             yield _item(
                 source_id, "meeting_minutes", title.strip() or "Meeting minutes",
-                "\n\n".join(sections), {"sphere": "personal", "project": None, "world": None},
+                "\n\n".join(sections), scope,
                 start, end, recorded,
             )
         except (AttributeError, TypeError, ValueError, OverflowError, OSError):
@@ -143,21 +152,26 @@ def _read(source_path: str | Path, *, include_items: bool) -> tuple[dict, list[d
     counts.update(Counter(item["meta"]["summary_type"] for item in items))
     if len({item["uri"] for item in items}) != len(items):
         raise ValueError("Duplicate curated summary identifier for that kind.")
-    seen_minutes = 0
+    # An exported meeting and its native session have the same canonical URI.
+    curated_ids = {item["source"]["uri"].rsplit("/", 1)[1] for item in items
+                   if item["meta"]["summary_type"] == "meeting_minutes"}
+    seen_minutes = native_minutes = 0
     if audio is not None:
         with closing(sqlite3.connect(audio.as_uri() + "?mode=ro", uri=True)) as db:
             db.execute("PRAGMA query_only=ON")
             db.execute("BEGIN")
             seen_minutes = db.execute("SELECT COUNT(*) FROM minutes").fetchone()[0]
-            counts["meeting_minutes"] = db.execute("SELECT COUNT(*) " + _ELIGIBLE).fetchone()[0]
+            native_minutes = db.execute("SELECT COUNT(*) " + _ELIGIBLE).fetchone()[0]
+            overlap = 0
+            if curated_ids:
+                overlap = sum(row[0] in curated_ids for row in db.execute("SELECT m.session_id " + _ELIGIBLE))
+            counts["meeting_minutes"] += native_minutes - overlap
             if include_items:
-                items.extend(_minutes(db))
-                if len({item["uri"] for item in items}) != len(items):
-                    raise ValueError("Duplicate summary identifier.")
+                items.extend(_minutes(db, curated_ids))
     return {
         "candidates": sum(counts.values()),
         "by_kind": counts,
-        "ineligible_minutes": seen_minutes - counts["meeting_minutes"],
+        "ineligible_minutes": seen_minutes - native_minutes,
         "sources": {"native_minutes": audio is not None, "curated_export": export is not None},
     }, items
 
@@ -178,6 +192,12 @@ def run(source_path: str | Path, store: Any, dry_run: bool = True) -> dict:
         existing = store.get_item(uri, **lookup)
         if existing is None:
             existing = store.get_item(uri, as_of=item["valid_from"], **lookup)
+        if existing is None and item["meta"]["summary_type"] == "meeting_minutes":
+            # Older imports assigned native minutes to personal. Report scope drift like any other
+            # destination difference, preserving edits and avoiding reuse of a conflicting receipt.
+            personal = {"sphere": "personal", "project": None, "world": None}
+            if item["scope"] != personal:
+                existing = store.get_item(uri, scope=personal, include_silenced=True, as_of=item["valid_from"])
         if existing is None:
             if dry_run:
                 changes["missing"] += 1

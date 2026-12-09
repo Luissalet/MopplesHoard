@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { Link } from 'react-router';
+import { ALL_SCOPES, ScopeSelect, scopeLabel, scopeRequest } from './ScopeSelect';
 import { Button, EmptyState, Skeleton } from '../components';
 import {
   appOf,
@@ -21,7 +22,6 @@ import {
   type RecallHit,
   type RecallQuery,
   type RecallResult,
-  type Sphere,
   type SubstringIndex,
   type Terms,
 } from '../adapters/mopple';
@@ -33,7 +33,6 @@ import { t, tn } from '../i18n';
 import './library.css';
 
 const KINDS = ['note', 'document', 'entity', 'item'];
-const SPHERES: Sphere[] = ['personal', 'work', 'freelance'];
 const MATCHES: { value: Match; label: string }[] = [
   { value: 'any', label: 'Any word' },
   { value: 'all', label: 'All the words' },
@@ -202,6 +201,7 @@ function Hit({ hit, passages }: { hit: RecallHit; passages: boolean }) {
         </Link>
         <span className="fs-chip">{t(hit.kind)}</span>
         <span className="fs-muted">{hit.byApp || appOf(hit.uri)}</span>
+        {hit.scope && <span className="fs-chip">{scopeLabel(hit.scope)}</span>}
         <HitDate hit={hit} />
       </div>
       {passages ? (
@@ -378,9 +378,7 @@ export function LibraryScreen() {
   const linksRef = useFamilyLinks({ describe: false });
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('');
-  const [sphere, setSphere] = useState<Sphere>('personal');
-  const [project, setProject] = useState('');
-  const [world, setWorld] = useState('');
+  const [scope, setScope] = useState(ALL_SCOPES);
   const [app, setApp] = useState('');
   const [asOf, setAsOf] = useState('');
   const [granularity, setGranularity] = useState<Granularity>('document');
@@ -506,7 +504,7 @@ export function LibraryScreen() {
       orderBy: order === 'recent' ? orderBy : undefined,
       query: query.trim(),
       kinds: kind ? [kind] : [],
-      scope: { sphere, project: project.trim() || null, world: world.trim() || null },
+      ...scopeRequest(scope),
       sourceApp: app,
       asOf,
       limit: PAGE_SIZE,
@@ -595,22 +593,7 @@ export function LibraryScreen() {
             ))}
           </select>
         </label>
-        <label>
-          <span>{t('Sphere')}</span>
-          <select value={sphere} onChange={(e) => setSphere(e.target.value as Sphere)} data-testid="library-sphere">
-            {SPHERES.map((k) => (
-              <option key={k} value={k}>{t(k)}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>{t('Project')}</span>
-          <input value={project} onChange={(e) => setProject(e.target.value)} data-testid="library-project" />
-        </label>
-        <label>
-          <span>{t('World')}</span>
-          <input value={world} onChange={(e) => setWorld(e.target.value)} data-testid="library-world" />
-        </label>
+        <ScopeSelect value={scope} onChange={setScope} prefix="library" />
         <label>
           <span>{t('Source app')}</span>
           <input value={app} onChange={(e) => setApp(e.target.value)} placeholder="mopple" list={appListId} data-testid="library-app" />

@@ -10,7 +10,7 @@ MEMORY = "hoard://mopple/memory/fixture"
 DOCUMENT = "hoard://mopple/document/fixture"
 WORK = {"sphere": "work", "project": "test"}
 PLAN_NAMES = """
-    recall recent get ask remember fact relate around where recommend feedback silence restore declare entity timeline note_read
+    recall scopes recent get ask remember fact relate around where recommend feedback silence restore declare entity timeline note_read
     note_write ingest shelf review ratify catalog term query ontology gaps
     skills_recommend skills_search skill_read skill_feedback skills_tags skill_save skill_curate
     skills_sources skills_gaps skills_grow skill_export skills_review

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Copy, ExternalLink, Link2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
+import { ALL_SCOPES, ScopeSelect, scopeLabel, scopeRequest, type ScopeFields } from './ScopeSelect';
 import { Button, EmptyState, Skeleton } from '../components';
 import {
   appOf,
@@ -12,15 +13,13 @@ import {
   type ItemPage,
   type OpenTarget,
   type Scope,
-  type Sphere,
+  type ScopeMode,
 } from '../adapters/mopple';
 import { readableLocator } from '../lib/locator';
 import { useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, relativeTime } from '../lib/time';
 import { t, tn } from '../i18n';
 import './item.css';
-
-const SPHERES: Sphere[] = ['personal', 'work', 'freelance'];
 
 /** A metadata value as one line of text. */
 export function metaText(value: unknown): string {
@@ -30,12 +29,7 @@ export function metaText(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** "personal", "work · project p1", "personal · world w1". */
-export function scopeText(scope: Scope): string {
-  return [t(scope.sphere), scope.project && `${t('project')} ${scope.project}`, scope.world && `${t('world')} ${scope.world}`]
-    .filter(Boolean)
-    .join(' · ');
-}
+export const scopeText = scopeLabel;
 
 function When({ label, stamp, testId }: { label: string; stamp: string; testId: string }) {
   if (!stamp) return null;
@@ -133,33 +127,15 @@ function CopyUri({ uri }: { uri: string }) {
   );
 }
 
-/** Asks again in another scope: the page shows an item only in the scope it lives in. */
-function ScopePicker({ scope, onPick }: { scope: Scope; onPick: (scope: Scope) => void }) {
-  const [sphere, setSphere] = useState<Sphere>(scope.sphere);
-  const [project, setProject] = useState(scope.project ?? '');
-  const [world, setWorld] = useState(scope.world ?? '');
+function ScopePicker({ initial, onPick }: { initial: ScopeFields; onPick: (value: ScopeFields) => void }) {
+  const [scope, setScope] = useState(initial);
   function submit(event: FormEvent) {
     event.preventDefault();
-    onPick({ sphere, project: project.trim() || null, world: world.trim() || null });
+    onPick(scope);
   }
   return (
     <form className="mp-filters" onSubmit={submit} data-testid="item-scope">
-      <label>
-        <span>{t('Sphere')}</span>
-        <select value={sphere} onChange={(e) => setSphere(e.target.value as Sphere)} data-testid="item-scope-sphere">
-          {SPHERES.map((k) => (
-            <option key={k} value={k}>{t(k)}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <span>{t('Project')}</span>
-        <input value={project} onChange={(e) => setProject(e.target.value)} data-testid="item-scope-project" />
-      </label>
-      <label>
-        <span>{t('World')}</span>
-        <input value={world} onChange={(e) => setWorld(e.target.value)} data-testid="item-scope-world" />
-      </label>
+      <ScopeSelect value={scope} onChange={setScope} prefix="item-scope" />
       <Button type="submit" label={t('Look in this scope')} testId="item-scope-go" />
     </form>
   );
@@ -177,6 +153,9 @@ export function ItemScreen() {
   const locator = params.get('locator') ?? '';
   const scopeKey = `${params.get('sphere') ?? ''}|${params.get('project') ?? ''}|${params.get('world') ?? ''}`;
   const scope = scopeOfParams(params);
+  const mode = params.get('scope_mode') as ScopeMode | null;
+  const scopeMode = mode ?? (params.has('sphere') || params.has('project') || params.has('world') ? undefined : 'all');
+  const initial = scopeMode === 'all' ? ALL_SCOPES : { ...scope, project: scope.project ?? '', world: scope.world ?? '' };
   const [page, setPage] = useState<ItemPage | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -190,7 +169,7 @@ export function ItemScreen() {
     }
     const abort = new AbortController();
     setState('loading');
-    loadItemPage(uri, scope, abort.signal)
+    loadItemPage(uri, scopeMode === 'all' ? null : scope, abort.signal, scopeMode)
       .then((found) => {
         setPage(found);
         setState(found ? 'ready' : 'missing');
@@ -202,7 +181,7 @@ export function ItemScreen() {
       });
     return () => abort.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uri, scopeKey]);
+  }, [uri, scopeKey, scopeMode]);
 
   const current = page?.fragments.find((f) => f.locator === locator) ?? null;
   useEffect(() => {
@@ -223,6 +202,12 @@ export function ItemScreen() {
     setParams(next);
   }
 
+  const picker = <ScopePicker key={`${scopeKey}|${scopeMode}`} initial={initial} onPick={fields => {
+    const selection = scopeRequest(fields);
+    withParams({ sphere: selection.scope?.sphere ?? null, project: selection.scope?.project ?? null,
+      world: selection.scope?.world ?? null, scope_mode: selection.scopeMode ?? null });
+  }} />;
+
   if (state === 'loading') {
     return (
       <section className="mp-screen" data-testid="item" data-state="loading">
@@ -238,17 +223,20 @@ export function ItemScreen() {
     );
   }
   if (state === 'missing' || !page) {
+    const missingBody = scopeMode === 'all'
+      ? t('There is no visible item at this URI.')
+      : t('The memory has nothing visible at this URI in {scope}. It may live in another scope, be hidden or no longer valid.', { scope: scopeText(scope) });
     return (
       <section className="mp-screen" data-testid="item" data-state="missing">
         <header className="mp-screen__head">
           <h1 className="hoard-display">{t('Item')}</h1>
         </header>
         <EmptyState
-          title={uri ? t('Not in this scope') : t('No item named')}
-          body={uri ? t('The memory has nothing visible at this URI in {scope}. It may live in another scope, be hidden or no longer valid.', { scope: scopeText(scope) }) : t('Open an item from the Library or from News.')}
+          title={uri ? t('Item not found') : t('No item named')}
+          body={uri ? missingBody : t('Open an item from the Library or from News.')}
         />
         {uri && <code className="mp-item__uri" data-testid="item-uri">{uri}</code>}
-        {uri && <ScopePicker scope={scope} onPick={(sc) => withParams({ sphere: sc.sphere === 'personal' ? null : sc.sphere, project: sc.project, world: sc.world })} />}
+        {uri && picker}
       </section>
     );
   }
@@ -282,6 +270,7 @@ export function ItemScreen() {
         </div>
       </header>
 
+      {picker}
       <dl className="mp-kv mp-item__dates" data-testid="item-dates">
         <When label={t('Valid from')} stamp={card.validFrom} testId="item-valid-from" />
         <When label={t('Valid until')} stamp={card.validTo} testId="item-valid-to" />

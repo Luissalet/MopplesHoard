@@ -20,6 +20,7 @@ import heapq
 import re
 from datetime import datetime, timedelta, timezone
 
+from ._recall import scope_predicate
 from ._records import keyed, record, string
 
 #: Kinds left out of the feed unless ``include_operational`` is true: row-for-row copies importers keep for the way
@@ -80,7 +81,7 @@ def _where(kinds, excluded):
 
 
 def _window(scope, since, until, valid):
-    sql = """origin_app = ? AND sphere = ? AND project = ? AND world = ? AND recorded_from >= ? AND recorded_from <= ?
+    sql = f"""origin_app = ? AND {scope_predicate(scope)} AND recorded_from >= ? AND recorded_from <= ?
              AND silenced_at IS NULL AND valid_from <= ? AND (valid_to IS NULL OR ? < valid_to)"""
     return sql, [*scope, since or "", until, valid, valid]
 
@@ -178,7 +179,7 @@ def cards(conn, uris, scope, valid, *, include_silenced=False) -> dict:
     items, missing = [], []
     for uri in dict.fromkeys(uris):
         row = rows.get(uri)
-        visible = (row is not None and (row["sphere"], row["project"], row["world"]) == tuple(scope)
+        visible = (row is not None and (row["sphere"], row["project"], row["world"])[:len(scope)] == scope
                    and (include_silenced or row["silenced_at"] is None)
                    and row["valid_from"] <= valid and (row["valid_to"] is None or valid < row["valid_to"]))
         if not visible:

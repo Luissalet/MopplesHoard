@@ -104,12 +104,12 @@ describe('item page', () => {
     await settle();
     expect(q('[data-testid="item"]').dataset.state).toBe('missing');
     setInput(q('[data-testid="item-scope-sphere"]') as HTMLSelectElement, 'work');
-    await act(async () => (q('[data-testid="item-scope"]') as HTMLFormElement).requestSubmit());
+    await act(async () => q('[data-testid="item-scope-go"]').click());
     await settle();
     expect(q('[data-testid="item"]').dataset.state).toBe('ready');
     expect(calls.map((c) => c.url).filter((u) => u.startsWith('/api/store/item_page'))).toEqual([
-      '/api/store/item_page?uri=hoard%3A%2F%2Fkafka%2Fdocument%2F7',
-      '/api/store/item_page?uri=hoard%3A%2F%2Fkafka%2Fdocument%2F7&sphere=work',
+      '/api/store/item_page?uri=hoard%3A%2F%2Fkafka%2Fdocument%2F7&scope_mode=all',
+      '/api/store/item_page?uri=hoard%3A%2F%2Fkafka%2Fdocument%2F7&sphere=work&scope_mode=sphere',
     ]);
   });
 });
@@ -147,7 +147,7 @@ describe('news', () => {
     expect(all('[data-testid="recent-group-section"]').length).toBe(1);
     expect(q('[data-testid="recent-group-section"] h2').textContent).toContain('2');
     expect(all('[data-testid="recent-item-link"]').map((a) => a.getAttribute('href'))).toEqual([
-      '/item?uri=hoard%3A%2F%2Fwriter%2Fnote%2Fa', '/item?uri=hoard%3A%2F%2Fkafka%2Fdocument%2Fb',
+      '/item?uri=hoard%3A%2F%2Fwriter%2Fnote%2Fa&sphere=personal', '/item?uri=hoard%3A%2F%2Fkafka%2Fdocument%2Fb&sphere=personal',
     ]);
     expect(q('[data-testid="recent-item-when"]').textContent).toBe('1 h ago');
     expect(q('[data-testid="recent-summary"]').textContent).toContain('2 items');

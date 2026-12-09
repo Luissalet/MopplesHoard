@@ -1,8 +1,7 @@
 """Two opt-in additions to a recall answer: counts of the whole result by facet, and the words each hit matched.
 
 ``facet_counts`` aggregates the set the paged recall counts in ``total`` (every matching item, or every listed
-passage) by ``origin_app`` and ``kind`` in one query over the items: ``{facet: {value: count}}``, whose counts add up
-to ``total``. A passage counts for its document's app and kind.
+passage) by ``origin_app`` and ``kind``, excluding operational history rows. A passage counts for its document's app and kind.
 
 ``matched`` names, for each hit, the words of the query found in the text the hit cites (its fragment, or the item's
 title and text; with ``with_title`` the document's title too) and the words of that text they matched: as whole
@@ -38,7 +37,7 @@ def facet_counts(conn, weights: dict, names) -> dict:
     if weights:
         rows = conn.execute("""
             SELECT i.origin_app, i.kind, SUM(k.value) FROM json_each(?) AS k
-            CROSS JOIN items AS i ON i.uri = k.key GROUP BY 1, 2""", (json.dumps(weights),)).fetchall()
+            CROSS JOIN items AS i ON i.uri = k.key WHERE i.kind != 'history' GROUP BY 1, 2""", (json.dumps(weights),)).fetchall()
         for app, kind, count in rows:
             for name, value in (("origin_app", app), ("kind", kind)):
                 if name in out:
