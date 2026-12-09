@@ -205,12 +205,12 @@ def test_import_preserves_scope_temporality_evidence_citations_and_retry(source)
     assert first["failed"] is None
     assert first["written"] == {
         "personal": 2, "learned": 2, "tombstones": 1, "memory_conflicts": 1,
-        "changes": 2, "wipes": 1, "rag": 2,
+        "changes": 2, "wipes": 1,
     }
     assert first["edge_receipts"] == 1
     assert len(store.edges) == 1
     assert first["differences"]["personal_vector"] == {"logical_ids": 2, "orphan_ids": 1}
-    assert first["differences"]["rag"] == {"lane_replicas": 1}
+    assert "rag" not in first["differences"]
     items = list(store.items.values())
     personal = next(i for i in items if i["text"] == "Remember the sample color.")
     assert personal["valid_from"] == "2020-01-01T00:00:00+00:00"
@@ -226,12 +226,8 @@ def test_import_preserves_scope_temporality_evidence_citations_and_retry(source)
     assert journal["silenced_at"]
     assert journal["meta"]["legacy"]["undone_at"] == 1578096000
     assert journal["meta"]["legacy"]["before"] == '{"text":"Before"}'
-    doc, = [d for d in store.documents.values() if len(d["chunks"]) == 2]
-    assert doc["origin"]["source"] == "sample.pdf"
-    assert doc["origin"]["chunks"]["p2#b0"]["metadata"]["page"] == 2
-    assert doc["origin"]["chunks"]["p2#b0"]["metadata"]["pii_redacted"] is True
-    assert {chunk["locator"] for chunk in doc["chunks"]} == {"p2#b0", "chunk:2"}
-    assert len({d["scope"]["world"] for d in store.documents.values()}) == 2
+    # Indexed documents belong to the faustus-documents importer.
+    assert store.documents == {}
     frozen = deepcopy(store.items), deepcopy(store.documents), len(store.receipts)
     second = run(source, store, dry_run=False)
     assert second["written"] == {}
@@ -250,7 +246,7 @@ def test_interruption_resumes_and_preserves_a_destination_edit(source):
     second = run(source, store, dry_run=False)
     assert second["failed"] is None
     assert second["already_present"]["learned"] == 2
-    assert len(store.documents) == 2
+    assert store.documents == {}
     edited = next(i for i in store.items.values() if i.get("text") == "Remember the sample color.")
     edited["text"] = "A later edit in the destination."
     third = run(source, store, dry_run=False)
@@ -258,18 +254,13 @@ def test_interruption_resumes_and_preserves_a_destination_edit(source):
     assert edited["text"] == "A later edit in the destination."
 
 
-def test_divergent_replicas_are_reported_without_publishing_conflicting_text(source):
-    db = sqlite3.connect(source / "chroma/chroma.sqlite3")
-    try:
-        db.execute("UPDATE embedding_metadata SET string_value='Different' WHERE id=2 AND key='chroma:document'")
-        db.commit()
-    finally:
-        db.close()
+def test_indexed_documents_are_left_to_the_documents_importer(source):
     store = StoreDouble()
     result = run(source, store, dry_run=False)
-    assert result["differences"]["rag"]["divergent_replicas"] == 1
-    assert all(c["locator"] != "p2#b0" for d in store.documents.values() for c in d["chunks"])
-    assert "Different" not in repr(result)
+    assert result["failed"] is None
+    assert store.documents == {}
+    assert "rag" not in result["planned_writes"]
+    assert "faustus-documents" in result["destination"]["chroma/chroma.sqlite3"]
 
 
 def test_partial_snapshot_is_explicit(source):
@@ -286,7 +277,7 @@ def test_reopen_and_replay_through_the_sqlite_store(source, tmp_path):
     store = store_module.open_store(destination)
     first = run(source, store, dry_run=False)
     assert first["failed"] is None
-    assert first["written"]["rag"] == 2
+    assert "rag" not in first["written"]
 
     reopened = store_module.open_store(destination)
     second = run(source, reopened, dry_run=False)

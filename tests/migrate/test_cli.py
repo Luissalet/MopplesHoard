@@ -121,7 +121,7 @@ def test_registry_resolves_only_selected_source(monkeypatch):
         return SimpleNamespace()
 
     monkeypatch.setattr("mopple_hoard.migrate.import_module", import_module)
-    assert len(IMPORTERS) == 16
+    assert len(IMPORTERS) == 17
     assert not imports
     IMPORTERS["data-files-photos"].load()
     assert imports == [(".data_files_photos", "mopple_hoard.migrate")]

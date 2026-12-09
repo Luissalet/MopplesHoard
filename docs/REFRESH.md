@@ -91,10 +91,43 @@ overlapping fact row with the same value when one is superseded, so the importer
 share it and compares again after writing, up to three passes; `differences.unsettled_after_passes` is set if the
 destination still differs.
 
+## The Faustus document index (`faustus-documents`)
+
+Faustus keeps the documents it indexes for retrieval in its vector store (Chroma): one record per chunk with its
+text and metadata, often once per embedding lane (`odysseus_rag`, `odysseus_rag_fastembed`, `odysseus_rag_custom`).
+The importer reads one of these from the snapshot folder:
+
+- `chroma/chroma.sqlite3`: a SQLite backup of a Chroma persistence directory;
+- `chroma/export.json`: the same records read through the Chroma HTTP API (`{"format": "chroma-export",
+  "version": 1, "collections": [{"name", "id", "database_id", "records": [{"id", "document", "metadata"}]}]}`).
+
+Lane copies of a chunk are merged (copies that disagree are left out and counted), and chunks are grouped into one
+document per Chroma database, owner and `source` (a chunk without a source is a document of its own). Each document
+is written with `add_document`: the chunks keep their `locator` (or `chunk:<id>`), and the origin keeps every chunk's
+id and metadata, the lanes and the projects. Vectors are not imported; the Store embeds the chunks itself.
+
+Identities are the ones Faustus's shadow comparison computes from a search result:
+
+- URI `hoard://faustus/document/rag-<sha256 of [database id, owner, source]>` (canonical JSON; the source is
+  `["source-less", <chunk id>]` for a chunk without one);
+- scope `{"sphere": "personal", "project": null, "world": "faustus-owner-<sha256 of owner>"}`
+  (`faustus-owner-unassigned` without an owner).
+
+A later snapshot is reconciled with the destination's documents under that URI prefix: new ones are added, a
+document whose revision or scope differs is written again (the Store replaces its chunks), one the snapshot no longer
+has is silenced, and a silenced one that comes back is restored. The same snapshot applied twice writes nothing. A
+snapshot without either file writes nothing and silences nothing (`skipped` in the report), so an index that is
+unreachable for a while does not hide what was imported. The `faustus-memory` importer no longer writes these
+documents; it only checks the memory vector ids.
+
+The report holds counts only: `source` (format, records per lane, databases, worlds), `expected` (documents,
+chunks), `source_differences`, `changes` (`added`, `changed`, `removed`, `restored`, `unchanged`), `accepted`,
+`unsettled` (writes still needed after the run) and `complete`.
+
 ## Limits
 
 - Whole snapshots are read each time. Deletions in a source are not propagated unless that importer handles them
-  (`faustus-brain` does).
+  (`faustus-brain` and `faustus-documents` do).
 - An item has one current row in the Store: a changed note replaces the previous text, which is not kept.
 - A source on another machine needs a `prepare` command that brings its files to a path the plan can read.
 - The snapshot is taken from files on this computer; a source that is mid-write is copied at a consistent point only

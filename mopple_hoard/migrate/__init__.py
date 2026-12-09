@@ -21,6 +21,7 @@ IMPORTERS = {
     for importer in (
         Importer("faustus-brain"),
         Importer("faustus-memory"),
+        Importer("faustus-documents"),
         Importer("faustus-context"),
         Importer("hub"),
         Importer("writer-library"),

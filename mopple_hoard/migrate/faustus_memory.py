@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 import sqlite3
 
 
@@ -135,7 +135,7 @@ def plan(source_path) -> dict:
         f"{_ENGINE}/tombstones": "archive items",
         f"{_JOURNAL}/changes": "archive items",
         f"{_JOURNAL}/wipes": "archive items",
-        _CHROMA: "documents and chunks; existing memory vector IDs reconciled",
+        _CHROMA: "memory vector IDs reconciled; indexed documents: faustus-documents",
     }
     return result
 
@@ -204,69 +204,22 @@ def _chroma_rows(root, findings):
                     metadata[key] = bool(value) if field == "bool_value" else value
                     break
     for (family, database, legacy_id), replicas in by_id.items():
-        if family != "rag":
-            # The primary item is authoritative. A stale vector payload must
-            # never resurface a deleted or superseded memory.
-            findings[(family, "logical_ids")] += 1
-            yield family, database, legacy_id, None
+        if family == "rag":
             continue
-        entries = list(replicas.values())
-        findings[(family, "lane_replicas")] += len(entries) - 1
-        if any(entry != entries[0] for entry in entries[1:]):
-            findings[(family, "divergent_replicas")] += 1
-            continue
-        metadata = entries[0]
-        if not isinstance(metadata.get("chroma:document"), str) or not metadata["chroma:document"].strip():
-            findings[(family, "missing_text")] += 1
-            continue
-        yield family, database, legacy_id, metadata
+        # The primary item is authoritative. A stale vector payload must
+        # never resurface a deleted or superseded memory.
+        findings[(family, "logical_ids")] += 1
+        yield family, database, legacy_id, None
 
 
-def _documents(root, known, findings):
-    documents = defaultdict(list)
+def _vector_ids(root, known, findings):
+    # Indexed documents are imported by the faustus-documents importer, with the
+    # identities Faustus's shadow comparison expects. Here only the memory vector
+    # IDs are checked against the primary memory stores.
     for family, database, legacy_id, metadata in _chroma_rows(root, findings):
-        if family != "rag":
-            if legacy_id not in known[family]:
-                findings[(family, "orphan_ids")] += 1
-            continue
-        owner = metadata.get("owner")
-        path = metadata.get("source")
-        identity = (database, owner, path or ("source-less", legacy_id))
-        documents[identity].append((legacy_id, metadata))
-    for identity, rows in documents.items():
-        _, owner, path = identity
-        if len({row.get("project") for _, row in rows}) > 1:
-            findings[("rag", "mixed_projects")] += len(rows)
-            continue
-        _, first = rows[0]
-        origin = {"store": "chroma", "source": first.get("source"), "chunks": {}}
-        chunks = []
-        locators = set()
-        for legacy_id, row in rows:
-            text = row["chroma:document"]
-            locator = row.get("locator") or (
-                f"chunk:{row['chunk_id']}" if "chunk_id" in row else f"chunk:{legacy_id}"
-            )
-            if locator in locators:
-                findings[("rag", "repeated_locators")] += 1
-                locator = f"{locator}~{_digest(legacy_id)}"
-                while locator in locators:
-                    locator += "~"
-            locators.add(locator)
-            chunks.append({"locator": locator, "text": text})
-            origin["chunks"][locator] = {
-                "id": legacy_id, "metadata": {key: value for key, value in row.items()
-                                               if key != "chroma:document"},
-            }
-        chunks.sort(key=lambda c: c["locator"])
-        origin["content_digest"] = _digest(chunks)
-        title = first.get("filename") or (PureWindowsPath(path).name if isinstance(path, str) else "")
-        yield ("add_document", "rag", {
-            "uri": _uri("document", "rag", identity), "title": title or "RAG document",
-            "origin": origin, "chunks": chunks, "scope": _scope(owner, first.get("project")),
-            "by_app": "faustus",
-        }, False)
-
+        if family != "rag" and legacy_id not in known[family]:
+            findings[(family, "orphan_ids")] += 1
+    return ()
 
 def _operations(root, findings):
     known = {"personal_vector": set(), "learned_vector": set()}
@@ -316,7 +269,7 @@ def _operations(root, findings):
                     }, False)
                 else:
                     findings[(table, "edge_unrepresentable")] += 1
-    yield from _documents(root, known, findings)
+    yield from _vector_ids(root, known, findings)
 
 
 def _check_arguments(operations):
@@ -332,8 +285,6 @@ def _check_arguments(operations):
 
 
 def _matches(args, current):
-    if "origin" in args:
-        return current.get("source") == args["origin"] and current.get("title") == args["title"]
     return all(current.get(key) == args[key] for key in ("kind", "text", "title", "source", "scope", "meta"))
 
 
@@ -367,9 +318,7 @@ def run(source_path, store, dry_run=True) -> dict:
                 counts = report["differences"].setdefault(family, {})
                 counts["destination_changed"] = counts.get("destination_changed", 0) + 1
                 continue
-            result = getattr(store, method)(**args, idempotency_key=receipt)
-            if method == "add_document" and result["chunk_count"] != len(args["chunks"]):
-                raise ValueError("Store returned a different chunk count")
+            getattr(store, method)(**args, idempotency_key=receipt)
             if hide:
                 store.silence(uri, scope=scope, by_app="faustus", idempotency_key=receipt + ":silence")
         except Exception as exc:
