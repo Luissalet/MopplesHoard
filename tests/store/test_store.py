@@ -30,11 +30,11 @@ def test_schema_versions_and_provenance(store, tmp_path):
     assert item["meta"] == {"tags": ["sea"]}
     with closing(sqlite3.connect(store.path)) as conn:
         assert conn.execute("SELECT version FROM store_migrations ORDER BY version").fetchall() == [
-            (1,), (2,), (3,), (4,),
+            (1,), (2,), (3,), (4,), (6,),
         ]
         names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert {"items", "edges", "facts", "sources", "documents", "chunks", "chunks_fts",
-                "items_fts", "item_vecs", "chunk_vecs", "usage", "shelves", "outbox_seen"} <= names
+                "items_fts", "item_vecs", "chunk_vecs", "usage", "shelves", "outbox_seen", "revision_edges"} <= names
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 

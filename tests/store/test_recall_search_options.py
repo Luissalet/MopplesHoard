@@ -452,11 +452,14 @@ def test_the_ensured_schema_is_created_on_open_and_an_old_version_5_row_is_accep
     path = tmp_path / "mopple.db"
     with sqlite3.connect(path) as conn:
         assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'items_origin_recorded'").fetchone()
+        conn.execute("DROP TABLE revision_edges")
+        conn.execute("DELETE FROM store_migrations WHERE version = 6")
         conn.execute("INSERT INTO store_migrations(version) VALUES (5)")
     reopened = open_store(tmp_path)
     assert reopened.get_item(f"{NOTE}1")["title"] == "Lamp"
     with sqlite3.connect(path) as conn:
-        assert [row[0] for row in conn.execute("SELECT version FROM store_migrations ORDER BY version")] == [1, 2, 3, 4]
-        conn.execute("INSERT INTO store_migrations(version) VALUES (6)")
+        assert [row[0] for row in conn.execute("SELECT version FROM store_migrations ORDER BY version")] == [1, 2, 3, 4, 6]
+        assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'revision_edges'").fetchone()
+        conn.execute("INSERT INTO store_migrations(version) VALUES (7)")
     with pytest.raises(RuntimeError, match="newer version"):
         open_store(tmp_path)
