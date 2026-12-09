@@ -6,9 +6,10 @@ from __future__ import annotations
 import os
 import threading
 
-BATCH = 128
+#: Small on purpose: the model serves one call at a time, so a search waits for the batch in flight.
+BATCH = 16
 IDLE_S = 300.0
-BUSY_S = 0.2
+BUSY_S = 0.05
 WAIT_S = 30.0
 
 

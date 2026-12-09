@@ -96,6 +96,6 @@ answers `{status, model, dim, embedded}`. Raw migration records (`brain-record`,
 `history`) are left to word search. Vectors of another model stay in the table: each row keeps its model and
 dimension, and a search only compares vectors of the model that embedded the query.
 
-While the app is up a background filler calls it in batches of 128 until nothing is left, then looks again every
+While the app is up a background filler calls it in batches of 16 (a search waits for the batch in flight, so they are kept short) until nothing is left, then looks again every
 five minutes. `GET /api/store/vectors` shows, per table, how many rows have text and how many have a vector under
 each model, and what the filler is doing. `MOPPLE_VECTOR_FILLER=0` turns it off.
