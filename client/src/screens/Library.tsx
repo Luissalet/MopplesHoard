@@ -29,9 +29,15 @@ import { readableLocator } from '../lib/locator';
 import { FamilyLink, useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, parseStamp, relativeTime } from '../lib/time';
 import './item.css';
+import { CaptureNote } from './CaptureNote';
 import { t, tn } from '../i18n';
 import './library.css';
 
+const VECTOR_LABELS: Record<string, string> = {
+  no_model: 'No vector model',
+  no_compatible_vectors: 'No compatible vectors',
+  embedding_unavailable: 'Vector model unavailable',
+};
 const KINDS = ['note', 'document', 'entity', 'item'];
 const MATCHES: { value: Match; label: string }[] = [
   { value: 'any', label: 'Any word' },
@@ -583,6 +589,7 @@ export function LibraryScreen() {
       <header className="mp-screen__head">
         <h1 className="hoard-display">{t('Library')}</h1>
       </header>
+      <CaptureNote />
       <form className="mp-filters" onSubmit={submit} role="search">
         <label className="mp-filters__query">
           <span className="mp-sr">{t('Search')}</span>
@@ -807,7 +814,7 @@ export function LibraryScreen() {
               : tn(result.hits.length, '{n} result', '{n} results')}
             {` · ${passages ? t('passages') : t('documents')}`}
             {result.mode && ` · ${t('mode')}: ${t(result.mode)}`}
-            {result.vectorStatus && ` · ${t('vectors')}: ${t(result.vectorStatus)}`}
+            {result.vectorStatus && ` · ${t('vectors')}: ${t(VECTOR_LABELS[result.vectorStatus] ?? result.vectorStatus)}`}
           </p>
           <FreshnessList entries={result.freshness} />
           {result.hits.length === 0 ? (

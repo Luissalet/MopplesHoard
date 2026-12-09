@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { itemHref, postJson, type Scope } from '../adapters/mopple';
 import { Button, Skeleton } from '../components';
 import { t } from '../i18n';
+import { recordId } from '../lib/recordId';
 import { readableLocator } from '../lib/locator';
 
 const RELATIONS = {
@@ -94,7 +95,7 @@ export function RevisionLineage({ uri, locator, revision, currentRevision, scope
     setSaveError('');
     try {
       await postJson('/api/store/link_revision', {
-        scope, request_id: crypto.randomUUID(),
+        scope, request_id: recordId(),
         source: { uri, revision: field('sourceRevision'), locator: field('sourceLocator') || null },
         result: { uri: field('resultUri'), revision: field('resultRevision'), locator: field('resultLocator') || null },
         relation: field('relation'),

@@ -1,6 +1,21 @@
 /* eslint-disable */
 /** Spanish. Keys are the English source strings used in the UI. */
 export const es: Record<string, string> = {
+  'No vector model': 'Sin modelo de vectores',
+  'No compatible vectors': 'Sin vectores compatibles',
+  'Vector model unavailable': 'Modelo de vectores no disponible',
+  'cites': 'cita',
+  'derived_from': 'deriva de',
+  'supersedes': 'sustituye a',
+  'revision': 'revisión',
+  'state': 'estado',
+  'category': 'categoría',
+  'Load more': 'Cargar más',
+  'Save a note': 'Guardar una nota',
+  'Source address (optional)': 'Dirección de origen (opcional)',
+  'The note could not be saved.': 'No se ha podido guardar la nota.',
+  'No project': 'Sin proyecto',
+  'No world': 'Sin mundo',
   'Filters': 'Filtros',
   'Back to Library': 'Volver a la Biblioteca',
   'Copy address': 'Copiar dirección',

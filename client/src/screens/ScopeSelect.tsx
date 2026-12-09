@@ -22,10 +22,11 @@ export function scopeLabel(scope: Scope): string {
     .filter(Boolean).join(' · ');
 }
 
-export function ScopeSelect({ value, onChange, prefix }: {
+export function ScopeSelect({ value, onChange, prefix, allowAll = true }: {
   value: ScopeFields;
   onChange: (scope: ScopeFields) => void;
   prefix: string;
+  allowAll?: boolean;
 }) {
   const id = useId();
   const [opened, setOpened] = useState(false);
@@ -46,21 +47,21 @@ export function ScopeSelect({ value, onChange, prefix }: {
       <span>{t('Sphere')}</span>
       <select value={value.sphere} data-testid={`${prefix}-sphere`} onFocus={() => setOpened(true)}
         onChange={event => onChange({ ...ALL_SCOPES, sphere: event.target.value as ScopeFields['sphere'] })}>
-        <option value="all">{t('All scopes')}</option>
+        {allowAll && <option value="all">{t('All scopes')}</option>}
         {(['personal', 'work', 'freelance'] as const).map(sphere => <option key={sphere} value={sphere}>{t(sphere)}</option>)}
       </select>
     </label>
     <label>
       <span>{t('Project')}</span>
       <input list={`${id}-projects`} disabled={value.sphere === 'all'} value={value.project}
-        placeholder={t('All projects')} onFocus={() => setOpened(true)} data-testid={`${prefix}-project`}
+        placeholder={t(allowAll ? 'All projects' : 'No project')} onFocus={() => setOpened(true)} data-testid={`${prefix}-project`}
         onChange={event => onChange({ ...value, project: event.target.value, world: '' })} />
       <datalist id={`${id}-projects`}>{projects.map(name => <option key={name} value={name} />)}</datalist>
     </label>
     <label>
       <span>{t('World')}</span>
       <input list={`${id}-worlds`} disabled={value.sphere === 'all'} value={value.world}
-        placeholder={t('All worlds')} onFocus={() => setOpened(true)} data-testid={`${prefix}-world`}
+        placeholder={t(allowAll ? 'All worlds' : 'No world')} onFocus={() => setOpened(true)} data-testid={`${prefix}-world`}
         onChange={event => onChange({ ...value, world: event.target.value })} />
       <datalist id={`${id}-worlds`}>{worlds.map(name => <option key={name} value={name} />)}</datalist>
     </label>

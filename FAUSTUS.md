@@ -1,6 +1,6 @@
 # Mopple y Faustus
 
-Mopple expone su memoria central por la API de almacenamiento y el catálogo MCP. Faustus puede buscar con `mopple_recall`, leer fichas con `mopple_get` y publicar con `mopple_remember` y `mopple_ingest`.
+Mopple expone su memoria central por la API de almacenamiento y el catálogo MCP. Faustus puede buscar con `mopple_recall`, leer fichas con `mopple_get` y publicar con `mopple_remember` y `mopple_ingest`. La Biblioteca puede guardar una nota en el mismo almacén mediante `POST /api/store/put_item`; la ficha abre su dirección de origen cuando lleva una referencia de familia.
 
 ## Enlaces entre revisiones
 

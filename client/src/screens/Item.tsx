@@ -58,7 +58,7 @@ function Links({ title, links, scope, testId }: { title: string; links: ItemLink
       <ul className="mp-item__linklist">
         {links.map((link) => (
           <li key={`${link.rel} ${link.uri}`}>
-            <span className="fs-chip">{link.rel}</span>
+            <span className="fs-chip">{t(link.rel)}</span>
             {link.external ? (
               <FamilyLink uri={link.uri} scope={scope}>{link.title}</FamilyLink>
             ) : (
@@ -311,7 +311,7 @@ export function ItemScreen() {
           <dl className="mp-kv">
             {metaEntries.map(([key, value]) => (
               <div key={key}>
-                <dt>{key}</dt>
+                <dt>{t(key)}</dt>
                 <dd>{metaText(value)}</dd>
               </div>
             ))}
@@ -326,6 +326,9 @@ export function ItemScreen() {
         </section>
       )}
 
+      {typeof page.source === 'string' && page.source !== card.uri && page.source.startsWith('hoard://') && (
+        <p>{t('Source')} · <FamilyLink uri={page.source}>{page.source}</FamilyLink></p>
+      )}
       {!viewingOldRevision && locator && !current && (
         <p className="fs-notice" data-tone="warning" role="status" data-testid="item-locator-missing">
           {t('No fragment here has the locator “{locator}”.', { locator: readableLocator(locator) })}
