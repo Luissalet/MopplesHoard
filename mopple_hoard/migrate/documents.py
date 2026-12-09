@@ -150,6 +150,23 @@ def _date(value):
     return dt.astimezone(timezone.utc).isoformat(timespec="microseconds")
 
 
+def _year(*values):
+    """The calendar year of the first usable date (ISO text or epoch seconds), or None."""
+    for value in values:
+        try:
+            stamp = _date(value)
+        except (TypeError, ValueError, OverflowError, OSError):
+            continue
+        if stamp:
+            return int(stamp[:4])
+    return None
+
+
+def _meta(issuer=None, state=None, kind=None, year=None):
+    """Stable first-level keys every document app shares, present even when a source has no value."""
+    return {"issuer": issuer or None, "state": state or None, "kind": kind or None, "year": year}
+
+
 def _chunks(text, prefix="chars"):
     return [{"locator": f"{prefix}:{start}-{start + len(part)}", "text": part}
             for start in range(0, len(text), _CHUNK_SIZE)
@@ -166,6 +183,7 @@ class _Entry:
     text: str = ""
     chunks: list[dict] | None = None
     edge: tuple[str, str] | None = None
+    meta: dict | None = None
 
     @property
     def scope(self):
@@ -197,8 +215,12 @@ def _kafka_entries(db, structures):
         uri = _uri("kafka", "document", identifier)
         series = doc["series_id"]
         edge = (_uri("kafka", "series", series), "member_of") if series else None
+        # The issuer is the item's own text, so a search by issuer finds the document itself.
         yield _Entry(uri, title, {"uri": uri, "table": "documents", "metadata": doc},
-                     _date(doc["issue_date"] or doc["created_ts"]), chunks=chunks, edge=edge)
+                     _date(doc["issue_date"] or doc["created_ts"]), chunks=chunks, edge=edge,
+                     text=(doc["issuer"] or "").strip(),
+                     meta=_meta(doc["issuer"], doc["state"], doc["kind"],
+                                _year(doc["issue_date"], doc["period_from"], doc["created_ts"])))
 
 
 def _coase_entries(db):
@@ -217,17 +239,21 @@ def _coase_entries(db):
                 raise ValueError("Coase dossier key disagrees with its case ID")
             origin["uri"] = case_uri
             yield _Entry(case_uri, record.pop("name"), origin, _date(record.get("created_at")),
-                         project=project, text=record.pop("question", ""))
+                         project=project, text=record.pop("question", ""),
+                         meta=_meta(kind="case", year=_year(record.get("created_at"))))
         elif not record.get("excluded"):
             uri = _uri("coase", "source", identifier)
             origin["uri"] = uri
             # The original stays in the source app. Keep its digest and canonical reference.
             record.pop("original_path", None)
             text, focus = record.pop("text"), record.pop("focus_text", "")
+            issuer = record.get("source_provider")
             yield _Entry(uri, record.pop("title"), origin,
                          _date(record.get("published") or record.get("retrieved_at")),
                          project=project, chunks=_chunks(text) + _chunks(focus, "focus"),
-                         edge=(case_uri, "source_of"))
+                         edge=(case_uri, "source_of"), text=str(issuer or "").strip(),
+                         meta=_meta(issuer, None, record.get("category"),
+                                    _year(record.get("published"), record.get("retrieved_at"))))
 
 
 def _cicero_entries(db):
@@ -241,7 +267,8 @@ def _cicero_entries(db):
         title, text = source.pop("title"), source.pop("text")
         origin = {"uri": uri, "table": "sources", "deck_uri": deck, "metadata": source}
         yield _Entry(uri, title, origin, _date(source["created_ts"]), project="cicero:" + deck_id,
-                     chunks=_chunks(text), edge=(deck, "source_of"))
+                     chunks=_chunks(text), edge=(deck, "source_of"),
+                     meta=_meta(kind=source["kind"], year=_year(source["created_ts"])))
 
 
 def _edge_state(store, entry, app):
@@ -282,7 +309,7 @@ def run(source_path, store, dry_run=True):
     items, edges = Counter(), Counter()
     for entry in entries:
         revision = _digest([entry.uri, entry.title, entry.origin, entry.valid_from,
-                            entry.scope, entry.text, entry.chunks, entry.edge])
+                            entry.scope, entry.text, entry.chunks, entry.edge, entry.meta])
         origin = {**entry.origin, "migration": _MIGRATION, "snapshot_sha256": revision}
         current = store.get_item(entry.uri, scope=entry.scope, as_of=_LATEST, include_silenced=True)
         if current is None:
@@ -291,7 +318,8 @@ def run(source_path, store, dry_run=True):
               or not isinstance(current["source"], dict)
               or current["source"].get("migration") != _MIGRATION):
             state = "conflicts"
-        elif origin == current["source"] and (entry.title, entry.text) == (current["title"], current["text"]):
+        elif (origin == current["source"] and (entry.title, entry.text) == (current["title"], current["text"])
+              and current["meta"] == entry.meta):
             state = "unchanged"
         else:
             state = "changed"
@@ -311,11 +339,15 @@ def run(source_path, store, dry_run=True):
             key = f"{_MIGRATION}:item:{_digest([revision, current and current['recorded_from']])}"
             args = dict(scope=entry.scope, valid_from=entry.valid_from, by_app=app, idempotency_key=key)
             if entry.chunks is None:
-                store.put_item(entry.uri, entry.kind, entry.title, text=entry.text, source=origin, **args)
+                store.put_item(entry.uri, entry.kind, entry.title, text=entry.text, source=origin,
+                               meta=entry.meta, **args)
             else:
                 result = store.add_document(entry.uri, entry.title, origin, entry.chunks, **args)
                 if result["chunk_count"] != len(entry.chunks):
                     raise RuntimeError("Destination did not acknowledge the expected number of chunks")
+                # add_document keeps no metadata and leaves the item text empty: write both on the item.
+                store.put_item(entry.uri, "document", entry.title, text=entry.text, source=origin,
+                               meta=entry.meta, **{**args, "idempotency_key": args["idempotency_key"] + ":meta"})
             items["written"] += 1
         if entry.edge and edge_state in ("missing", "hidden"):
             target, relation = entry.edge

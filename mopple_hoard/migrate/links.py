@@ -33,6 +33,38 @@ FIELDS = {
     "link_folds": "link_id lang version status data model created_at updated_at",
     "link_translations": "link_id lang paragraph_id text model created_at",
 }
+# Fragment locators. Article paragraphs and the transcript are the source's own text; every
+# other fragment is generated or derived and carries one of these unambiguous prefixes.
+LOCATORS = (
+    ("article", re.compile(r"p-[0-9a-f]{16}-[0-9]+")),
+    ("transcript", re.compile(r"s[0-9]+|transcript")),
+    ("layer", re.compile(r"layer:[a-z_]+")),
+    ("sound", re.compile(r"a[0-9]+")),
+    ("screen_text", re.compile(r"v[0-9]+")),
+    ("fold", re.compile(r"fold:.+")),
+    ("translation", re.compile(r"translation:[^:]+:p-[0-9a-f]{16}-[0-9]+")),
+)
+SOURCE_TEXT = ("article", "transcript")
+
+
+def locator_class(locator):
+    """The family of a fragment locator (see ``LOCATORS``), or None for one this importer never writes."""
+    for name, pattern in LOCATORS:
+        if pattern.fullmatch(locator):
+            return name
+    return None
+
+
+def _iso(value):
+    """A source timestamp as fixed-width ISO-8601 UTC, so the strings sort like the instants."""
+    if value in (None, ""):
+        return None
+    moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+
 MODEL_FIELDS = (
     "version", "generated_at", "title", "platform", "uploader", "upload_date", "duration",
     "width", "height", "language", "post_text", "focus", "seg_info", "media", "photos",
@@ -142,9 +174,10 @@ def _item(uri, kind, title, text, source, valid_from, meta):
                              source=source, valid_from=valid_from, meta=meta))
 
 
-def _document(uri, title, source, valid_from, chunks):
+def _document(uri, title, source, valid_from, chunks, meta):
+    # The Store keeps no metadata with add_document; run() writes ``meta`` on the document item after it.
     return ("add_document", dict(uri=uri, title=title, origin=source,
-                                 valid_from=valid_from, chunks=chunks))
+                                 valid_from=valid_from, chunks=chunks, meta=meta))
 
 
 def _edge(from_uri, to_uri, rel, valid_from):
@@ -164,6 +197,9 @@ def _link_writes(root, row, children, report):
                                           "word_count", "kind", "notes")}
     link_meta["tags"] = json.loads(row["tags"])
     link_meta["content_text"] = article
+    # Links lists everything by the link's saved date; each item, document and digest carries it.
+    order = {"link_id": identifier, "saved_at": _iso(creation)}
+    link_meta.update(order)
     tags = ", ".join(link_meta["tags"])
     yield _item(link_uri, "link", title, _text(row["description"], article, row["notes"], tags),
                 source, creation, link_meta)
@@ -171,7 +207,7 @@ def _link_writes(root, row, children, report):
         uri = _uri("highlight", highlight["id"])
         created_at = highlight["created_at"]
         evidence = {**source, "uri": uri, "link_uri": link_uri, "table": "highlights", "created_at": created_at}
-        meta = {key: highlight[key] for key in ("link_id", "text", "note")}
+        meta = {**{key: highlight[key] for key in ("link_id", "text", "note")}, **order}
         yield _item(uri, "highlight", f"{title} · Highlight", _text(highlight["text"], highlight["note"]),
                     evidence, created_at, meta)
         yield _edge(uri, link_uri, "highlight_of", created_at)
@@ -212,13 +248,14 @@ def _link_writes(root, row, children, report):
         uri = _uri("document", f"article-{identifier}")
         origin = {**source, "link_uri": link_uri, "article_version": version, "folds": folds,
                   "translations": translations}
-        yield _document(uri, title, origin, row["fetched_at"] or creation, chunks)
+        yield _document(uri, title, origin, row["fetched_at"] or creation, chunks,
+                        {**order, "document": "article", "fetched_at": _iso(row["fetched_at"])})
         yield _edge(uri, link_uri, "article_of", creation)
 
-    yield from _digest_writes(root, identifier, row, children, source, report)
+    yield from _digest_writes(root, identifier, row, children, source, report, order)
 
 
-def _digest_writes(root, identifier, link, children, source, report):
+def _digest_writes(root, identifier, link, children, source, report, order):
     job = next(iter(children["link_digest"]), None)
     media = next(iter(children["link_media"]), {})
     segments, sounds = children["link_segments"], children["link_sounds"]
@@ -258,13 +295,15 @@ def _digest_writes(root, identifier, link, children, source, report):
     origin = {**source, "uri": uri, "link_uri": source["uri"], "table": "link_digest" if ready else "link_media",
               "materialized_at": created}
     meta = {"link_digest": legacy_job, "link_media": media, "segments": segments, "frames": frames,
-            "sounds": sounds, "visual": visual, "model": model, "layers": layers}
+            "sounds": sounds, "visual": visual, "model": model, "layers": layers, **order,
+            "finished_at": _iso(created)}
     yield _item(uri, "digest", title, _text(layers.get("card"), layers.get("index")),
                 origin, created, meta)
     yield _edge(uri, source["uri"], "digest_of", created)
     if chunks:
         document_uri = _uri("document", f"digest-{identifier}")
-        yield _document(document_uri, title, origin, created, chunks)
+        yield _document(document_uri, title, origin, created, chunks,
+                        {**order, "document": "digest", "finished_at": _iso(created)})
         yield _edge(document_uri, uri, "layers_of", created)
 
 
@@ -291,10 +330,13 @@ def _prepare(source_path):
         for row in _rows(db, "links"):
             children = {table: _rows(db, table, row["id"]) for table in ORDER}
             batches.append(list(_link_writes(path.parent, row, children, report)))
+    report["locators"] = Counter()
     for batch in batches:
         for method, payload in batch:
             if method == "add_document":
                 report["target"]["chunks"] += len(payload["chunks"])
+                for chunk in payload["chunks"]:
+                    report["locators"][locator_class(chunk["locator"]) or "unclassified"] += 1
             key = {"put_item": "items", "add_document": "documents", "link": "edges"}[method]
             report["target"][key] += 1
     return report, batches
@@ -336,7 +378,8 @@ def run(source_path, store, dry_run=True) -> dict:
                 differences["conflicts"] += 1
                 conflict = True
                 continue
-            if old and origin.get("fingerprint") == fingerprint:
+            if (old and origin.get("fingerprint") == fingerprint
+                    and (method != "add_document" or old.get("meta") == payload["meta"])):
                 differences["unchanged"] += 1
                 continue
             previous = old["recorded_from"] if old else None
@@ -348,7 +391,14 @@ def run(source_path, store, dry_run=True) -> dict:
         for method, payload, receipt, change in pending:
             differences[change] += 1
             if not dry_run:
-                getattr(store, method)(**payload, scope=SCOPE, by_app=APP, idempotency_key=receipt)
+                if method == "add_document":
+                    meta = payload.pop("meta")
+                    store.add_document(**payload, scope=SCOPE, by_app=APP, idempotency_key=receipt)
+                    store.put_item(payload["uri"], "document", payload["title"], "", scope=SCOPE,
+                                   source=payload["origin"], valid_from=payload["valid_from"], meta=meta,
+                                   by_app=APP, idempotency_key=receipt + ":meta")
+                else:
+                    getattr(store, method)(**payload, scope=SCOPE, by_app=APP, idempotency_key=receipt)
                 report["writes"] += 1
         for payload in edges:
             report["edge_requests"] += 1

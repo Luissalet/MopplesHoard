@@ -243,3 +243,32 @@ def test_unsupported_schema_and_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError):
         plan(missing)
     assert not missing.exists()
+
+
+def test_document_metadata_issuer_search_and_state_changes(kafka, coase, cicero, store):
+    uri = "hoard://kafka/document/paper-1"
+    with closing(sqlite3.connect(kafka)) as db, db:
+        db.execute("UPDATE documents SET issuer='Quillmoor Utilities', state='ok'")
+    run(kafka, store, dry_run=False)
+    item = store.get_item(uri)
+    assert item["meta"] == {"issuer": "Quillmoor Utilities", "state": "ok", "kind": "invoice", "year": 2025}
+    assert item["text"] == "Quillmoor Utilities"
+    assert uri in [hit["uri"] for hit in store.recall("Quillmoor")]
+    assert run(kafka, store, dry_run=False)["differences"]["items"] == {"unchanged": 1}
+
+    for state in ("archived", "ok"):
+        with closing(sqlite3.connect(kafka)) as db, db:
+            db.execute("UPDATE documents SET state=?", (state,))
+        assert run(kafka, store, dry_run=False)["differences"]["items"] == {"changed": 1, "written": 1}
+        assert store.get_item(uri)["meta"]["state"] == state
+        assert store.recall("cobalt")[0]["locator"] == "page:2"
+
+    run(coase, store, dry_run=False)
+    scope = {"sphere": "personal", "project": "coase:example", "world": None}
+    assert store.get_item("hoard://coase/case/example", scope=scope)["meta"] == {
+        "issuer": None, "state": None, "kind": "case", "year": 2025}
+    assert store.get_item("hoard://coase/source/capture", scope=scope)["meta"]["year"] == 2025
+    run(cicero, store, dry_run=False)
+    scope = {"sphere": "personal", "project": "cicero:deck-1", "world": None}
+    assert store.get_item("hoard://cicero/source/1", scope=scope)["meta"] == {
+        "issuer": None, "state": None, "kind": "pdf", "year": 2025}

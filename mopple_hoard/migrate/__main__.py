@@ -63,6 +63,8 @@ def main(argv: list[str] | None = None) -> int:
         report.get("complete") is False
         or report.get("ok") is False
         or bool(report.get("error") or report.get("failed"))
+        # An importer that could not bring the destination to the snapshot must not look successful.
+        or report.get("status") in ("conflict", "partial")
     )
 
 

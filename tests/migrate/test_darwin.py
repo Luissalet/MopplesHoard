@@ -73,14 +73,15 @@ def source(tmp_path):
     with sqlite3.connect(path) as db:
         db.executescript(SCHEMA)
         db.executescript("""
-            INSERT INTO sources (id, key, title, first_seen, created)
-                VALUES (1, 'source:example', 'Example source', 1600000000, 1600000005);
+            INSERT INTO sources (id, key, title, first_seen, last_seen, created)
+                VALUES (1, 'source:example', 'Example source', 1600000000, 1600000900, 1600000005),
+                       (2, 'source:second', 'Second source', 1600000100, 1600000200, 1600000105);
             INSERT INTO source_aliases VALUES ('https://example.test/alias', 1);
             INSERT INTO captures (id, capture_key, channel, source_id, at, text, created)
                 VALUES (2, 'seed', 'fixture', 1, 1600000010, 'Amber quotation', 1600000050);
             INSERT INTO captures (id, capture_key, channel, declared)
                 VALUES (12, 'reply', 'fixture', '{"reply_to":{"capture_id":2}}');
-            INSERT INTO capture_sources VALUES (2, 1);
+            INSERT INTO capture_sources VALUES (2, 1), (2, 2);
             INSERT INTO ideas (id, key, source_id, title) VALUES (3, 'idea:example', 1, 'Example idea');
             INSERT INTO proposals (id, key, source_id, idea_id, capability_key, state)
                 VALUES (4, 'proposal:example', 1, 3, 'branch', 'aceptada');
@@ -104,6 +105,12 @@ def source(tmp_path):
     return path
 
 
+def _open_edges(destination, from_uri):
+    with sqlite3.connect(destination / "mopple.db") as db:
+        return {rel for rel, in db.execute(
+            "SELECT rel FROM edges WHERE from_uri = ? AND valid_to IS NULL", (from_uri,))}
+
+
 def test_plan_and_dry_run_write_nothing(source, tmp_path):
     before = source.read_bytes()
     store = open_store(tmp_path / "destination")
@@ -112,17 +119,21 @@ def test_plan_and_dry_run_write_nothing(source, tmp_path):
     assert details["source_rows"]["captures"] == 2
     assert details["excluded_meta_rows"] == 1
     assert details["documents"] == details["chunks"] == 1
+    assert run(source, None)["status"] == "dry_run"
     report = run(source, store)
     assert report["status"] == "dry_run"
-    assert report["expected"]["items"] == details["items"]
     assert report["differences"]["unresolved_links"] == {"gaps:capability": 1, "history:history-of": 1}
-    assert report["differences"]["items_before"]["captures"]["missing"] == 2
-    assert all(value == 0 for value in report["acknowledged"].values())
+    assert report["reconcile"]["added"]["captures"] == 2
+    assert report["reconcile"]["added"]["documents"] == 1
+    assert report["changes"]["added"] == details["items"] + 1 + 1 + sum(
+        count for category, count in report["reconcile"]["added"].items()
+        if category.startswith("edges:") or category == "facts")
+    assert report["acknowledged"] == {}
     assert store.get_item(RECEIPT_URI) is None
     assert source.read_bytes() == before
 
 
-def test_real_store_preserves_knowledge_and_replays(source, tmp_path):
+def test_first_load_carries_order_fields_and_replays_nothing(source, tmp_path):
     store = open_store(tmp_path / "destination")
     result = run(source, store, dry_run=False)
     assert result["status"] == "complete", result
@@ -130,9 +141,14 @@ def test_real_store_preserves_knowledge_and_replays(source, tmp_path):
     discovery = store.get_item("hoard://darwin/source/1")
     assert discovery["meta"]["legacy"]["key"] == "source:example"
     assert discovery["valid_from"] == "2020-09-13T12:26:40.000000+00:00"
+    assert discovery["meta"]["first_seen"] == "2020-09-13T12:26:40.000000+00:00"
+    assert discovery["meta"]["last_seen"] == "2020-09-13T12:41:40.000000+00:00"
     assert discovery["source"]["legacy_recorded_at"] == "2020-09-13T12:26:45.000000+00:00"
+    capture = store.get_item("hoard://darwin/capture/2")
+    assert capture["meta"]["source_ids"] == [1, 2]
+    assert capture["meta"]["source_uris"] == ["hoard://darwin/source/1", "hoard://darwin/source/2"]
+    assert store.get_item("hoard://darwin/capture/12")["meta"]["source_ids"] == []
     event = store.get_item("hoard://darwin/history/9")
-    assert event["meta"]["legacy"]["old"] == "pendiente"
     assert event["meta"]["legacy"]["new"] == "aceptada"
     assert store.get_item("hoard://darwin/entity/7")["meta"]["entity_type"] == "capability"
 
@@ -140,23 +156,78 @@ def test_real_store_preserves_knowledge_and_replays(source, tmp_path):
     assert [(fact["attribute"], fact["value"]) for fact in store.facts(proposal)] == [
         ("darwin.state", "aceptada")
     ]
-    edges = store.around("hoard://darwin/capture/2")["edges"]
-    assert {"captured-source", "primary-source", "reply-to", "transcript"} <= {e["rel"] for e in edges}
+    assert {"captured-source", "primary-source", "transcript"} <= _open_edges(
+        tmp_path / "destination", "hoard://darwin/capture/2")
+    assert _open_edges(tmp_path / "destination", "hoard://darwin/capture/12") == {"reply-to"}
     assert any(hit["locator"] == "capture:text" for hit in store.recall("Amber", kinds=["document"]))
 
     replay = run(source, store, dry_run=False)
     assert replay["status"] == "complete", replay
-    assert replay["acknowledged"] == replay["expected"]
-    assert all(row["matched"] == result["items_by_table"][table]
-               for table, row in replay["differences"]["items_before"].items())
+    assert replay["acknowledged"] == replay["expected"] == {}
+    assert set(replay["changes"]) == {"unchanged"}
     assert len(store.facts(proposal)) == 1
     with sqlite3.connect(tmp_path / "destination" / "mopple.db") as db:
         assert db.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 1
         assert db.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 1
-        assert db.execute("SELECT COUNT(*) FROM usage").fetchone()[0] == 0
 
 
-def test_resume_after_lost_document_reply_and_detect_snapshot_drift(source, tmp_path, monkeypatch):
+def test_later_snapshot_is_reconciled_not_a_conflict(source, tmp_path):
+    destination = tmp_path / "destination"
+    store = open_store(destination)
+    assert run(source, store, dry_run=False)["status"] == "complete"
+    with sqlite3.connect(source) as db:
+        db.executescript("""
+            UPDATE sources SET title = 'Changed source', last_seen = 1600009000 WHERE id = 1;
+            UPDATE proposals SET state = 'rechazada' WHERE id = 4;
+            DELETE FROM capture_sources WHERE capture_id = 2;
+            DELETE FROM captures WHERE id = 2;
+            DELETE FROM history WHERE id = 9;
+            DELETE FROM capabilities WHERE id = 7;
+            INSERT INTO ideas (id, key, source_id, title) VALUES (30, 'idea:new', 2, 'New idea');
+        """)
+    preview = run(source, store)
+    assert preview["status"] == "dry_run" and preview["acknowledged"] == {}
+    assert store.get_item("hoard://darwin/source/1")["title"] == "Example source"
+
+    changed = run(source, store, dry_run=False)
+    assert changed["status"] == "complete", changed
+    assert changed["acknowledged"] == changed["expected"]
+    assert changed["reconcile"]["changed"]["sources"] == 1
+    assert changed["reconcile"]["added"]["ideas"] == 1
+    assert changed["reconcile"]["removed"]["captures"] == 1
+    assert changed["reconcile"]["removed"]["documents"] == 1
+    discovery = store.get_item("hoard://darwin/source/1")
+    assert discovery["title"] == "Changed source"
+    assert discovery["valid_from"] == "2020-09-13T12:26:40.000000+00:00"
+    assert discovery["meta"]["last_seen"] == "2020-09-13T14:56:40.000000+00:00"
+    assert store.get_item("hoard://darwin/idea/30")["title"] == "New idea"
+    assert store.get_item("hoard://darwin/capture/2") is None
+    assert store.get_item("hoard://darwin/capture/2", include_silenced=True) is not None
+    assert store.get_item("hoard://darwin/document/capture-2") is None
+    assert store.get_item("hoard://darwin/history/9") is None
+    assert _open_edges(destination, "hoard://darwin/capture/2") == set()
+    assert [fact["value"] for fact in store.facts("hoard://darwin/proposal/4")] == ["rechazada"]
+    assert store.facts("hoard://darwin/entity/7") == []
+    with sqlite3.connect(destination / "mopple.db") as db:
+        current = db.execute("""SELECT count(*) FROM facts WHERE entity_uri = 'hoard://darwin/entity/7'
+                                AND state = 'ratified' AND recorded_to IS NULL AND valid_to IS NULL""").fetchone()[0]
+    assert current == 0
+
+    again = run(source, store, dry_run=False)
+    assert again["status"] == "complete" and again["expected"] == {}, again
+
+    with sqlite3.connect(source) as db:
+        db.execute("INSERT INTO captures (id, capture_key, channel, source_id, at, text, created) "
+                   "VALUES (2, 'seed', 'fixture', 1, 1600000010, 'Amber quotation', 1600000050)")
+    back = run(source, store, dry_run=False)
+    assert back["status"] == "complete", back
+    assert back["reconcile"]["restored"] == {"captures": 1, "documents": 1}
+    assert store.get_item("hoard://darwin/capture/2")["meta"]["source_ids"] == [1]
+    assert store.get_item("hoard://darwin/document/capture-2") is not None
+    assert "primary-source" in _open_edges(destination, "hoard://darwin/capture/2")
+
+
+def test_resume_after_lost_document_reply(source, tmp_path, monkeypatch):
     store = open_store(tmp_path / "destination")
     add_document = store.add_document
 
@@ -168,28 +239,26 @@ def test_resume_after_lost_document_reply_and_detect_snapshot_drift(source, tmp_
     interrupted = run(source, store, dry_run=False)
     assert interrupted["status"] == "partial"
     assert interrupted["error"] == "TimeoutError"
-    assert interrupted["failed_stage"] == "documents"
-    assert interrupted["acknowledged"]["documents"] == 0
+    assert interrupted["failed_stage"] == "add_document"
+    assert "Do not echo" not in str(interrupted)
     monkeypatch.setattr(store, "add_document", add_document)
 
     result = run(source, store, dry_run=False)
     assert result["status"] == "complete", result
     assert result["acknowledged"] == result["expected"]
-    with sqlite3.connect(source) as db:
-        db.execute("UPDATE sources SET title = 'Changed fixture' WHERE id = 1")
-    changed = run(source, store, dry_run=False)
-    assert changed["status"] == "conflict"
-    assert changed["differences"]["snapshot_mismatch"]
-    assert store.get_item("hoard://darwin/source/1")["title"] == "Example source"
+    assert "documents" not in result["expected"]
+    assert run(source, store, dry_run=False)["expected"] == {}
 
 
-def test_rejects_conflicting_destination_without_reserving(source, tmp_path):
+def test_foreign_rows_under_the_app_are_left_alone(source, tmp_path):
     store = open_store(tmp_path / "destination")
-    store.put_item("hoard://darwin/source/1", "source", "Another snapshot")
+    store.put_item("hoard://darwin/note/1", "note", "Not from the snapshot")
+    store.put_item("hoard://darwin/source/1", "source", "Drifted copy")
     result = run(source, store, dry_run=False)
-    assert result["status"] == "conflict"
-    assert result["differences"]["items_before"]["sources"]["different"] == 1
-    assert store.get_item(RECEIPT_URI) is None
+    assert result["status"] == "complete", result
+    assert result["reconcile"]["changed"]["sources"] == 1
+    assert store.get_item("hoard://darwin/source/1")["title"] == "Example source"
+    assert store.get_item("hoard://darwin/note/1")["title"] == "Not from the snapshot"
 
 
 def test_missing_source_does_not_create_database(tmp_path):

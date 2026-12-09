@@ -56,7 +56,26 @@ A bad entry is left out and listed under `problems` in the status; the other sou
 
 `stage` is where the run ended: `prepare`, `snapshot` or `import`. `skipped` is true when `prepare` failed.
 `summary` is the importer's JSON report cut down to scalars, small flat objects and list lengths. `error` is the
-tail of stderr (or stdout) of a failed run.
+tail of stderr (or stdout) of a failed run. An importer whose report says `status: conflict` or `status: partial`
+exits with code 1, so such a run is not `ok` and is retried after 30 minutes like any other failure.
+`published` says whether the status item below was written (`publish_error` holds the exception class if not).
+
+## Status items in the store
+
+The state file is private to the instance. For other apps, every run of a source also writes one item in the store
+itself, rewritten in place on each run (no idempotency receipt, no history beyond the item's transaction time):
+
+- URI `hoard://mopple/refresh/<name>`, kind `refresh-status`, scope `{"sphere": "personal"}`, title
+  `Refresh status: <name>`, empty text, written by `mopple`.
+- `meta`: `source` (the name), `started_at`, `finished_at` (`YYYY-MM-DDTHH:MM:SSZ`, UTC), `seconds`, `ok`, `status`
+  (the importer's own `status` when it reports one, otherwise `complete`, `failed` or `skipped`), `stage`,
+  `exit_code`, `last_ok` (finish time of the last successful run, or null) and `counts`.
+- `counts`: numbers only, as flat `group.key` entries taken from the importer's report: top-level `items`,
+  `documents`, `chunks`, `writes`, `edge_requests`, and the numeric entries of `changes`, `expected`,
+  `acknowledged`, `accepted`, `remaining`, `differences` and `target` (at most 40). No text from a source is copied.
+
+Read it with `get_item("hoard://mopple/refresh/<name>", scope={"sphere": "personal"})`. A failure to write it never
+fails the run.
 
 ## Routes and tool
 
@@ -124,10 +143,67 @@ The report holds counts only: `source` (format, records per lane, databases, wor
 chunks), `source_differences`, `changes` (`added`, `changed`, `removed`, `restored`, `unchanged`), `accepted`,
 `unsettled` (writes still needed after the run) and `complete`.
 
+## Darwin (`darwin`)
+
+Darwin is reconciled like the brain: the destination's rows under the URI kinds this importer owns
+(`hoard://darwin/<kind>/` for every table kind, `document/capture-*` and the snapshot receipt
+`hoard://darwin/migration/knowledge-v1`) are read read-only and compared with the snapshot. Items and capture
+documents that are new or differ (title, text, metadata, source, valid time, chunk text) are written again under the
+same URI; edges are added, rewritten or reopened; a `darwin.<field>` fact whose value changed is asserted as ratified
+from the time of the run (the old value stays valid until then); what the source no longer has is silenced (items,
+documents), closed (edges get `valid_to`) or superseded from the time of the run (facts). An item that comes back is
+restored. Rows under `hoard://darwin/` of any other kind, or written by another app, are left alone. After writing it
+compares again (up to two passes). The receipt only records the snapshot digest; a changed snapshot is no longer a
+`conflict`.
+
+Ordering fields for readers:
+
+- a source item (`hoard://darwin/source/<id>`) keeps `valid_from` = `first_seen` (its validity) and carries
+  `meta.first_seen` and `meta.last_seen` as fixed-width ISO-8601 UTC (`2026-12-09T10:00:00.000000+00:00`), which sort
+  as text; Darwin lists sources by `last_seen`, so a re-scan that moves `last_seen` rewrites the item;
+- a capture item carries `meta.source_ids` (sorted Darwin source ids: the primary one plus every association row)
+  and `meta.source_uris` (the matching `hoard://darwin/source/<id>`), so captures can be grouped by source without
+  asking Darwin.
+
+The report keeps the counts-only plan and adds `status` (`dry_run`, `complete` or `partial`), `changes` (totals:
+`added`, `changed`, `removed`, `restored`, `unchanged`), `reconcile` (the same by table, `documents`, `snapshot` and
+`edges:<table>`), `expected` and `acknowledged` (writes by category), `passes` and `differences`
+(`unresolved_links`, `unsettled`, `removed_edges_not_yet_valid`, `facts_already_retired`).
+
+## Links (`links`)
+
+Links lists everything by the date a link was saved. The link item, its highlights, the article document, the digest
+item and the digest document all carry `meta.link_id` and `meta.saved_at` (fixed-width ISO-8601 UTC, sortable as
+text); the article document adds `meta.document = "article"` and `meta.fetched_at`, the digest item and document
+`meta.finished_at` (and the document `meta.document = "digest"`). `add_document` keeps no metadata, so the importer
+writes it on the document item right after the document; a document whose metadata is missing is rewritten.
+
+Fragment locators. Only the article and the transcript are the source's own text; every other fragment has an
+unambiguous prefix (`links.locator_class` classifies them, and the plan reports `locators` by class):
+
+| class | locator | content |
+| --- | --- | --- |
+| `article` | `p-<16 hex>-<n>` | paragraph `n` of the article version |
+| `transcript` | `s<n>`, `transcript` | transcript segment `n`, or the whole transcript when there are no segments |
+| `layer` | `layer:<name>` | generated digest view (`card`, `index`, `visual`, `sound`, `transcript`) |
+| `sound` | `a<n>` | sound event `n` (label and detail) |
+| `screen_text` | `v<n>` | on-screen text and caption of visual `n` |
+| `fold` | `fold:<lang>` | generated fold of the current article version |
+| `translation` | `translation:<lang>:p-<16 hex>-<n>` | translation of an article paragraph |
+
+## Papers, dossiers and slide sources (`documents`: Kafka, Coase, Cicero)
+
+Every item carries four first-level metadata keys, always present (null when the app has no value): `issuer`,
+`state` (Kafka: `ok`, `review`, `archived`...), `kind` (Kafka document kind, Coase source category or `case`, Cicero
+source kind) and `year` (from the issue date, period start or creation time; Coase from published/retrieved/created;
+Cicero from creation). The issuer (Kafka issuer, Coase source provider) is also the item's own text, so a search at
+document granularity finds the document by issuer; the pages stay the fragments. A document whose state, metadata or
+any other field changed is written again on the next refresh (archiving and restoring included).
+
 ## Limits
 
 - Whole snapshots are read each time. Deletions in a source are not propagated unless that importer handles them
-  (`faustus-brain` and `faustus-documents` do).
+  (`faustus-brain`, `faustus-documents` and `darwin` do).
 - An item has one current row in the Store: a changed note replaces the previous text, which is not kept.
 - A source on another machine needs a `prepare` command that brings its files to a path the plan can read.
 - The snapshot is taken from files on this computer; a source that is mid-write is copied at a consistent point only

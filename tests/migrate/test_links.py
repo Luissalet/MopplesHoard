@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 
-from mopple_hoard.migrate.links import plan, run
+from mopple_hoard.migrate.links import SOURCE_TEXT, locator_class, plan, run
 from mopple_hoard.store import open_store
 
 
@@ -97,6 +97,8 @@ def test_plan_and_live_store_import(library, tmp_path):
     assert preview["excluded_rows"] == {"link_digest:unfinished_job": 1, "link_media:no_knowledge": 1}
     assert not preview["sidecar_issues"]
     assert preview["target"] == {"items": 4, "documents": 2, "chunks": 11, "edges": 4}
+    assert preview["locators"] == {"article": 1, "fold": 1, "translation": 1, "layer": 5,
+                                   "transcript": 1, "sound": 1, "screen_text": 1}
     assert "Imaginary transcript" not in json.dumps(preview)
     assert run(path, target)["differences"]["added"] == 6
     assert target.get_item(LINK) is None
@@ -132,6 +134,19 @@ def test_plan_and_live_store_import(library, tmp_path):
         "highlight_of", "article_of", "digest_of", "layers_of",
     }
     recorded = target.get_item(DIGEST_DOC)["recorded_from"]
+    saved = "2024-02-19T13:00:00.000000+00:00"
+    for uri in (LINK, ARTICLE_DOC, DIGEST, DIGEST_DOC, "hoard://links/highlight/h1"):
+        meta = target.get_item(uri)["meta"]
+        assert (meta["link_id"], meta["saved_at"]) == ("demo", saved), uri
+    assert target.get_item(ARTICLE_DOC)["meta"]["document"] == "article"
+    assert target.get_item(DIGEST_DOC)["meta"]["finished_at"] == saved
+    with sqlite3.connect(tmp_path / "target" / "mopple.db") as db:
+        locators = [row[0] for row in db.execute("SELECT locator FROM chunks")]
+    assert len(locators) == 11
+    generated = [locator for locator in locators if locator_class(locator) not in SOURCE_TEXT]
+    assert sorted(locator_class(locator) for locator in generated) == [
+        "fold", "layer", "layer", "layer", "layer", "layer", "screen_text", "sound", "translation"]
+    assert all(locator.startswith(("layer:", "fold:", "translation:", "a", "v")) for locator in generated)
     assert run(path, target, dry_run=False)["differences"]["unchanged"] == 6
     assert target.get_item(DIGEST_DOC)["recorded_from"] == recorded
     assert path.read_bytes() == before
@@ -152,9 +167,11 @@ def test_resume_after_a_committed_write(library, tmp_path, monkeypatch):
             run(path, target, dry_run=False)
     assert target.get_item(ARTICLE_DOC)
     result = run(path, open_store(tmp_path / "target"), dry_run=False)
+    # The article document was committed without its metadata, so it is written again.
     assert result["differences"] == {
-        "added": 3, "changed": 0, "unchanged": 3, "conflicts": 0, "blocked": 0,
+        "added": 3, "changed": 1, "unchanged": 2, "conflicts": 0, "blocked": 0,
     }
+    assert target.get_item(ARTICLE_DOC)["meta"]["link_id"] == "demo"
     assert len(target.around(LINK, depth=2)["edges"]) == 4
 
 
@@ -343,3 +360,15 @@ ALTER TABLE highlights ADD COLUMN card_sent_at TEXT NULL;
 ALTER TABLE highlights ADD COLUMN card_deck TEXT NOT NULL DEFAULT '';
 ALTER TABLE links ADD COLUMN resurfaced_at TEXT NULL;
 """
+
+
+def test_locator_classes_are_unambiguous():
+    version = "0123456789abcdef"
+    cases = {
+        f"p-{version}-3": "article", "s12": "transcript", "transcript": "transcript",
+        "layer:card": "layer", "a4": "sound", "v7": "screen_text", "fold:es": "fold",
+        f"translation:es:p-{version}-3": "translation",
+    }
+    assert {locator: locator_class(locator) for locator in cases} == cases
+    for stray in ("p-1", "x1", "layer:", "translation:es", "page:1", "a", "v1a"):
+        assert locator_class(stray) is None

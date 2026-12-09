@@ -359,3 +359,48 @@ def test_tool(served, tmp_path):
     assert call()["sources"][0]["last_run"]["ok"] is True
     assert served.post("/api/agent/mopple_sources_refresh", json={"action": "run"}).status_code == 401
     assert "mopple_sources_refresh" in {t["name"] for t in served.get("/api/agent/tools").json()["tools"]}
+
+def test_each_run_leaves_a_status_item_in_the_store(data, tmp_path):
+    from mopple_hoard.store import open_store
+
+    write_plan(data, source(tmp_path, "a"), source(tmp_path, "b", key="links"))
+    report = {"status": "complete", "changes": {"added": 2, "unchanged": 5}, "expected": {"items": 2},
+              "documents": 1, "acknowledged": {"items": 2}, "note": "free text is never copied"}
+    runner = Runner({"hypatia": {"stdout": json.dumps(report)},
+                     "links": {"exit_code": 1, "stdout": "", "stderr": "links: run failed (OSError)"}})
+    out = module.refresh(data, runner=runner)
+    assert out["results"]["a"]["published"] is True and out["results"]["b"]["published"] is True
+    store = open_store(data)
+    good = store.get_item("hoard://mopple/refresh/a", scope=module.STATUS_SCOPE)
+    assert good["kind"] == module.STATUS_KIND
+    meta = good["meta"]
+    assert meta["ok"] is True and meta["status"] == "complete" and meta["source"] == "a"
+    assert meta["finished_at"] == out["results"]["a"]["finished"] == meta["last_ok"]
+    assert meta["counts"] == {"documents": 1, "changes.added": 2, "changes.unchanged": 5,
+                              "expected.items": 2, "acknowledged.items": 2}
+    assert "free text" not in json.dumps(good)
+    bad = store.get_item("hoard://mopple/refresh/b", scope=module.STATUS_SCOPE)["meta"]
+    assert (bad["ok"], bad["status"], bad["exit_code"], bad["counts"], bad["last_ok"]) == (False, "failed", 1, {}, None)
+
+    module.refresh(data, runner=Runner(), only=["a"], force=True)
+    again = open_store(data).get_item("hoard://mopple/refresh/a", scope=module.STATUS_SCOPE)["meta"]
+    assert again["finished_at"] >= meta["finished_at"] and again["status"] == "complete"
+
+
+def test_a_failing_status_write_does_not_fail_the_run(data, tmp_path):
+    write_plan(data, source(tmp_path, "a"))
+
+    def broken(*args):
+        raise OSError("store unavailable")
+
+    out = module.refresh(data, runner=Runner(), publisher=broken)
+    assert out["ran"] == ["a"]
+    assert out["results"]["a"]["published"] is False
+    assert out["results"]["a"]["publish_error"] == "OSError"
+
+
+def test_freshness_of_a_skipped_run():
+    record = {"started": "s", "finished": "f", "seconds": 0.1, "exit_code": None, "ok": False,
+              "skipped": True, "summary": None, "stage": "prepare"}
+    meta = module.freshness("x", record)
+    assert meta["status"] == "skipped" and meta["counts"] == {} and meta["ok"] is False

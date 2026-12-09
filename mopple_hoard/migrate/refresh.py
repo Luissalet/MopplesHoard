@@ -326,6 +326,59 @@ def _tail(*texts) -> str:
     return ""
 
 
+# ----------------------------------------------------------------------------- the status item
+
+STATUS_PREFIX = "hoard://mopple/refresh/"
+STATUS_KIND = "refresh-status"
+STATUS_SCOPE = {"sphere": "personal", "project": None, "world": None}
+COUNT_GROUPS = ("changes", "expected", "acknowledged", "accepted", "remaining", "differences", "target")
+COUNT_FIELDS = ("items", "documents", "chunks", "writes", "edge_requests")
+MAX_COUNTS = 40
+
+
+def _counts(summary) -> dict:
+    """Numbers from the importer's summary as flat ``group.key`` entries (``changes.added``, ``expected.items``)."""
+    counts = {}
+    if not isinstance(summary, dict):
+        return counts
+
+    def number(value):
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+    for field in COUNT_FIELDS:
+        if number(summary.get(field)):
+            counts[field] = summary[field]
+    for group in COUNT_GROUPS:
+        values = summary.get(group)
+        if isinstance(values, dict):
+            for key, value in sorted(values.items()):
+                if number(value):
+                    counts[f"{group}.{key}"] = value
+    return dict(list(counts.items())[:MAX_COUNTS])
+
+
+def freshness(name: str, record: dict) -> dict:
+    """The stable, content-free summary of one source's last run that third parties read from the store."""
+    summary = record.get("summary") if isinstance(record.get("summary"), dict) else {}
+    status = summary.get("status")
+    if not isinstance(status, str) or not status:
+        status = "skipped" if record.get("skipped") else ("complete" if record.get("ok") else "failed")
+    return {"source": name, "started_at": record.get("started"), "finished_at": record.get("finished"),
+            "seconds": record.get("seconds"), "ok": bool(record.get("ok")), "status": status,
+            "stage": record.get("stage"), "exit_code": record.get("exit_code"), "counts": _counts(summary)}
+
+
+def publish_status(data_dir, name: str, record: dict, last_ok=None) -> None:
+    """Write (or rewrite) ``hoard://mopple/refresh/<name>`` in the instance's own store."""
+    from ..store import open_store
+
+    meta = {**freshness(name, record), "last_ok": last_ok}
+    open_store(data_dir).put_item(
+        STATUS_PREFIX + name, STATUS_KIND, f"Refresh status: {name}", "", scope=STATUS_SCOPE,
+        source={"app": "mopple", "kind": "refresh", "name": name}, meta=meta, by_app="mopple",
+    )
+
+
 # ----------------------------------------------------------------------------- the lock file
 
 
@@ -403,11 +456,13 @@ def _attempt(data_dir, entry: dict, runner, prepare_runner, clock) -> dict:
                   error="" if ok else _tail(done.get("stderr"), done.get("stdout")) or "import failed")
 
 
-def refresh(data_dir, *, only=None, force: bool = False, runner=None, prepare_runner=None, clock=_utcnow) -> dict:
+def refresh(data_dir, *, only=None, force: bool = False, runner=None, prepare_runner=None, clock=_utcnow,
+            publisher=None) -> dict:
     """Run every source that is due (all of them with force, or just those named in only). One failure never stops the rest.
 
     runner(key, source_path, data_dir) -> {"exit_code", "stdout", "stderr"} launches an importer; the default is the
     real subprocess. prepare_runner(command) -> (ok, reason) runs a source's prepare command.
+    publisher(data_dir, name, record, last_ok) records the run in the store (default: publish_status).
     """
     data_dir = Path(data_dir)
     plan = load_plan(data_dir)
@@ -419,6 +474,7 @@ def refresh(data_dir, *, only=None, force: bool = False, runner=None, prepare_ru
     out["unknown"] = [name for name in only or [] if name not in names]
     runner = runner or run_importer
     prepare_runner = prepare_runner or run_prepare
+    publisher = publisher or publish_status
     if not _LOCK.acquire(blocking=False):
         return {**out, "busy": True}
     try:
@@ -438,6 +494,12 @@ def refresh(data_dir, *, only=None, force: bool = False, runner=None, prepare_ru
                 known["last_run"] = record
                 if record["ok"]:
                     known["last_ok"] = record["finished"]
+                try:
+                    publisher(data_dir, entry["name"], record, known["last_ok"])
+                    record["published"] = True
+                except Exception as exc:  # noqa: BLE001 - the state file still records the run
+                    record["published"] = False
+                    record["publish_error"] = type(exc).__name__
                 out["results"][entry["name"]] = record
                 out["ran" if record["ok"] else "failed"].append(entry["name"])
                 _save_state(data_dir, state)
@@ -472,7 +534,7 @@ def status(data_dir, clock=_utcnow) -> dict:
     return out
 
 
-def start_run(data_dir, *, only=None, force: bool = False, runner=None, prepare_runner=None) -> dict:
+def start_run(data_dir, *, only=None, force: bool = False, runner=None, prepare_runner=None, publisher=None) -> dict:
     """Start a refresh in the background and answer at once."""
     global _PENDING
     data_dir = Path(data_dir)
@@ -490,7 +552,8 @@ def start_run(data_dir, *, only=None, force: bool = False, runner=None, prepare_
     def work() -> None:
         global _PENDING
         try:
-            refresh(data_dir, only=only, force=force, runner=runner, prepare_runner=prepare_runner)
+            refresh(data_dir, only=only, force=force, runner=runner, prepare_runner=prepare_runner,
+                    publisher=publisher)
         finally:
             with _PENDING_LOCK:
                 _PENDING -= 1
