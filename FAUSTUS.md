@@ -19,3 +19,7 @@ La ficha muestra y permite registrar estas relaciones. Los enlaces conservan la 
 ## Relacionado en la familia
 
 `mopple_related` y `POST /api/store/related` reciben la dirección de un elemento y su ámbito. Devuelven primero enlaces registrados hacia objetos de otras aplicaciones y completan con coincidencias de texto en ese mismo ámbito. La ficha muestra el motivo del resultado y permite abrir la ficha de memoria o el destino original.
+
+## Guardar una referencia en un proyecto
+
+`mopple_reference_projects` y `GET /api/store/reference_projects` muestran los proyectos activos que Atlas ofrece a Mopple. `mopple_send_reference` y `POST /api/store/send_reference` guardan la dirección, el título y el localizador de un elemento en el proyecto elegido. El destino devuelve la referencia guardada y la dirección que abre el proyecto. El archivo o documento de origen sigue en su aplicación.

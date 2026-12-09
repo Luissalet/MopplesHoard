@@ -257,6 +257,12 @@ class ProcedureExample(Scoped, ProcedureExampleFields):
     pass
 
 
+class SendReference(Scoped):
+    uri: str
+    project_id: str
+    locator: str | None = None
+
+
 class Related(Scoped):
     uri: str
     limit: int = 6

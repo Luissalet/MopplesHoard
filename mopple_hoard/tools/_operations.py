@@ -6,6 +6,7 @@ from threading import Lock
 from urllib.parse import unquote
 
 from mopple_hoard import embed
+from ..store import _project_references
 
 
 class Unavailable(RuntimeError):
@@ -153,6 +154,21 @@ def record_procedure_example(context, args):
 
 def procedure_examples(context, args):
     return {"ok": True, **context.store.procedure_examples(**args.model_dump())}
+
+
+def reference_projects(context, args):
+    try:
+        return {"ok": True, **_project_references.reference_projects()}
+    except _project_references.ProjectServiceError as exc:
+        raise Unavailable(str(exc)) from exc
+
+
+def send_reference(context, args):
+    try:
+        result = _project_references.send_reference(context.store, **args.model_dump())
+    except _project_references.ProjectServiceError as exc:
+        raise Unavailable(str(exc)) from exc
+    return {"ok": True, **result} if result is not None else _missing("No visible item matches that URI in the requested scope.")
 
 
 def related(context, args):

@@ -18,6 +18,7 @@ import {
 import { readableLocator } from '../lib/locator';
 import { FamilyLink, FamilyText, useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, relativeTime } from '../lib/time';
+import { ProjectReference } from './ProjectReference';
 import { RelatedItems } from './RelatedItems';
 import { RevisionLineage } from './RevisionLineage';
 import { t, tn } from '../i18n';
@@ -289,6 +290,8 @@ export function ItemScreen() {
           {!viewingOldRevision && <OpenInApp uri={card.uri} locator={locator} app={card.app} />}
           <CopyUri uri={card.uri} />
         </div>
+        {!viewingOldRevision && <ProjectReference key={`${card.uri}|${locator}|${scopeKey}`}
+          uri={card.uri} locator={locator} scope={card.scope} />}
       </header>
 
       {picker}

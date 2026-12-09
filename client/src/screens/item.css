@@ -62,3 +62,7 @@ a.hoard-uri { color: var(--hoard-accent); text-decoration: underline dotted; tex
 @media (max-width: 760px) {
   .mp-item__actions .fs-btn { min-block-size: 44px; }
 }
+
+.mp-item__project > summary { cursor: pointer; min-block-size: 32px; width: fit-content; }
+.mp-item__project .mp-filters { margin-block-start: 8px; }
+.mp-item__project select { max-inline-size: 100%; }

@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import IdempotencyConflict, Store, SubstringIndexNotReady, open_store
 
+from . import _project_references
 from ._revision_contract import DerivativeFields, ProcedureExampleFields, ProcedureSearchFields, RefStatusFields, RevisionLinkFields
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -102,6 +103,12 @@ class Derivatives(Scoped, DerivativeFields):
 
 class ProcedureExample(Scoped, ProcedureExampleFields):
     pass
+
+
+class SendReference(Scoped):
+    uri: str
+    project_id: str
+    locator: str | None = None
 
 
 class RelatedRead(Scoped):
@@ -300,6 +307,25 @@ def record_procedure_example(payload: ProcedureExample, store: StoreDependency):
 @router.post("/procedure_examples")
 def procedure_examples(payload: ProcedureSearch, store: StoreDependency):
     return _call(store.procedure_examples, payload)
+
+
+@router.get("/reference_projects")
+def reference_projects():
+    try:
+        return _project_references.reference_projects()
+    except _project_references.ProjectServiceError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@router.post("/send_reference")
+def send_reference(payload: SendReference, store: StoreDependency):
+    try:
+        result = _call(lambda **args: _project_references.send_reference(store, **args), payload)
+    except _project_references.ProjectServiceError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "No visible item matches that URI in the requested scope")
+    return result
 
 
 @router.post("/related")

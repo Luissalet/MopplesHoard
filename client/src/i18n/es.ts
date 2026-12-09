@@ -1,6 +1,15 @@
 /* eslint-disable */
 /** Spanish. Keys are the English source strings used in the UI. */
 export const es: Record<string, string> = {
+  'Save reference in a project': 'Guardar referencia en un proyecto',
+  'The project list could not be loaded.': 'No se ha podido cargar la lista de proyectos.',
+  'The reference could not be saved in the project.': 'No se ha podido guardar la referencia en el proyecto.',
+  'No projects are available to Mopple.': 'Mopple no tiene proyectos disponibles.',
+  'Loading projects': 'Cargando proyectos',
+  'Choose a project': 'Elige un proyecto',
+  'Save reference': 'Guardar referencia',
+  'Open project': 'Abrir proyecto',
+  'Reference saved.': 'Referencia guardada.',
   'No vector model': 'Sin modelo de vectores',
   'No compatible vectors': 'Sin vectores compatibles',
   'Vector model unavailable': 'Modelo de vectores no disponible',

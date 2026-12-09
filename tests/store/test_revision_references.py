@@ -109,3 +109,36 @@ def test_related_prioritizes_links_and_uses_same_scope(tmp_path):
         assert [(hit["uri"], hit["reason"]) for hit in response.json()["items"]] == [
             (other, "linked"), (match, "text"),
         ]
+
+
+def test_send_reference_creates_project_link_with_locator(tmp_path, monkeypatch):
+    from mopple_hoard.store import _project_references
+
+    saved = {}
+
+    def service(app, tool, args, *, timeout):
+        assert app == "atlas"
+        if tool == "atlas_projects":
+            assert args == {"state": "active"}
+            result = {"projects": [{"id": "test-project", "name": "Synthetic project", "extra": "ignored"}]}
+        else:
+            assert tool == "atlas_family_reference_save"
+            assert args["project_id"] == "test-project"
+            assert args["uri"] == SOURCE["uri"] + "#row%3A3"
+            saved[args["uri"]] = {"uri": SOURCE["uri"], "locator": "row:3", "title": args["title"]}
+            result = {"reference": saved[args["uri"]]}
+        return {"ok": True, "result": {"ok": True, **result}}
+
+    monkeypatch.setattr(_project_references.family, "call", service)
+    with TestClient(create_app(tmp_path)) as client:
+        client.post("/api/store/put_item", json={
+            "uri": SOURCE["uri"], "kind": "table", "title": "Synthetic beacons", "scope": SCOPE,
+        }).raise_for_status()
+        assert client.get("/api/store/reference_projects").json() == {
+            "projects": [{"id": "test-project", "name": "Synthetic project"}],
+        }
+        args = {"scope": SCOPE, "uri": SOURCE["uri"], "locator": "row:3", "project_id": "test-project"}
+        first = client.post("/api/store/send_reference", json=args)
+        assert first.status_code == 200 and first.json()["project_uri"] == "hoard://atlas/project/test-project"
+        assert client.post("/api/store/send_reference", json=args).json() == first.json()
+        assert len(saved) == 1
