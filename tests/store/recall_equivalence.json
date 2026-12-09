@@ -1,0 +1,722 @@
+{
+ "document|100|all|de la que": {
+  "answer": "155afd50394bff81db35d74d",
+  "hits": 100,
+  "order": "b3887e2b231bb5b8bfde7e97"
+ },
+ "document|100|all|harbour light north": {
+  "answer": "37f883dcd9810b0761c9b295",
+  "hits": 100,
+  "order": "05f74cff480f4130fd0611fb"
+ },
+ "document|100|all|memory model the": {
+  "answer": "1ce95ba1ae41afba0dd1891b",
+  "hits": 100,
+  "order": "631812dfe8a9a9399175b2c5"
+ },
+ "document|100|all|python error": {
+  "answer": "8018801929e87e633e8db2c4",
+  "hits": 100,
+  "order": "f95b5cf1560fbbc458761c98"
+ },
+ "document|100|all|the": {
+  "answer": "97d07d76ae5976d98eedf1fa",
+  "hits": 100,
+  "order": "a6ede1a378560c93a8869ba2"
+ },
+ "document|100|all|tide": {
+  "answer": "81dcb3768907b8c8fd7188ba",
+  "hits": 100,
+  "order": "85f7c76a31c4fe963740da6c"
+ },
+ "document|100|all|winter garden plan": {
+  "answer": "4948edd9713a5aaed97fd83a",
+  "hits": 100,
+  "order": "9f3526e20e69d7255ae80dd2"
+ },
+ "document|100|all|zzz unknown": {
+  "answer": "c58dbf4fdfd8d6c7c32ee6b6",
+  "hits": 100,
+  "order": "25dad85ca996214408124b6f"
+ },
+ "document|100|app|de la que": {
+  "answer": "fcd64d9d322611499c08c621",
+  "hits": 29,
+  "order": "c189dc6a05ad71fdcd5799b9"
+ },
+ "document|100|app|harbour light north": {
+  "answer": "255c3e44bd94d2d36eb2018c",
+  "hits": 30,
+  "order": "6960e14fe77f62efc75975a4"
+ },
+ "document|100|app|memory model the": {
+  "answer": "89e9694ca1eec4fbb2113165",
+  "hits": 24,
+  "order": "b33e186729098305d1edad53"
+ },
+ "document|100|app|python error": {
+  "answer": "1e9bc27363afd4e99f9a5a4d",
+  "hits": 25,
+  "order": "af6cc4ed152d96deddaacf7f"
+ },
+ "document|100|app|the": {
+  "answer": "6fe73ebf6c28c7c0021bc983",
+  "hits": 22,
+  "order": "6ca958ed0ff33bcd5ea09703"
+ },
+ "document|100|app|tide": {
+  "answer": "47af1b68efd4606e036b554c",
+  "hits": 18,
+  "order": "29ad1135c54548cc882c8f7c"
+ },
+ "document|100|app|winter garden plan": {
+  "answer": "c7d5488fa8b1bd154e87e124",
+  "hits": 22,
+  "order": "b73ff646cc81b012ba2c1d43"
+ },
+ "document|100|app|zzz unknown": {
+  "answer": "a91357070486cd849f170663",
+  "hits": 8,
+  "order": "3a3fadd1b02305080dd154b0"
+ },
+ "document|100|world|de la que": {
+  "answer": "c96cdcbf39186f3dda848075",
+  "hits": 54,
+  "order": "4012089ee9e1d73d33d9a061"
+ },
+ "document|100|world|harbour light north": {
+  "answer": "f587afb70744be08c6faa4f0",
+  "hits": 53,
+  "order": "5c662282eab6637132fdc7e8"
+ },
+ "document|100|world|memory model the": {
+  "answer": "b1d4267218557d0fabbe1539",
+  "hits": 55,
+  "order": "f726eb04169d4efba3c890c2"
+ },
+ "document|100|world|python error": {
+  "answer": "547ee587cb63ab3ecdfbe8e6",
+  "hits": 53,
+  "order": "8828175c90a6a970df5c9b1a"
+ },
+ "document|100|world|the": {
+  "answer": "21f10d16b1a9dff6c545025e",
+  "hits": 52,
+  "order": "87042774b628e7cae4964c25"
+ },
+ "document|100|world|tide": {
+  "answer": "226f090ba40eb3d5e605181d",
+  "hits": 46,
+  "order": "0c5e790738e560661026b172"
+ },
+ "document|100|world|winter garden plan": {
+  "answer": "a7be4c3b89f3bcd8d83b47f9",
+  "hits": 52,
+  "order": "6a20e608f7d0277bf4659fec"
+ },
+ "document|100|world|zzz unknown": {
+  "answer": "feda08d456710755dddbfcf6",
+  "hits": 39,
+  "order": "36a7ffe3670c4838ff998474"
+ },
+ "document|10|all|de la que": {
+  "answer": "964d068f0730efbb6d273dc2",
+  "hits": 10,
+  "order": "5cdb8e8663daf7ac40fc5e27"
+ },
+ "document|10|all|harbour light north": {
+  "answer": "c5303796ac959d13f1699a3a",
+  "hits": 10,
+  "order": "38dffb9390c96f9a5382d838"
+ },
+ "document|10|all|memory model the": {
+  "answer": "3976511d058bf34a9af87245",
+  "hits": 10,
+  "order": "2a5b6d1b175e22e2cae497dd"
+ },
+ "document|10|all|python error": {
+  "answer": "3c7115b8ab0ee84d56a7c8ad",
+  "hits": 10,
+  "order": "35bba7b4b4602de037a1496a"
+ },
+ "document|10|all|the": {
+  "answer": "c567e84bdb191c00998a433d",
+  "hits": 10,
+  "order": "dfbefe3ba9aac685ea340c43"
+ },
+ "document|10|all|tide": {
+  "answer": "c93e6bf26aa88a2f04842cfe",
+  "hits": 10,
+  "order": "5c19ff2fcaaa1ee2b619f8e1"
+ },
+ "document|10|all|winter garden plan": {
+  "answer": "32d47663d35b5eeecd8c9881",
+  "hits": 10,
+  "order": "38d26434d48ff2667c26ddd9"
+ },
+ "document|10|all|zzz unknown": {
+  "answer": "8518313d01f8a174844ff799",
+  "hits": 10,
+  "order": "ffe4d474630d86e05321039c"
+ },
+ "document|10|app|de la que": {
+  "answer": "0f6180e0327779ba8307d17e",
+  "hits": 10,
+  "order": "df9925a654ec9f018fd39d6c"
+ },
+ "document|10|app|harbour light north": {
+  "answer": "bdf3b438e75ae7bb6b7a3175",
+  "hits": 10,
+  "order": "0b90e71c7f995e08211b9ded"
+ },
+ "document|10|app|memory model the": {
+  "answer": "a18a856e3e3602d453f1611c",
+  "hits": 10,
+  "order": "91ecc48f72d90e9659bdcc1c"
+ },
+ "document|10|app|python error": {
+  "answer": "4b52f3715b269f8d773bc54a",
+  "hits": 10,
+  "order": "0cd96bbbca5c8b295ef7c804"
+ },
+ "document|10|app|the": {
+  "answer": "688e485642d03d38edac5069",
+  "hits": 10,
+  "order": "b9ef97eaf5a1c01d26ecbb21"
+ },
+ "document|10|app|tide": {
+  "answer": "9977c1acbe6fd95fc22dfb22",
+  "hits": 10,
+  "order": "2f36afc91c6150588203173f"
+ },
+ "document|10|app|winter garden plan": {
+  "answer": "1960c418caed4b8f8479e812",
+  "hits": 10,
+  "order": "43ff379de65168e6358e4891"
+ },
+ "document|10|app|zzz unknown": {
+  "answer": "a91357070486cd849f170663",
+  "hits": 8,
+  "order": "3a3fadd1b02305080dd154b0"
+ },
+ "document|10|world|de la que": {
+  "answer": "3ca15aca7208587e689030a3",
+  "hits": 10,
+  "order": "e3705fcb641d3c07c333de02"
+ },
+ "document|10|world|harbour light north": {
+  "answer": "fd25e7d8e459bdd86b177727",
+  "hits": 10,
+  "order": "14debcc0295b71498cd3b497"
+ },
+ "document|10|world|memory model the": {
+  "answer": "02ac1619cd8588c36e25c325",
+  "hits": 10,
+  "order": "b4d9d41aa6608a2f944680f7"
+ },
+ "document|10|world|python error": {
+  "answer": "f8b8a20a6bee24891478f942",
+  "hits": 10,
+  "order": "4bf059e16e8393acd0cf6786"
+ },
+ "document|10|world|the": {
+  "answer": "70d3b484a7b6b4fe34f17608",
+  "hits": 10,
+  "order": "a398c70a03db51b24c4844fd"
+ },
+ "document|10|world|tide": {
+  "answer": "592d8656db432d65373cc86b",
+  "hits": 10,
+  "order": "8de1c33a8d77c52f93ccdd47"
+ },
+ "document|10|world|winter garden plan": {
+  "answer": "8baa9a1a2ca3a67107ad76eb",
+  "hits": 10,
+  "order": "ec5db676bb19c45baef43e0f"
+ },
+ "document|10|world|zzz unknown": {
+  "answer": "35231739fcb0347c3e3837cb",
+  "hits": 10,
+  "order": "b4d821558a574f6980571ab0"
+ },
+ "document|50|all|de la que": {
+  "answer": "d72bc900c074865e4903cf69",
+  "hits": 50,
+  "order": "9f70c6c1e02a56ef8947a1c9"
+ },
+ "document|50|all|harbour light north": {
+  "answer": "3eb43af7351852f906c1362f",
+  "hits": 50,
+  "order": "bcf53a299b7324da4583212e"
+ },
+ "document|50|all|memory model the": {
+  "answer": "b0f30ae8481ff72c3ea88067",
+  "hits": 50,
+  "order": "7c9e7e256d1880d8877af39a"
+ },
+ "document|50|all|python error": {
+  "answer": "2a7049afe2e6261bffcde502",
+  "hits": 50,
+  "order": "f14c873024839a175947a9f4"
+ },
+ "document|50|all|the": {
+  "answer": "c67c1cab2f7799de8afd40fa",
+  "hits": 50,
+  "order": "4f2b83c8e3d551434fdc4440"
+ },
+ "document|50|all|tide": {
+  "answer": "be64dd3a3a3eeb2ac74290bb",
+  "hits": 50,
+  "order": "fd27188f6fa38feab8db3174"
+ },
+ "document|50|all|winter garden plan": {
+  "answer": "613427c0fb7f36e7293d4450",
+  "hits": 50,
+  "order": "4654109dd31718d39d413aa2"
+ },
+ "document|50|all|zzz unknown": {
+  "answer": "b9893612a408e16f86b15db9",
+  "hits": 50,
+  "order": "f07f282bd7f5190c74d7fa45"
+ },
+ "document|50|app|de la que": {
+  "answer": "fcd64d9d322611499c08c621",
+  "hits": 29,
+  "order": "c189dc6a05ad71fdcd5799b9"
+ },
+ "document|50|app|harbour light north": {
+  "answer": "255c3e44bd94d2d36eb2018c",
+  "hits": 30,
+  "order": "6960e14fe77f62efc75975a4"
+ },
+ "document|50|app|memory model the": {
+  "answer": "89e9694ca1eec4fbb2113165",
+  "hits": 24,
+  "order": "b33e186729098305d1edad53"
+ },
+ "document|50|app|python error": {
+  "answer": "1e9bc27363afd4e99f9a5a4d",
+  "hits": 25,
+  "order": "af6cc4ed152d96deddaacf7f"
+ },
+ "document|50|app|the": {
+  "answer": "6fe73ebf6c28c7c0021bc983",
+  "hits": 22,
+  "order": "6ca958ed0ff33bcd5ea09703"
+ },
+ "document|50|app|tide": {
+  "answer": "47af1b68efd4606e036b554c",
+  "hits": 18,
+  "order": "29ad1135c54548cc882c8f7c"
+ },
+ "document|50|app|winter garden plan": {
+  "answer": "c7d5488fa8b1bd154e87e124",
+  "hits": 22,
+  "order": "b73ff646cc81b012ba2c1d43"
+ },
+ "document|50|app|zzz unknown": {
+  "answer": "a91357070486cd849f170663",
+  "hits": 8,
+  "order": "3a3fadd1b02305080dd154b0"
+ },
+ "document|50|world|de la que": {
+  "answer": "d258aa64efcb709489720a36",
+  "hits": 50,
+  "order": "5dc63850646f98f28722fa4f"
+ },
+ "document|50|world|harbour light north": {
+  "answer": "4bd1a41f9982b95124d57ec7",
+  "hits": 50,
+  "order": "8634f1abd6241bc3662e6e9e"
+ },
+ "document|50|world|memory model the": {
+  "answer": "e8fdf6cf8650f1469742e044",
+  "hits": 50,
+  "order": "6137f2355375631b7489c796"
+ },
+ "document|50|world|python error": {
+  "answer": "514aad88a476cf990493e90e",
+  "hits": 50,
+  "order": "506199534787fab1e49ab56d"
+ },
+ "document|50|world|the": {
+  "answer": "d9c636bd494b133e7ba86bc1",
+  "hits": 50,
+  "order": "e74b293c2a8477a6573f47d5"
+ },
+ "document|50|world|tide": {
+  "answer": "226f090ba40eb3d5e605181d",
+  "hits": 46,
+  "order": "0c5e790738e560661026b172"
+ },
+ "document|50|world|winter garden plan": {
+  "answer": "2ad632133d54f97220a35443",
+  "hits": 50,
+  "order": "faa3ab0ab4562e078c067001"
+ },
+ "document|50|world|zzz unknown": {
+  "answer": "feda08d456710755dddbfcf6",
+  "hits": 39,
+  "order": "36a7ffe3670c4838ff998474"
+ },
+ "passage|100|all|de la que": {
+  "answer": "dd6bf9b27e42f16287451945",
+  "hits": 100,
+  "order": "b3d4650691f35a3e5e1a49c2"
+ },
+ "passage|100|all|harbour light north": {
+  "answer": "707accc1d387ead00b8f8d77",
+  "hits": 100,
+  "order": "fc28035572e75600ca91215d"
+ },
+ "passage|100|all|memory model the": {
+  "answer": "70df51cbbafd6b1e706514cf",
+  "hits": 100,
+  "order": "9680ba60152887908f04c66a"
+ },
+ "passage|100|all|python error": {
+  "answer": "98181041abcc6847abc76c9f",
+  "hits": 100,
+  "order": "932f53fa0cc7d559f25c8c14"
+ },
+ "passage|100|all|the": {
+  "answer": "664244653599066dcfdcb5fb",
+  "hits": 100,
+  "order": "f60cdc2b4d4a6675221725a4"
+ },
+ "passage|100|all|tide": {
+  "answer": "128cbb73c18a4e5a31343bf1",
+  "hits": 82,
+  "order": "5c95cb6dd841a73f0806cfd8"
+ },
+ "passage|100|all|winter garden plan": {
+  "answer": "1d707bf674098129c90cad77",
+  "hits": 100,
+  "order": "4ceaa0d7c4ee9d86e9f28bc8"
+ },
+ "passage|100|all|zzz unknown": {
+  "answer": "8a262d48b03bc59f04256421",
+  "hits": 28,
+  "order": "7f209d0c717594ff6516d8e3"
+ },
+ "passage|100|app|de la que": {
+  "answer": "ab2ba4d0b5bcc37b389bf753",
+  "hits": 24,
+  "order": "b841fcfa31a09170bd7a97ee"
+ },
+ "passage|100|app|harbour light north": {
+  "answer": "111472f70a08a1f10851d3e5",
+  "hits": 27,
+  "order": "c5bdb8fa28efb7fc23a67b34"
+ },
+ "passage|100|app|memory model the": {
+  "answer": "1d3e59e83aa1d4737c763b9e",
+  "hits": 20,
+  "order": "ebdfde308cd149b8061c673a"
+ },
+ "passage|100|app|python error": {
+  "answer": "a6edb2983ae6940e4ab3d620",
+  "hits": 23,
+  "order": "51a7dd62750a246bef6f8fd7"
+ },
+ "passage|100|app|the": {
+  "answer": "a5e8c79eba7d17c43c1bb696",
+  "hits": 18,
+  "order": "5d019f1cc78586c2e9b9e677"
+ },
+ "passage|100|app|tide": {
+  "answer": "12145613c10f5725ec3d1254",
+  "hits": 15,
+  "order": "a319224576f812a401d5b977"
+ },
+ "passage|100|app|winter garden plan": {
+  "answer": "302e404715cec4e167d0110a",
+  "hits": 21,
+  "order": "a8c039d09e39e3bb206be945"
+ },
+ "passage|100|app|zzz unknown": {
+  "answer": "15bb1c1caddbf583128e8fd6",
+  "hits": 8,
+  "order": "3a3fadd1b02305080dd154b0"
+ },
+ "passage|100|world|de la que": {
+  "answer": "b6de1c2be3cc082bfde93a2d",
+  "hits": 55,
+  "order": "55061c3e4af4e978816b5925"
+ },
+ "passage|100|world|harbour light north": {
+  "answer": "c8afad08073d57d4112fec91",
+  "hits": 48,
+  "order": "73e9ca4e82f8116cdf82ded2"
+ },
+ "passage|100|world|memory model the": {
+  "answer": "f8495d9823004ee4970c46a1",
+  "hits": 52,
+  "order": "a70de4e16e88e0e011483429"
+ },
+ "passage|100|world|python error": {
+  "answer": "57b412fa1f10562f9dfddec0",
+  "hits": 52,
+  "order": "03da82edbf9674ece3a38690"
+ },
+ "passage|100|world|the": {
+  "answer": "1b63c26f4427f950efc119f8",
+  "hits": 41,
+  "order": "305efed572ccd76238184338"
+ },
+ "passage|100|world|tide": {
+  "answer": "0c127f4e136000ef4a254ecb",
+  "hits": 35,
+  "order": "49ca44524ddcf2b94056bc84"
+ },
+ "passage|100|world|winter garden plan": {
+  "answer": "8f09d75b48267d50e3564747",
+  "hits": 49,
+  "order": "bb85edee7ba8b66947270eb5"
+ },
+ "passage|100|world|zzz unknown": {
+  "answer": "cb87f16c2dd0a261250d7f0d",
+  "hits": 9,
+  "order": "45474918a2c30d21db918f88"
+ },
+ "passage|10|all|de la que": {
+  "answer": "995dbcd80f0bcf87b7367207",
+  "hits": 10,
+  "order": "fcd9761dec0b198b22f7e709"
+ },
+ "passage|10|all|harbour light north": {
+  "answer": "151309ed1d588e1bc601c907",
+  "hits": 10,
+  "order": "446717ac5f9aaf749b3fdeaa"
+ },
+ "passage|10|all|memory model the": {
+  "answer": "dfe3d7f9d1fec0c4eb4ce04e",
+  "hits": 10,
+  "order": "99892cda2bff4faee1ca6f4f"
+ },
+ "passage|10|all|python error": {
+  "answer": "0aa3ace6249ec2f8cc9ffe71",
+  "hits": 10,
+  "order": "13d76d7e96b160bc6eff2e2a"
+ },
+ "passage|10|all|the": {
+  "answer": "fd89000642ad942d757a4ef8",
+  "hits": 10,
+  "order": "b361c5088623a13996e3e3f8"
+ },
+ "passage|10|all|tide": {
+  "answer": "7d631c19efd0232bec06fbf3",
+  "hits": 10,
+  "order": "8d49db779ba0a04e25a6ae8c"
+ },
+ "passage|10|all|winter garden plan": {
+  "answer": "3ecc1b5b268a85dd76a15efe",
+  "hits": 10,
+  "order": "95605e71cb0a192474ec0917"
+ },
+ "passage|10|all|zzz unknown": {
+  "answer": "00cbd58f7eaa50026dfb38b8",
+  "hits": 10,
+  "order": "e13d30a81f1828b5fbaafc81"
+ },
+ "passage|10|app|de la que": {
+  "answer": "632a52c3bc48628a4e3ab777",
+  "hits": 10,
+  "order": "1db23cb80358eb1a457aa56f"
+ },
+ "passage|10|app|harbour light north": {
+  "answer": "88945740426a7d65b9ac9512",
+  "hits": 10,
+  "order": "841ffb6549ac05f5836eae61"
+ },
+ "passage|10|app|memory model the": {
+  "answer": "c97ad0482a508df77b3ca2db",
+  "hits": 10,
+  "order": "05088c9a370508b184f393d8"
+ },
+ "passage|10|app|python error": {
+  "answer": "ad0dc44546f6134f1baafd7c",
+  "hits": 10,
+  "order": "9d0f41accb588c4c0251ef48"
+ },
+ "passage|10|app|the": {
+  "answer": "24dc08e34cdf354137e0a6ff",
+  "hits": 10,
+  "order": "c9595d9ce7f559f7ba8a813f"
+ },
+ "passage|10|app|tide": {
+  "answer": "b0c8c0c9580aca22163d82ea",
+  "hits": 10,
+  "order": "c178301e2166f6fb33d244cd"
+ },
+ "passage|10|app|winter garden plan": {
+  "answer": "d0bcfb0d2d3eb44fef3bb4a2",
+  "hits": 10,
+  "order": "efb89a672d2b276ab63b6699"
+ },
+ "passage|10|app|zzz unknown": {
+  "answer": "15bb1c1caddbf583128e8fd6",
+  "hits": 8,
+  "order": "3a3fadd1b02305080dd154b0"
+ },
+ "passage|10|world|de la que": {
+  "answer": "70435feba01cca177d8893c8",
+  "hits": 10,
+  "order": "071c91505a5eccc7608464e4"
+ },
+ "passage|10|world|harbour light north": {
+  "answer": "4c6856a2847351d280abca11",
+  "hits": 10,
+  "order": "c755d96a5c2696ae63f68dff"
+ },
+ "passage|10|world|memory model the": {
+  "answer": "644ab9b62a6927ed4813d829",
+  "hits": 10,
+  "order": "6105cabe1f5d8eb05a6e0ab4"
+ },
+ "passage|10|world|python error": {
+  "answer": "a88fdbfd03c1d33a1eef3366",
+  "hits": 10,
+  "order": "16b67a6bfb23adf4c40688f6"
+ },
+ "passage|10|world|the": {
+  "answer": "94826e558880785b1d03ba16",
+  "hits": 10,
+  "order": "439379d0e18dcf225009acfb"
+ },
+ "passage|10|world|tide": {
+  "answer": "b9ba59b4d651ad65a14dfb76",
+  "hits": 10,
+  "order": "884080076286aadc9035d611"
+ },
+ "passage|10|world|winter garden plan": {
+  "answer": "fe86a43c99e9841343a07e2b",
+  "hits": 10,
+  "order": "cf543c2e6b9d08461ed8c539"
+ },
+ "passage|10|world|zzz unknown": {
+  "answer": "cb87f16c2dd0a261250d7f0d",
+  "hits": 9,
+  "order": "45474918a2c30d21db918f88"
+ },
+ "passage|50|all|de la que": {
+  "answer": "601417555617582be6d09a01",
+  "hits": 50,
+  "order": "56e906b6e1654ff17dd7011f"
+ },
+ "passage|50|all|harbour light north": {
+  "answer": "3137bbb885d0e38b78bc3e8c",
+  "hits": 50,
+  "order": "9d09e9e46b5da3bcad70dc29"
+ },
+ "passage|50|all|memory model the": {
+  "answer": "d826539840019c228fb8ca43",
+  "hits": 50,
+  "order": "292d0094067a2bba2c5506fb"
+ },
+ "passage|50|all|python error": {
+  "answer": "096e4d003c537a5a29285092",
+  "hits": 50,
+  "order": "1bfd78bf8ed5844824127077"
+ },
+ "passage|50|all|the": {
+  "answer": "8182a17beba4228cc21db3fa",
+  "hits": 50,
+  "order": "afcee76d7906db479bef84e5"
+ },
+ "passage|50|all|tide": {
+  "answer": "a33117eaee452a72908411a8",
+  "hits": 50,
+  "order": "6d749c73cbbccb5f2a73000e"
+ },
+ "passage|50|all|winter garden plan": {
+  "answer": "2e0fa4e97e7d091c574522c2",
+  "hits": 50,
+  "order": "df8e19fef7b48ed2895e893e"
+ },
+ "passage|50|all|zzz unknown": {
+  "answer": "8a262d48b03bc59f04256421",
+  "hits": 28,
+  "order": "7f209d0c717594ff6516d8e3"
+ },
+ "passage|50|app|de la que": {
+  "answer": "ab2ba4d0b5bcc37b389bf753",
+  "hits": 24,
+  "order": "b841fcfa31a09170bd7a97ee"
+ },
+ "passage|50|app|harbour light north": {
+  "answer": "111472f70a08a1f10851d3e5",
+  "hits": 27,
+  "order": "c5bdb8fa28efb7fc23a67b34"
+ },
+ "passage|50|app|memory model the": {
+  "answer": "1d3e59e83aa1d4737c763b9e",
+  "hits": 20,
+  "order": "ebdfde308cd149b8061c673a"
+ },
+ "passage|50|app|python error": {
+  "answer": "a6edb2983ae6940e4ab3d620",
+  "hits": 23,
+  "order": "51a7dd62750a246bef6f8fd7"
+ },
+ "passage|50|app|the": {
+  "answer": "a5e8c79eba7d17c43c1bb696",
+  "hits": 18,
+  "order": "5d019f1cc78586c2e9b9e677"
+ },
+ "passage|50|app|tide": {
+  "answer": "12145613c10f5725ec3d1254",
+  "hits": 15,
+  "order": "a319224576f812a401d5b977"
+ },
+ "passage|50|app|winter garden plan": {
+  "answer": "302e404715cec4e167d0110a",
+  "hits": 21,
+  "order": "a8c039d09e39e3bb206be945"
+ },
+ "passage|50|app|zzz unknown": {
+  "answer": "15bb1c1caddbf583128e8fd6",
+  "hits": 8,
+  "order": "3a3fadd1b02305080dd154b0"
+ },
+ "passage|50|world|de la que": {
+  "answer": "43d2807352bfa6676e1c8711",
+  "hits": 50,
+  "order": "878f4904f6c13df64a0795c7"
+ },
+ "passage|50|world|harbour light north": {
+  "answer": "c8afad08073d57d4112fec91",
+  "hits": 48,
+  "order": "73e9ca4e82f8116cdf82ded2"
+ },
+ "passage|50|world|memory model the": {
+  "answer": "4c0e8ed284b500d6c55a220b",
+  "hits": 50,
+  "order": "72cadd41667fc49378d9c081"
+ },
+ "passage|50|world|python error": {
+  "answer": "03a17eab505fc23a309a6521",
+  "hits": 50,
+  "order": "92d9d37a68891181ff0afdcc"
+ },
+ "passage|50|world|the": {
+  "answer": "1b63c26f4427f950efc119f8",
+  "hits": 41,
+  "order": "305efed572ccd76238184338"
+ },
+ "passage|50|world|tide": {
+  "answer": "0c127f4e136000ef4a254ecb",
+  "hits": 35,
+  "order": "49ca44524ddcf2b94056bc84"
+ },
+ "passage|50|world|winter garden plan": {
+  "answer": "8f09d75b48267d50e3564747",
+  "hits": 49,
+  "order": "bb85edee7ba8b66947270eb5"
+ },
+ "passage|50|world|zzz unknown": {
+  "answer": "cb87f16c2dd0a261250d7f0d",
+  "hits": 9,
+  "order": "45474918a2c30d21db918f88"
+ }
+}

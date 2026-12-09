@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import threading
 
+from ._records import keyed
+
 try:
     import numpy as np
 except ImportError:  # the store works without it; only the search by meaning is slower
@@ -115,11 +117,7 @@ def nearest(conn, path, query_vector, where: str, params, count: int):
         if not rows:
             break
         unknown = list({space.keys[i][0] for i in rows} - dense.keys() - rejected)
-        eligible = set()
-        for begin in range(0, len(unknown), 500):
-            part = unknown[begin:begin + 500]
-            eligible.update(row[0] for row in conn.execute(
-                f"SELECT i.uri FROM items AS i WHERE i.uri IN ({','.join('?' * len(part))}) AND {where}", (*part, *params)))
+        eligible = {row[0] for row in keyed(conn, "items", unknown, where, params, "i.uri", "i")}
         rejected.update(set(unknown) - eligible)
         for i in rows:
             uri, chunk = space.keys[i]
@@ -164,11 +162,9 @@ def nearest_passages(conn, path, query_vector, where: str, params, count: int, p
         if not rows:
             break
         unknown = list({space.keys[i][0] for i in rows} - known.keys())
-        for begin in range(0, len(unknown), 500):
-            part = unknown[begin:begin + 500]
-            known.update((row[0], bool(row[1])) for row in conn.execute(
-                f"""SELECT i.uri, EXISTS (SELECT 1 FROM chunks AS own WHERE own.document_uri = i.uri) FROM items AS i
-                    WHERE i.uri IN ({','.join('?' * len(part))}) AND {where}""", (*part, *params)))
+        known.update((row[0], bool(row[1])) for row in keyed(
+            conn, "items", unknown, where, params,
+            "i.uri, EXISTS (SELECT 1 FROM chunks AS own WHERE own.document_uri = i.uri)", "i"))
         for uri in unknown:
             known.setdefault(uri, None)
         for i in rows:

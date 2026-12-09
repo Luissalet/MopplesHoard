@@ -13,9 +13,8 @@ import re
 from ..hoard_link.docs.vecmath import rrf, topk, unpack_vec
 
 from . import _vector_index
-from ._graph import raw_item
 from ._recall import _TERMS, TRUST_PRIOR, TRUST_SPAN, VECTOR_FLOOR, VECTOR_RATIO, _decay, _filters, _trust
-from ._records import record
+from ._records import keyed, payloads, record
 
 GRANULARITIES = ("document", "passage")
 #: Passages of one document a passage recall lists at most, unless the caller says otherwise.
@@ -50,8 +49,8 @@ def _lexical(conn, query, where, params, count, per_document):
         SELECT i.uri, NULL AS chunk_uri, items_fts.rowid AS fts_rowid, bm25(items_fts, 4.0, 1.0) AS rank
         FROM items_fts CROSS JOIN items AS i ON i.rowid = items_fts.rowid
         WHERE items_fts MATCH ? AND {where} AND {_NO_FRAGMENTS}
-        ORDER BY rank, i.uri
-    """, (match, *params)), count, 1)
+        ORDER BY rank, i.uri LIMIT ?
+    """, (match, *params, count)), count, 1)
     chunks = _capped(conn.execute(f"""
         SELECT i.uri, c.uri AS chunk_uri, chunks_fts.rowid AS fts_rowid, bm25(chunks_fts) AS rank
         FROM chunks_fts CROSS JOIN chunks AS c ON c.rowid = chunks_fts.rowid
@@ -96,13 +95,7 @@ def _dense(conn, query_vector, where, params, count, per_document):
 
 
 def _fragments(conn, uris):
-    found = {}
-    uris = list(uris)
-    for begin in range(0, len(uris), 500):
-        part = uris[begin:begin + 500]
-        found.update((row["uri"], row) for row in conn.execute(
-            f"SELECT * FROM chunks WHERE uri IN ({','.join('?' * len(part))})", part))
-    return found
+    return {row["uri"]: row for row in keyed(conn, "chunks", uris)}
 
 
 def _snippets(conn, index, column, match, rowids):
@@ -140,11 +133,12 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
     pruned = len(ranking) - len(kept)
     documents = list(dict.fromkeys(uri for (uri, _), _ in kept))
     trust = _trust(conn, documents)
-    rows = {uri: raw_item(conn, uri) for uri in documents}
+    rows = {row["uri"]: row for row in keyed(conn, "items", documents)}
     weights = {uri: (1.0 + TRUST_SPAN * (trust[uri]["value"] - TRUST_PRIOR)) * _decay(rows[uri]["valid_from"], valid)
                for uri in documents}
     ranking = sorted(((key, score * weights[key[0]]) for key, score in kept), key=lambda pair: (-pair[1], pair[0]))
     fragments = _fragments(conn, {chunk_uri for (_, chunk_uri), _ in ranking if chunk_uri})
+    sources = payloads(conn, [*rows.values(), *fragments.values()])
 
     # Passages with the same text are one group, placed where its best member is. The member cited is the best
     # one whose document still has room under the cap; the other documents are named in also_in.
@@ -173,8 +167,8 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
         key, chunk = chosen
         uri, chunk_uri = key
         taken[uri] = taken.get(uri, 0) + 1
-        item = record(conn, rows[uri], ("meta",))
-        citation = record(conn, chunk) if chunk else item
+        item = record(conn, rows[uri], ("meta",), sources)
+        citation = record(conn, chunk, (), sources) if chunk else item
         signals = []
         if key in lexical:
             signals.append({"signal": "text"})

@@ -7,8 +7,7 @@ import re
 from ..hoard_link.docs.vecmath import rrf, topk, unpack_vec
 
 from . import _vector_index
-from ._graph import Neighborhood, raw_item
-from ._records import record
+from ._records import SCOPE_SQL, VALID_SQL, keyed, payloads, record
 
 _TERMS = re.compile(r"[^\W_]+", re.UNICODE)
 
@@ -70,50 +69,49 @@ def _unique_hits(rows, count):
     return hits
 
 
-def _snippets(conn, index, column, match, hits):
-    """The kept hits as dicts, each with the snippet of its own row."""
-    rows = {uri: dict(row) for uri, row in hits.items()}
-    wanted = [row["fts_rowid"] for row in rows.values()]
+def _snippets(conn, index, column, match, rowids):
+    """``{text index row: snippet}`` for the given rows of a text index."""
     found = {}
-    for begin in range(0, len(wanted), 500):
-        part = wanted[begin:begin + 500]
+    for begin in range(0, len(rowids), 500):
+        part = rowids[begin:begin + 500]
         found.update(conn.execute(f"""
             SELECT rowid, snippet({index}, {column}, '', '', ' \u2026 ', 24) FROM {index}
             WHERE {index} MATCH ? AND rowid IN ({','.join('?' * len(part))})
         """, (match, *part)).fetchall())
-    for row in rows.values():
-        row["snippet"] = found.get(row.pop("fts_rowid"), "")
-    return rows
+    return found
 
 
 def _lexical(conn, query, where, params, count):
+    """``(best rows by words, best fragment row of each document, match)``; snippets are read by ``search``."""
     terms = list(dict.fromkeys(_TERMS.findall(query)))[:64]
     if not terms:
-        return {}, {}
+        return {}, {}, None
     match = " OR ".join(f'"{term}"' for term in terms)
     # CROSS JOIN keeps the text index first: left to choose, the planner walks the items of the scope and probes
     # the index for each one, which takes tens of seconds on a large store.
     # Ranking first, snippets after: a snippet re-reads the whole text of a row, and a common word matches
-    # tens of thousands of rows of which only a few dozen are kept.
-    items = _snippets(conn, "items_fts", -1, match, _unique_hits(conn.execute(f"""
+    # tens of thousands of rows, of which only the ones finally listed need one.
+    # One text row is one item, so the first rows of the items are its first distinct items: the LIMIT lets the
+    # sorter keep only those instead of ordering every match.
+    items = _unique_hits(conn.execute(f"""
         SELECT i.uri, items_fts.rowid AS fts_rowid, bm25(items_fts, 4.0, 1.0) AS rank
         FROM items_fts CROSS JOIN items AS i ON i.rowid = items_fts.rowid
         WHERE items_fts MATCH ? AND {where}
-        ORDER BY rank, i.uri
-    """, (match, *params)), count))
-    chunks = _snippets(conn, "chunks_fts", 0, match, _unique_hits(conn.execute(f"""
+        ORDER BY rank, i.uri LIMIT ?
+    """, (match, *params, count)), count)
+    chunks = _unique_hits(conn.execute(f"""
         SELECT i.uri, c.uri AS chunk_uri, chunks_fts.rowid AS fts_rowid, bm25(chunks_fts) AS rank
         FROM chunks_fts CROSS JOIN chunks AS c ON c.rowid = chunks_fts.rowid
         CROSS JOIN items AS i ON i.uri = c.document_uri
         WHERE chunks_fts MATCH ? AND {where}
         ORDER BY rank, i.uri, c.ordinal
-    """, (match, *params)), count))
+    """, (match, *params)), count)
     lexical = dict(items)
     for uri, row in chunks.items():
         if uri not in lexical or row["rank"] < lexical[uri]["rank"]:
             lexical[uri] = row
     ranking = sorted(lexical, key=lambda uri: (lexical[uri]["rank"], uri))[:count]
-    return {uri: lexical[uri] for uri in ranking}, chunks
+    return {uri: lexical[uri] for uri in ranking}, chunks, match
 
 
 def _dense(conn, query_vector, where, params, count):
@@ -144,22 +142,49 @@ def _dense(conn, query_vector, where, params, count):
     return dense, bool(rows)
 
 
+#: Seeds whose links are read before the items at their other end are checked, all of them in one query.
+_GRAPH_BLOCK = 64
+
+
 def _graph(conn, seeds, scope, valid, where, params, count):
-    neighborhood = Neighborhood(conn, scope, valid)
-    eligible = """
-        SELECT 1 FROM items AS i WHERE i.uri = ? AND
-    """ + where
-    neighbors = {}
-    for seed, _ in seeds[:count]:
-        for other, edge in neighborhood.links(seed):
-            if other == seed or other in neighbors:
-                continue
-            if conn.execute(eligible, (other, *params)).fetchone():
-                neighbors[other] = {"signal": "graph", "via": seed, "rel": edge["rel"],
-                                    "edge_uri": edge["uri"]}
-            if len(neighbors) >= count:
-                return neighbors
+    """Items linked to the seeds, in the order of the seeds and of their links, that the filter lets through.
+
+    The filter holds the visibility of an item (scope, silencing, valid time), so an item it lets through is also
+    one a walk of the scoped graph would show, and an item it rejects, or an external reference, is never listed."""
+    edges_of = f"""
+        SELECT * FROM edges WHERE (from_uri = ? OR to_uri = ?) AND {SCOPE_SQL} AND {VALID_SQL}
+        ORDER BY from_uri, to_uri, rel
+    """
+    seeds = [seed for seed, _ in seeds[:count]]
+    neighbors, eligible = {}, {}
+    for begin in range(0, len(seeds), _GRAPH_BLOCK):
+        block = [(seed, conn.execute(edges_of, (seed, seed, *scope, valid, valid)).fetchall())
+                 for seed in seeds[begin:begin + _GRAPH_BLOCK]]
+        unknown = {edge["to_uri"] if edge["from_uri"] == seed else edge["from_uri"]
+                   for seed, edges in block for edge in edges} - eligible.keys()
+        found = {row[0] for row in keyed(conn, "items", unknown, where, params, "i.uri", "i")}
+        eligible.update((uri, uri in found) for uri in unknown)
+        for seed, edges in block:
+            for edge in edges:
+                other = edge["to_uri"] if edge["from_uri"] == seed else edge["from_uri"]
+                if other == seed or other in neighbors:
+                    continue
+                if eligible[other]:
+                    neighbors[other] = {"signal": "graph", "via": seed, "rel": edge["rel"],
+                                        "edge_uri": edge["uri"]}
+                    if len(neighbors) >= count:
+                        return neighbors
     return neighbors
+
+
+def _cited(uri, lexical, lexical_chunks, dense, lexical_place, dense_place):
+    """The fragment uri (or None) of the passage a document hit cites, as ``search`` chooses it."""
+    chunk_uri = lexical_chunks[uri]["chunk_uri"] if uri in lexical and uri in lexical_chunks else None
+    if uri in dense:
+        vector_chunk, _ = dense[uri]
+        if vector_chunk is not None and (chunk_uri is None or dense_place[uri] < lexical_place.get(uri, len(lexical))):
+            return vector_chunk
+    return chunk_uri
 
 
 def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, status):
@@ -168,7 +193,7 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
                 "vector_status": "available" if query_vector is not None else status}
     where, params = _filters(scope, kinds, valid, source_app)
     candidates = max(40, 4 * limit)
-    lexical, lexical_chunks = _lexical(conn, query, where, params, candidates)
+    lexical, lexical_chunks, match = _lexical(conn, query, where, params, candidates)
     dense, compatible = _dense(conn, query_vector, where, params, candidates)
     if query_vector is not None and not compatible:
         status = "no_compatible_vectors"
@@ -185,7 +210,7 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
     pruned = len(ranking) - len(kept)
     pool = kept[:max(limit, min(len(kept), 3 * limit))]
     trust = _trust(conn, [uri for uri, _ in pool])
-    rows = {uri: raw_item(conn, uri) for uri, _ in pool}
+    rows = {row["uri"]: row for row in keyed(conn, "items", [uri for uri, _ in pool])}
     weights = {uri: (1.0 + TRUST_SPAN * (trust[uri]["value"] - TRUST_PRIOR)) * _decay(rows[uri]["valid_from"], valid)
                for uri, _ in pool}
     ranking = sorted(((uri, score * weights[uri]) for uri, score in pool), key=lambda pair: (-pair[1], pair[0]))
@@ -194,15 +219,28 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
     # language, or one that only shares common words, the best worded passage is not the one that answers it.
     lexical_place = {uri: place for place, uri in enumerate(lexical)}
     dense_place = {uri: place for place, uri in enumerate(dense)}
+    # The fragments the hits cite, and the sources of hits and fragments, are read in one query each.
+    cited = {uri: _cited(uri, lexical, lexical_chunks, dense, lexical_place, dense_place) for uri, _ in ranking[:limit]}
+    fragments = {row["uri"]: row for row in keyed(conn, "chunks", {c for c in cited.values() if c is not None})}
+    sources = payloads(conn, [*(rows[uri] for uri in cited), *fragments.values()])
+    # A hit found by words shows the snippet of its best fragment by words, or else of its own text.
+    worded = [uri for uri in cited if uri in lexical]
+    snippets = {
+        "chunks": _snippets(conn, "chunks_fts", 0, match, [lexical_chunks[uri]["fts_rowid"] for uri in worded
+                                                           if uri in lexical_chunks]),
+        "items": _snippets(conn, "items_fts", -1, match, [lexical[uri]["fts_rowid"] for uri in worded
+                                                          if uri not in lexical_chunks]),
+    }
     hits = []
     for uri, score in ranking[:limit]:
-        item = record(conn, rows[uri], ("meta",))
+        item = record(conn, rows[uri], ("meta",), sources)
         signals = []
         chunk_uri = None
         snippet = item["text"][:240] or item["title"]
         if uri in lexical:
             text_hit = lexical_chunks.get(uri, lexical[uri])
-            snippet = text_hit["snippet"] or snippet
+            found = snippets["chunks" if uri in lexical_chunks else "items"]
+            snippet = found.get(text_hit["fts_rowid"], "") or snippet
             if uri in lexical_chunks:
                 chunk_uri = text_hit["chunk_uri"]
             signals.append({"signal": "text"})
@@ -216,7 +254,7 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
         if uri in graph:
             signals.append(graph[uri])
         if chunk_uri is not None:
-            chunk = record(conn, conn.execute("SELECT * FROM chunks WHERE uri = ?", (chunk_uri,)).fetchone())
+            chunk = record(conn, fragments.get(chunk_uri), (), sources)
             if by_meaning or uri not in lexical_chunks:
                 snippet = chunk["text"][:240] or snippet
         else:

@@ -145,6 +145,13 @@ MIGRATIONS = (
             UNIQUE (by_app, key)
         );
     """),
+    # Recall checks whether many known items pass its filter (search by meaning, graph neighbors). The filtered
+    # columns sit after the text of an item, so each check read the whole row; with them all in one index next to
+    # the uri the check reads the index alone, about three times faster on a large store.
+    (4, """
+        CREATE INDEX items_recall_filter ON items(uri, sphere, project, world, silenced_at, valid_from, valid_to,
+                                                  kind, origin_app);
+    """),
 )
 
 

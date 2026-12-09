@@ -128,3 +128,24 @@ appended; a deleted or rewritten one makes the matrix rebuild. The filter of the
 source app) is applied to the best rows in growing windows, so a narrow filter still finds its items. The memory it
 takes is rows x dimension x 4 bytes (about 250 MB for 80,000 vectors of 768). Without numpy the search reads the
 vectors from disk as before.
+
+## Large recall windows
+
+Apps that read from Mopple ask for 50 or 100 hits at once, so recall reads what it already knows in one query per
+step instead of one per row:
+
+- The items found by meaning, and the neighbours found through the graph, are checked against the filter as one list
+  of uris (`json_each`), each looked up by its key. Given the uris in an `IN` list next to the scope filter, SQLite
+  walked every item of the scope for each block of uris instead.
+- Store migration 4 adds `items_recall_filter`, an index of the uri with the filtered columns (scope, silencing,
+  validity, kind, app), so that check reads the index and not the whole row with its text. An existing store gains it
+  when it is opened (0.2 s on a store of 95,000 items).
+- The rows, cited fragments and sources of the hits are read in one query each, and snippets are read only for the
+  hits returned.
+- The best items by words are taken with `LIMIT`, so the sorter keeps only those instead of ordering every match.
+
+The hits, their order, scores, snippets and reasons are the ones of the row-by-row reads;
+`tests/store/test_recall_equivalence.py` checks every case of a seeded corpus against digests recorded before the
+change. On a copy of a real store (95,000 items, 51,000 fragments, vectors of 768) a `limit` 100 recall went from
+p50 0.76 s / p95 1.82 s to p50 0.18 s / p95 0.28 s, with the same answers in all 480 cases measured.
+`python -m mopple_hoard.store.bench record|compare` repeats that measurement on a copy of a store.

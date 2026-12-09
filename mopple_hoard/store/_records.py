@@ -95,7 +95,27 @@ def provenance(conn: Connection, writer: str, source, now: str, start: str, end:
     return writer, uri, now, now, start, end
 
 
-def record(conn: Connection, row: Row | None, json_fields=()) -> dict | None:
+def keyed(conn: Connection, table: str, uris, where: str = "1", params=(), columns: str = "",
+          alias: str = "t") -> list[Row]:
+    """The rows of ``table AS alias`` with these uris that pass ``where``, read in one query.
+
+    Each uri is looked up by its key: given the uris in an ``IN`` list next to a filter on other indexed columns, the
+    planner may walk every row the filter allows instead, which is tens of times slower on a large store."""
+    uris = list(uris)
+    if not uris:
+        return []
+    return conn.execute(f"""SELECT {columns or alias + '.*'} FROM json_each(?) AS k
+                            CROSS JOIN {table} AS {alias} ON {alias}.uri = k.value
+                            WHERE {where}""", (json.dumps(uris), *params)).fetchall()
+
+
+def payloads(conn: Connection, rows) -> dict[str, str]:
+    """The source payloads the given rows point to, read in one query, for ``record``."""
+    return {row["uri"]: row["payload"] for row in keyed(
+        conn, "sources", {row["source_uri"] for row in rows if row is not None}, columns="t.uri, t.payload")}
+
+
+def record(conn: Connection, row: Row | None, json_fields=(), sources: dict[str, str] | None = None) -> dict | None:
     if row is None:
         return None
     result = dict(row)
@@ -106,8 +126,11 @@ def record(conn: Connection, row: Row | None, json_fields=()) -> dict | None:
             "world": result.pop("world") or None,
         }
     uri = result.pop("source_uri")
-    payload = conn.execute("SELECT payload FROM sources WHERE uri = ?", (uri,)).fetchone()
-    result["source"] = json.loads(payload["payload"])
+    if sources is not None and uri in sources:
+        payload = sources[uri]
+    else:
+        payload = conn.execute("SELECT payload FROM sources WHERE uri = ?", (uri,)).fetchone()["payload"]
+    result["source"] = json.loads(payload)
     for field in json_fields:
         result[field] = json.loads(result[field])
     return result
