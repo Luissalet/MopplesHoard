@@ -190,6 +190,10 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
                for uri, _ in pool}
     ranking = sorted(((uri, score * weights[uri]) for uri, score in pool), key=lambda pair: (-pair[1], pair[0]))
 
+    # A document found both ways cites the passage of the signal that placed it higher: with a question in another
+    # language, or one that only shares common words, the best worded passage is not the one that answers it.
+    lexical_place = {uri: place for place, uri in enumerate(lexical)}
+    dense_place = {uri: place for place, uri in enumerate(dense)}
     hits = []
     for uri, score in ranking[:limit]:
         item = record(conn, rows[uri], ("meta",))
@@ -202,16 +206,18 @@ def search(conn, query, scope, kinds, valid, limit, source_app, query_vector, st
             if uri in lexical_chunks:
                 chunk_uri = text_hit["chunk_uri"]
             signals.append({"signal": "text"})
+        by_meaning = False
         if uri in dense:
             vector_chunk, similarity = dense[uri]
-            chunk_uri = chunk_uri or vector_chunk
+            if vector_chunk is not None and (chunk_uri is None or dense_place[uri] < lexical_place.get(uri, len(lexical))):
+                chunk_uri, by_meaning = vector_chunk, True
             signals.append({"signal": "vector", "similarity": similarity,
                             "model": query_vector[0], "dim": query_vector[1]})
         if uri in graph:
             signals.append(graph[uri])
         if chunk_uri is not None:
             chunk = record(conn, conn.execute("SELECT * FROM chunks WHERE uri = ?", (chunk_uri,)).fetchone())
-            if uri not in lexical_chunks:
+            if by_meaning or uri not in lexical_chunks:
                 snippet = chunk["text"][:240] or snippet
         else:
             chunk = None
