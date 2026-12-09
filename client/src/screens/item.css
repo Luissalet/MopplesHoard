@@ -50,3 +50,9 @@
 
 /* A family URI drawn as a link (the shared script, when it is served, restyles and opens it). */
 a.hoard-uri { color: var(--hoard-accent); text-decoration: underline dotted; text-underline-offset: 2px; overflow-wrap: anywhere; }
+
+.mp-lineage-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin-block: 10px; }
+.mp-lineage-form label { display: grid; gap: 4px; min-inline-size: 0; }
+.mp-lineage-form input, .mp-lineage-form select { min-inline-size: 0; }
+.mp-lineage-form [role='alert'] { grid-column: 1 / -1; }
+.mp-item__links > .fs-btn { margin: 8px 8px 0 0; }

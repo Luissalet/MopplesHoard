@@ -1,6 +1,23 @@
 /* eslint-disable */
 /** Spanish. Keys are the English source strings used in the UI. */
 export const es: Record<string, string> = {
+  'Revision links': 'Enlaces entre revisiones',
+  'Loading revision links': 'Cargando los enlaces entre revisiones',
+  'Revision links could not be loaded.': 'No se han podido cargar los enlaces entre revisiones.',
+  'No revision links recorded.': 'Aún no hay enlaces entre revisiones.',
+  'Derived from': 'Deriva de',
+  'Cites': 'Cita',
+  'Supersedes': 'Sustituye a',
+  'Revision {revision}': 'Revisión {revision}',
+  'Add revision link': 'Enlazar revisiones',
+  'Source revision': 'Revisión de origen',
+  'Source locator': 'Localizador de origen',
+  'Relation': 'Relación',
+  'Result address': 'Dirección del resultado',
+  'Result revision': 'Revisión del resultado',
+  'Result locator': 'Localizador del resultado',
+  'Save link': 'Guardar enlace',
+  'The revision link could not be saved.': 'No se ha podido guardar el enlace entre revisiones.',
   'Add a repository or a folder that holds skills.': 'Añade un repositorio o una carpeta que tenga skills.',
   'Add a source in the Sources tab to fill the bank.': 'Añade una fuente en la pestaña Fuentes para llenar el banco.',
   'Add a tag': 'Añadir etiqueta',

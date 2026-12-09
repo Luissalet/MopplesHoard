@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import IdempotencyConflict, Store, SubstringIndexNotReady, open_store
 
+from ._revision_contract import DerivativeFields, RevisionLinkFields
+
 router = APIRouter(prefix="/api/store", tags=["store"])
 Sphere = Literal["personal", "work", "freelance"]
 State = Literal["proposed", "ratified", "superseded"]
@@ -80,6 +82,14 @@ class EdgeWrite(Scoped, Write, Validity):
     from_label: str = ""
     to_label: str = ""
     source: Any = None
+
+
+class RevisionLink(Scoped, RevisionLinkFields):
+    pass
+
+
+class Derivatives(Scoped, DerivativeFields):
+    pass
 
 
 class AroundRead(Scoped):
@@ -248,6 +258,16 @@ def restore(payload: VisibilityWrite, store: StoreDependency, key: IdempotencyKe
 @router.post("/link")
 def link(payload: EdgeWrite, store: StoreDependency, key: IdempotencyKey = None):
     return _call(store.link, payload, key)
+
+
+@router.post("/link_revision")
+def link_revision(payload: RevisionLink, store: StoreDependency):
+    return _call(store.link_revision, payload)
+
+
+@router.post("/derivatives")
+def derivatives(payload: Derivatives, store: StoreDependency):
+    return _call(store.derivatives, payload)
 
 
 @router.post("/around")

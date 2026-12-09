@@ -18,6 +18,7 @@ import {
 import { readableLocator } from '../lib/locator';
 import { useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, relativeTime } from '../lib/time';
+import { RevisionLineage } from './RevisionLineage';
 import { t, tn } from '../i18n';
 import './item.css';
 
@@ -151,6 +152,7 @@ export function ItemScreen() {
   const [params, setParams] = useSearchParams();
   const uri = params.get('uri') ?? '';
   const locator = params.get('locator') ?? '';
+  const revision = params.get('revision') ?? '';
   const scopeKey = `${params.get('sphere') ?? ''}|${params.get('project') ?? ''}|${params.get('world') ?? ''}`;
   const scope = scopeOfParams(params);
   const mode = params.get('scope_mode') as ScopeMode | null;
@@ -355,6 +357,8 @@ export function ItemScreen() {
 
       <Links title={t('Links to')} links={page.outgoing} scope={card.scope} testId="item-outgoing" />
       <Links title={t('Linked from')} links={page.incoming} scope={card.scope} testId="item-incoming" />
+      <RevisionLineage key={`${card.uri}|${revision}|${scopeKey}`} uri={card.uri} scope={card.scope}
+        locator={locator} revision={revision} currentRevision={metaText(page.meta.revision) || page.revision || card.recordedFrom} />
       {page.factCount > 0 && (
         <p className="fs-muted" data-testid="item-facts">
           {tn(page.factCount, '{n} dated fact about this item', '{n} dated facts about this item')}

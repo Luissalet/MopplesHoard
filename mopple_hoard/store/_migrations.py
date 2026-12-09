@@ -2,6 +2,8 @@
 
 from sqlite3 import Connection, complete_statement
 
+from ._revisions import SCHEMA as REVISION_EDGES
+
 from ._vector_index import _PAGE_SIZE
 
 _PROVENANCE = """
@@ -179,6 +181,7 @@ MIGRATIONS = (
         CREATE INDEX items_recall_filter ON items(uri, sphere, project, world, silenced_at, valid_from, valid_to,
                                                   kind, origin_app);
     """),
+    (6, REVISION_EDGES),
 )
 
 #: The version a development build gave the ensured schema for a while; a store that recorded it is accepted.

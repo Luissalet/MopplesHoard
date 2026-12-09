@@ -123,6 +123,20 @@ def relate(context, args):
     return {"ok": True, "edge": context.store.link(**args.model_dump())}
 
 
+def link_revision(context, args):
+    from ..store import IdempotencyConflict
+    from ._caller import caller
+
+    try:
+        return {"ok": True, **context.store.link_revision(**args.model_dump(), by_app=caller.get() or None)}
+    except IdempotencyConflict as exc:
+        return {"ok": False, "kind": "request_mismatch", "error": str(exc)}
+
+
+def derivatives(context, args):
+    return {"ok": True, **context.store.derivatives(**args.model_dump())}
+
+
 def around(context, args):
     return {"ok": True, **context.store.around(**args.model_dump())}
 

@@ -8,6 +8,9 @@ Text = Annotated[str, Field(min_length=1)]
 Limit = Annotated[int, Field(ge=1, le=100)]
 
 
+from ..store._revision_contract import DerivativeFields, RevisionLinkFields
+
+
 class Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -232,6 +235,14 @@ class Ask(Scoped):
 class URI(Scoped):
     uri: Text
     as_of: str | None = None
+
+
+class RevisionLink(Scoped, RevisionLinkFields):
+    pass
+
+
+class Derivatives(Scoped, DerivativeFields):
+    pass
 
 
 class Around(URI):

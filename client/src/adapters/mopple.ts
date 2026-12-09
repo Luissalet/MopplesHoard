@@ -151,12 +151,13 @@ export interface Health {
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 
-export async function postJson<T>(path: string, body: unknown): Promise<T> {
+export async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   });
   if (!response.ok) throw new ApiError(await responseReason(response, path), response.status);
   return (await response.json()) as T;
@@ -379,9 +380,10 @@ function scopeParams(scope: Scope | null | undefined, params = new URLSearchPara
 }
 
 /** The address of an item's page in this app: `/item?uri=…` (+ locator and scope when given). */
-export function itemHref(uri: string, scope?: Scope | null, locator?: string | null): string {
+export function itemHref(uri: string, scope?: Scope | null, locator?: string | null, revision?: string): string {
   const params = new URLSearchParams({ uri });
   if (locator) params.set('locator', locator);
+  if (revision) params.set('revision', revision);
   scopeParams(scope, params);
   return `/item?${params.toString()}`;
 }
