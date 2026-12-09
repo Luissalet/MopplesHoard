@@ -73,3 +73,12 @@ export function FamilyLink({ uri, locator, scope, children, testId }: {
     </a>
   );
 }
+
+
+const FAMILY_URI = /(hoard:\/\/[\w.%-]+\/[\w.%-]+\/[\w.%-]*[\w%-])/gu;
+
+export function FamilyText({ text, scope }: { text: string; scope: Scope }) {
+  return <>{text.split(FAMILY_URI).map((part, index) => index % 2
+    ? <FamilyLink key={index} uri={part} scope={scope}>{part}</FamilyLink>
+    : part)}</>;
+}

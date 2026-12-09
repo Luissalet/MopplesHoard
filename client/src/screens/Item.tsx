@@ -16,8 +16,9 @@ import {
   type ScopeMode,
 } from '../adapters/mopple';
 import { readableLocator } from '../lib/locator';
-import { useFamilyLinks } from '../components/FamilyLinks';
+import { FamilyLink, FamilyText, useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, relativeTime } from '../lib/time';
+import { RelatedItems } from './RelatedItems';
 import { RevisionLineage } from './RevisionLineage';
 import { t, tn } from '../i18n';
 import './item.css';
@@ -59,9 +60,7 @@ function Links({ title, links, scope, testId }: { title: string; links: ItemLink
           <li key={`${link.rel} ${link.uri}`}>
             <span className="fs-chip">{link.rel}</span>
             {link.external ? (
-              <span className="mp-item__external" title={t('Not in this scope of the memory')}>
-                {link.title}
-              </span>
+              <FamilyLink uri={link.uri} scope={scope}>{link.title}</FamilyLink>
             ) : (
               <Link to={itemHref(link.uri, scope)} data-testid="item-link">
                 {link.title}
@@ -311,7 +310,7 @@ export function ItemScreen() {
       {!viewingOldRevision && page.text.trim() && (
         <section data-testid="item-text">
           <h2>{t('Text')}</h2>
-          <p className="mp-item__text">{page.text}</p>
+          <p className="mp-item__text"><FamilyText text={page.text} scope={card.scope} /></p>
         </section>
       )}
 
@@ -356,7 +355,7 @@ export function ItemScreen() {
                     {readableLocator(fragment.locator) || t('fragment {n}', { n: fragment.ordinal + 1 })}
                   </Link>
                 </div>
-                <p className="mp-fragment__text">{fragment.text}</p>
+                <p className="mp-fragment__text"><FamilyText text={fragment.text} scope={card.scope} /></p>
               </li>
             ))}
           </ol>
@@ -372,6 +371,7 @@ export function ItemScreen() {
           {tn(page.factCount, '{n} dated fact about this item', '{n} dated facts about this item')}
         </p>
       )}
+      <RelatedItems key={`${card.uri}|${scopeKey}`} uri={card.uri} scope={card.scope} />
     </section>
   );
 }

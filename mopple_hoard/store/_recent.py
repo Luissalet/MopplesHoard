@@ -191,6 +191,31 @@ def cards(conn, uris, scope, valid, *, include_silenced=False) -> dict:
     return {"items": items, "missing": missing}
 
 
+def item_links(conn, uri, scope, valid):
+    from ._graph import is_visible
+
+    edges = conn.execute("""
+        SELECT * FROM edges WHERE (from_uri = ? OR to_uri = ?) AND sphere = ? AND project = ? AND world = ?
+          AND valid_from <= ? AND (valid_to IS NULL OR ? < valid_to)
+        ORDER BY rel, from_uri, to_uri LIMIT 400""", (uri, uri, *scope, valid, valid)).fetchall()
+    others = {edge["to_uri"] if edge["from_uri"] == uri else edge["from_uri"] for edge in edges}
+    known = {row["uri"]: row for row in keyed(conn, "items", others)}
+    links = {"outgoing": [], "incoming": []}
+    for edge in edges:
+        outgoing = edge["from_uri"] == uri
+        other = edge["to_uri"] if outgoing else edge["from_uri"]
+        label = edge["to_label"] if outgoing else edge["from_label"]
+        target = known.get(other)
+        shown = target is not None and is_visible(target, scope, valid)
+        if target is not None and not shown:
+            continue                                   # an item of another scope, silenced or out of its time
+        links["outgoing" if outgoing else "incoming"].append({
+            "uri": other, "rel": edge["rel"], "title": target["title"] if shown else (label or other),
+            "kind": target["kind"] if shown else None, "app": target["origin_app"] if shown else other.split("/")[2],
+            "external": not shown, "valid_from": edge["valid_from"], "valid_to": edge["valid_to"]})
+    return links
+
+
 def page(conn, uri, scope, valid, *, chunk_limit=500, locator=None) -> dict | None:
     """Everything the item page shows: the item, its fragments, its links in the scope and its facts' count."""
     from ._graph import raw_item, is_visible
@@ -212,25 +237,7 @@ def page(conn, uri, scope, valid, *, chunk_limit=500, locator=None) -> dict | No
         if selected is not None:
             chunks.append(dict(selected))
     revision = conn.execute("SELECT revision FROM documents WHERE uri = ?", (uri,)).fetchone()
-    edges = conn.execute("""
-        SELECT * FROM edges WHERE (from_uri = ? OR to_uri = ?) AND sphere = ? AND project = ? AND world = ?
-          AND valid_from <= ? AND (valid_to IS NULL OR ? < valid_to)
-        ORDER BY rel, from_uri, to_uri LIMIT 400""", (uri, uri, *scope, valid, valid)).fetchall()
-    others = {edge["to_uri"] if edge["from_uri"] == uri else edge["from_uri"] for edge in edges}
-    known = {row["uri"]: row for row in keyed(conn, "items", others)}
-    links = {"outgoing": [], "incoming": []}
-    for edge in edges:
-        outgoing = edge["from_uri"] == uri
-        other = edge["to_uri"] if outgoing else edge["from_uri"]
-        label = edge["to_label"] if outgoing else edge["from_label"]
-        target = known.get(other)
-        shown = target is not None and is_visible(target, scope, valid)
-        if target is not None and not shown:
-            continue                                   # an item of another scope, silenced or out of its time
-        links["outgoing" if outgoing else "incoming"].append({
-            "uri": other, "rel": edge["rel"], "title": target["title"] if shown else (label or other),
-            "kind": target["kind"] if shown else None, "app": target["origin_app"] if shown else other.split("/")[2],
-            "external": not shown, "valid_from": edge["valid_from"], "valid_to": edge["valid_to"]})
+    links = item_links(conn, uri, scope, valid)
     facts = conn.execute("""SELECT COUNT(*) FROM facts WHERE entity_uri = ? AND sphere = ? AND project = ?
                             AND world = ?""", (uri, *scope)).fetchone()[0]
     return {"item": item, "revision": revision[0] if revision else None, "chunks": chunks, "chunk_count": total,

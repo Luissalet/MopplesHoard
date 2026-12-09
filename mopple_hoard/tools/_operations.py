@@ -155,6 +155,10 @@ def procedure_examples(context, args):
     return {"ok": True, **context.store.procedure_examples(**args.model_dump())}
 
 
+def related(context, args):
+    return {"ok": True, **context.store.related(**args.model_dump())}
+
+
 def around(context, args):
     return {"ok": True, **context.store.around(**args.model_dump())}
 

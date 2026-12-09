@@ -1,6 +1,12 @@
 /* eslint-disable */
 /** Spanish. Keys are the English source strings used in the UI. */
 export const es: Record<string, string> = {
+  'Related across the family': 'Relacionado en la familia',
+  'Looking in the other apps…': 'Buscando en las otras aplicaciones…',
+  'The central memory could not answer.': 'La memoria central no ha podido contestar.',
+  'Nothing related in other apps': 'Nada relacionado en otras aplicaciones',
+  'Linked': 'Enlazado',
+  'Text match': 'Coincidencia de texto',
   'Run examples': 'Ejemplos de ejecución',
   'Goal': 'Objetivo',
   'Result type': 'Tipo de resultado',

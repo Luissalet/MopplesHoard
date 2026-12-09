@@ -257,6 +257,11 @@ class ProcedureExample(Scoped, ProcedureExampleFields):
     pass
 
 
+class Related(Scoped):
+    uri: str
+    limit: int = 6
+
+
 class Around(URI):
     depth: Annotated[int, Field(ge=0, le=3)] = 1
 

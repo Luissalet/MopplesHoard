@@ -15,3 +15,7 @@ La ficha muestra y permite registrar estas relaciones. Los enlaces conservan la 
 ## Estado de las referencias
 
 `mopple_ref_status` y `POST /api/store/ref_status` consultan en lote direcciones, localizadores y revisiones en un ámbito. Cada posición conserva la referencia pedida e indica si está presente, si una revisión registrada en el linaje ha sido sustituida o si falta. Devuelve también la revisión actual del elemento cuando está disponible y el localizador si sigue existiendo. La ficha admite `revision` y `locator` en la dirección.
+
+## Relacionado en la familia
+
+`mopple_related` y `POST /api/store/related` reciben la dirección de un elemento y su ámbito. Devuelven primero enlaces registrados hacia objetos de otras aplicaciones y completan con coincidencias de texto en ese mismo ámbito. La ficha muestra el motivo del resultado y permite abrir la ficha de memoria o el destino original.

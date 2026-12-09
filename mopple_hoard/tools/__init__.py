@@ -40,6 +40,8 @@ TOOLS = (
      a.ProcedureExample, op.record_procedure_example),
     ("mopple_procedure_examples", "Find checked procedure examples / Buscar ejemplos de procedimientos comprobados",
      a.ProcedureSearch, op.procedure_examples),
+    ("mopple_related", "Find related items across family apps / Buscar elementos relacionados en la familia",
+     a.Related, op.related),
     ("mopple_around", "Explore linked neighbors / Explorar la vecindad de un enlace", a.Around, op.around),
     ("mopple_where", "Find an item's app and origin / Localizar app y origen de un ítem", a.Where, op.where),
     ("mopple_recommend", "Recommend knowledge and skills for a situation / Recomendar conocimiento y skills", a.Recommend,

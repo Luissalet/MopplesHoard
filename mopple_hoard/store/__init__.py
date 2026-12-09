@@ -12,7 +12,7 @@ from ._embeddings import _batches, embed_documents, embed_query, save_vector
 from ._facts import read_facts, write_fact
 from ._graph import Neighborhood, is_visible, raw_item
 from ._migrations import migrate
-from . import _annotate, _examples, _freshness, _recent, _revisions, _substring
+from . import _annotate, _examples, _freshness, _recent, _related, _revisions, _substring
 from ._paged import MATCHES, ORDERS, Text
 from ._paged import options as paged_options
 from ._paged import search_documents as search_paged_documents
@@ -266,6 +266,9 @@ class Store:
     def derivatives(self, *, scope, source, relation=None, cursor=None, limit=30, direction="outgoing") -> dict:
         return _revisions.derivatives(self, scope=scope, source=source, relation=relation,
                                       cursor=cursor, limit=limit, direction=direction)
+
+    def related(self, *, uri, scope=None, limit=6) -> dict:
+        return _related.related(self, uri=uri, scope=scope, limit=limit)
 
     def ref_status(self, *, scope=None, refs) -> dict:
         return _revisions.ref_status(self, scope=scope, refs=refs)

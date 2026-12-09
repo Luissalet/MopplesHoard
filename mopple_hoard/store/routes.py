@@ -104,6 +104,11 @@ class ProcedureExample(Scoped, ProcedureExampleFields):
     pass
 
 
+class RelatedRead(Scoped):
+    uri: str
+    limit: int = 6
+
+
 class AroundRead(Scoped):
     uri: str
     depth: int = Field(default=1, ge=0, strict=True)
@@ -295,6 +300,11 @@ def record_procedure_example(payload: ProcedureExample, store: StoreDependency):
 @router.post("/procedure_examples")
 def procedure_examples(payload: ProcedureSearch, store: StoreDependency):
     return _call(store.procedure_examples, payload)
+
+
+@router.post("/related")
+def related(payload: RelatedRead, store: StoreDependency):
+    return _call(store.related, payload)
 
 
 @router.post("/around")

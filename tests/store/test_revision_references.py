@@ -85,3 +85,27 @@ def test_ref_status_keeps_revision_and_exact_locator(tmp_path):
         assert foreign == {"items": [{"ref": current, "state": "missing"}]}
         page = client.get("/api/store/item_page", params={"uri": uri, "locator": locator, **SCOPE}).json()
         assert page["chunks"][-1]["locator"] == locator
+
+
+def test_related_prioritizes_links_and_uses_same_scope(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        uri = "hoard://demo/table/beacons"
+        other = "hoard://charts/chart/linked"
+        match = "hoard://notes/note/match"
+        for address, title, scope in (
+            (uri, "Lighthouse optical beacon", SCOPE),
+            (other, "Spectrum samples", SCOPE),
+            (match, "Lighthouse optical beacon manual", SCOPE),
+            ("hoard://demo/note/copy", "Lighthouse optical beacon manual", SCOPE),
+            ("hoard://notes/note/other", "Lighthouse optical beacon manual", {"sphere": "personal"}),
+        ):
+            client.post("/api/store/put_item", json={"uri": address, "kind": "note", "title": title,
+                                                    "scope": scope}).raise_for_status()
+        client.post("/api/store/link", json={
+            "from_uri": uri, "to_uri": other, "rel": "cites", "scope": SCOPE,
+        }).raise_for_status()
+        response = client.post("/api/store/related", json={"uri": uri, "scope": SCOPE})
+        assert response.status_code == 200, response.text
+        assert [(hit["uri"], hit["reason"]) for hit in response.json()["items"]] == [
+            (other, "linked"), (match, "text"),
+        ]
