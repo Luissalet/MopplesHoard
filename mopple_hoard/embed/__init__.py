@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from collections import OrderedDict
 from collections.abc import Sequence
 from functools import lru_cache
 from importlib.util import find_spec
@@ -32,6 +33,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 __all__ = ["EmbeddingService", "LocalBackend", "embed_query", "embed_status", "embed_texts", "local_available", "provider"]
 
 BATCH_SIZE = 64
+_QUERY_CACHE_SIZE = 128
 
 
 class EmbeddingError(ValueError):
@@ -185,6 +187,7 @@ class EmbeddingService:
         self._space = (backend.model, backend.dim) if backend else (model, dim)
         self._ready = False
         self._lock = Lock()
+        self._query_cache: OrderedDict[tuple[str, bool], tuple[str, int, tuple[float, ...]]] = OrderedDict()
 
     def _error(self, kind: str, error: str) -> dict:
         with self._lock:
@@ -242,14 +245,34 @@ class EmbeddingService:
             return self._error("tool_error", str(exc))
 
         with self._lock:
+            if self._space != (model, dim):
+                self._query_cache.clear()
             self._space = (model, dim)
             self._ready = True
         return {"ok": True, "model": model, "dim": dim, "vectors": vectors, "normalized": normalize}
 
     def embed_query(self, text: str, *, normalize: bool = True) -> dict:
+        key = (text, normalize) if type(text) is str and type(normalize) is bool else None
+        if key is not None:
+            with self._lock:
+                cached = self._query_cache.get(key)
+                if cached is not None:
+                    self._query_cache.move_to_end(key)
+            if cached is not None:
+                model, dim, vector = cached
+                return {"ok": True, "model": model, "dim": dim, "normalized": normalize, "vector": list(vector)}
+
         result = self.embed_texts([text], kind="query", normalize=normalize)
         if result["ok"]:
             result["vector"] = result.pop("vectors")[0]
+            model, dim = result["model"], result["dim"]
+            if key is not None:
+                with self._lock:
+                    if self._space == (model, dim):
+                        self._query_cache[key] = (model, dim, tuple(result["vector"]))
+                        self._query_cache.move_to_end(key)
+                        if len(self._query_cache) > _QUERY_CACHE_SIZE:
+                            self._query_cache.popitem(last=False)
         return result
 
 

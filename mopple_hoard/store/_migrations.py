@@ -2,6 +2,8 @@
 
 from sqlite3 import Connection, complete_statement
 
+from ._vector_index import _PAGE_SIZE
+
 _PROVENANCE = """
     by_app TEXT NOT NULL,
     source_uri TEXT NOT NULL REFERENCES sources(uri),
@@ -50,6 +52,31 @@ def _vectors(table: str, parent: str) -> str:
             UNIQUE (item_uri, model, dim)
         );
         CREATE INDEX {table}_space ON {table}(model, dim, item_uri);
+    """
+
+
+def _vector_pages(table: str) -> str:
+    def mark(row):
+        return f"""
+            INSERT INTO vector_index_pages(model, dim, vector_table, page, revision)
+            VALUES ({row}.model, {row}.dim, '{table}', {row}.rowid / {_PAGE_SIZE}, 1)
+            ON CONFLICT(model, dim, vector_table, page) DO UPDATE SET revision = revision + 1;
+        """
+
+    return f"""
+        INSERT INTO vector_index_pages(model, dim, vector_table, page, revision)
+        SELECT DISTINCT model, dim, '{table}', rowid / {_PAGE_SIZE}, 1 FROM {table};
+        CREATE TRIGGER {table}_mark_insert AFTER INSERT ON {table} BEGIN
+            {mark('new')}
+        END;
+        CREATE TRIGGER {table}_mark_delete AFTER DELETE ON {table} BEGIN
+            {mark('old')}
+        END;
+        CREATE TRIGGER {table}_mark_update AFTER UPDATE OF vector, item_uri, model, dim, rowid, _rowid_, oid
+        ON {table} BEGIN
+            {mark('old')}
+            {mark('new')}
+        END;
     """
 
 
@@ -175,6 +202,18 @@ ENSURED = """
 """
 
 
+_VECTOR_INDEX = """
+        CREATE TABLE vector_index_pages (
+            model TEXT NOT NULL,
+            dim INTEGER NOT NULL,
+            vector_table TEXT NOT NULL,
+            page INTEGER NOT NULL,
+            revision INTEGER NOT NULL,
+            PRIMARY KEY (model, dim, vector_table, page)
+        ) WITHOUT ROWID;
+""" + _vector_pages("item_vecs") + _vector_pages("chunk_vecs")
+
+
 def _run(sql: str, name: str, conn: Connection) -> None:
     statement = ""
     for line in sql.splitlines(keepends=True):
@@ -207,3 +246,5 @@ def migrate(conn: Connection) -> None:
         _run(sql, str(version), conn)
         conn.execute("INSERT INTO store_migrations(version) VALUES (?)", (version,))
     _run(ENSURED, "ensured", conn)
+    if 2 in known and conn.execute("SELECT 1 FROM sqlite_schema WHERE name = ?", ("vector_index_pages",)).fetchone() is None:
+        _run(_VECTOR_INDEX, "vector index", conn)

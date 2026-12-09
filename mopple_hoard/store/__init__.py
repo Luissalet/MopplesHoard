@@ -99,6 +99,7 @@ class Store:
         conn = sqlite3.connect(self.path, timeout=10)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA mmap_size = 2147483648")
         return conn
 
     @contextmanager

@@ -1,39 +1,98 @@
-"""The stored vectors of one model, kept as a matrix in memory.
-
-A search by meaning used to read every vector from disk and rebuild the matrix on each query. The matrix is now
-built once per database, model and dimension, and brought up to date with the rows written since: new vectors are
-appended, and anything else (a deletion, a rewritten vector) makes it rebuild. Rows keep the order the search has
-always used for ties (document, then fragment). Without numpy the search reads from disk as before."""
+"""Maintain a model's normalized vectors in key order for dense recall."""
 
 from __future__ import annotations
 
+from bisect import bisect_left
 import threading
 
 from ._records import keyed
 
 try:
     import numpy as np
-except ImportError:  # the store works without it; only the search by meaning is slower
+except ImportError:  # SQLite recall still works without NumPy.
     np = None
 
 _TABLES = ("item_vecs", "chunk_vecs")
-_ROWS = {
-    "item_vecs": """SELECT v.rowid AS n, v.item_uri AS uri, '' AS chunk_uri, v.vector FROM item_vecs AS v
-                    WHERE v.model = ? AND v.dim = ? AND v.rowid > ? ORDER BY v.rowid""",
-    "chunk_vecs": """SELECT v.rowid AS n, c.document_uri AS uri, c.uri AS chunk_uri, v.vector FROM chunk_vecs AS v
-                     JOIN chunks AS c ON c.uri = v.item_uri
-                     WHERE v.model = ? AND v.dim = ? AND v.rowid > ? ORDER BY v.rowid""",
-}
+_PAGE_SIZE = 256
 _MIN_SCORE = 1e-8
-_WINDOW = 256
+_HEAD = 512
+_ROWS = {
+    "item_vecs": """SELECT v.item_uri, '', v.vector FROM item_vecs AS v NOT INDEXED
+                    WHERE v.rowid BETWEEN ? AND ? AND v.model = ? AND v.dim = ?""",
+    "chunk_vecs": """SELECT c.document_uri, c.uri, v.vector FROM chunk_vecs AS v NOT INDEXED
+                     JOIN chunks AS c ON c.uri = v.item_uri
+                     WHERE v.rowid BETWEEN ? AND ? AND v.model = ? AND v.dim = ?""",
+}
 
 
 class _Space:
     def __init__(self, dim: int):
-        self.keys: list[tuple[str, str]] = []
-        self.matrix = np.zeros((0, dim), dtype=np.float32)
-        self.counts = {table: 0 for table in _TABLES}
-        self.high = {table: 0 for table in _TABLES}
+        self.lock = threading.Lock()
+        self.keys: tuple[tuple[str, str], ...] = ()
+        self.matrix = np.empty((0, dim), dtype=np.float32)
+        self.pages: dict[tuple[str, int], tuple[int, set[tuple[str, str]]]] = {}
+
+    def refresh(self, conn, model: str, dim: int) -> None:
+        marks = {(table, page): revision for table, page, revision in conn.execute(
+            "SELECT vector_table, page, revision FROM vector_index_pages WHERE model = ? AND dim = ?",
+            (model, dim),
+        )}
+        changed = {key for key, revision in marks.items() if key not in self.pages or self.pages[key][0] != revision}
+        removed_pages = self.pages.keys() - marks.keys()
+        if not changed and not removed_pages:
+            return
+
+        obsolete = set()
+        vectors = {}
+        pages = self.pages.copy()
+        for key in changed | removed_pages:
+            if key in pages:
+                obsolete.update(pages.pop(key)[1])
+            if key in marks:
+                table, page = key
+                start = page * _PAGE_SIZE
+                rows = {(uri, chunk): blob for uri, chunk, blob in conn.execute(
+                    _ROWS[table], (start, start + _PAGE_SIZE - 1, model, dim),
+                )}
+                pages[key] = marks[key], set(rows)
+                vectors.update(rows)
+
+        new_keys = sorted(vectors)
+        fresh = np.frombuffer(b"".join(vectors[key] for key in new_keys), dtype="<f4").reshape(-1, dim)
+        fresh = fresh.astype(np.float32, copy=True)
+        norms = np.linalg.norm(fresh, axis=1, keepdims=True)
+        norms[norms == 0] = 1.0
+        fresh /= norms
+
+        additions = [key for key in new_keys if key not in obsolete]
+        deletions = sorted(obsolete - vectors.keys())
+        old_size = len(self.keys)
+        new_size = old_size + len(additions) - len(deletions)
+        if len(additions) + len(deletions) > 4 or new_size > len(self.matrix):
+            # For a bulk change, move each surviving row at most once.
+            surviving = [(key, index) for index, key in enumerate(self.keys) if key not in obsolete]
+            combined = [(key, index, False) for key, index in surviving]
+            combined.extend((key, index, True) for index, key in enumerate(new_keys))
+            combined.sort()
+            matrix = np.empty((max(new_size, 8, new_size * 5 // 4), dim), dtype=np.float32)
+            for index, (_, source, is_fresh) in enumerate(combined):
+                matrix[index] = (fresh if is_fresh else self.matrix)[source]
+            keys = tuple(row[0] for row in combined)
+        else:
+            matrix = self.matrix
+            keys = list(self.keys)
+            for key in reversed(deletions):
+                pos = bisect_left(keys, key)
+                matrix[pos:len(keys) - 1] = matrix[pos + 1:len(keys)]
+                del keys[pos]
+            for key in additions:
+                pos = bisect_left(keys, key)
+                matrix[pos + 1:len(keys) + 1] = matrix[pos:len(keys)]
+                keys.insert(pos, key)
+            for key, vector in zip(new_keys, fresh):
+                matrix[bisect_left(keys, key)] = vector
+            keys = tuple(keys)
+        self.matrix, self.keys, self.pages = matrix, keys, pages
 
 
 _spaces: dict[tuple[str, str, int], _Space] = {}
@@ -47,135 +106,102 @@ def available() -> bool:
 def forget(path=None) -> None:
     """Drop the matrices of one database, or all of them."""
     with _lock:
-        for key in [key for key in _spaces if path is None or key[0] == str(path)]:
-            del _spaces[key]
+        if path is None:
+            _spaces.clear()
+        else:
+            for key in [key for key in _spaces if key[0] == str(path)]:
+                del _spaces[key]
 
 
-def _marks(conn, model: str, dim: int) -> dict[str, tuple[int, int]]:
-    return {table: tuple(conn.execute(
-        f"SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM {table} WHERE model = ? AND dim = ?", (model, dim)).fetchone())
-        for table in _TABLES}
-
-
-def _append(conn, space: _Space, model: str, dim: int) -> None:
-    keys, blobs = [], []
-    for table in _TABLES:
-        for row in conn.execute(_ROWS[table], (model, dim, space.high[table])):
-            keys.append((row["uri"], row["chunk_uri"]))
-            blobs.append(row["vector"])
-            space.high[table] = row["n"]
-            space.counts[table] += 1
-    if not keys:
-        return
-    fresh = np.frombuffer(b"".join(blobs), dtype="<f4").reshape(len(keys), dim).astype(np.float32, copy=True)
-    norms = np.linalg.norm(fresh, axis=1, keepdims=True)
-    norms[norms == 0] = 1.0
-    fresh /= norms
-    keys = space.keys + keys
-    matrix = np.vstack((space.matrix, fresh))
-    order = sorted(range(len(keys)), key=keys.__getitem__)
-    space.keys = [keys[i] for i in order]
-    space.matrix = matrix[order]
+def _cached_space(path, model: str, dim: int) -> _Space:
+    key = (str(path), model, dim)
+    with _lock:
+        space = _spaces.get(key)
+        if space is None:
+            space = _spaces[key] = _Space(dim)
+    return space
 
 
 def _space(conn, path, model: str, dim: int) -> _Space:
-    key = (str(path), model, dim)
-    marks = _marks(conn, model, dim)
-    with _lock:
-        space = _spaces.get(key)
-        current = None if space is None else {t: (space.counts[t], space.high[t]) for t in _TABLES}
-        if current == marks:
-            return space
-        if space is None or any(marks[t][0] < space.counts[t] or marks[t][1] < space.high[t] for t in _TABLES):
-            space = _Space(dim)
-        _append(conn, space, model, dim)
-        if {t: (space.counts[t], space.high[t]) for t in _TABLES} != marks:      # a vector was replaced: start over
-            space = _Space(dim)
-            _append(conn, space, model, dim)
-        _spaces[key] = space
-        return space
+    space = _cached_space(path, model, dim)
+    with space.lock:
+        space.refresh(conn, model, dim)
+    return space
+
+
+def _scores(conn, path, query_vector):
+    model, dim, vector = query_vector
+    query = np.asarray(vector, dtype=np.float32)
+    norm = float(np.linalg.norm(query))
+    space = _cached_space(path, model, dim)
+    with space.lock:
+        space.refresh(conn, model, dim)
+        keys = space.keys
+        scores = space.matrix[:len(keys)] @ (query / norm) if keys and norm else None
+    return keys, scores
+
+
+def _head(scores):
+    indices = np.flatnonzero(scores >= _MIN_SCORE)
+    if len(indices) > _HEAD:
+        positive = scores[indices]
+        boundary = np.partition(positive, -_HEAD)[-_HEAD]
+        indices = indices[positive >= boundary]
+    return indices[np.argsort(-scores[indices], kind="stable")][:_HEAD]
+
+
+def _eligible(conn, where, params, columns):
+    return conn.execute(f"SELECT {columns} FROM items AS i INDEXED BY items_recall_filter WHERE {where}", params)
+
+
+def _take(keys, scores, order, eligible, count, per_document):
+    dense = {}
+    taken = {}
+    for i in order:
+        uri, chunk = keys[i]
+        if uri not in eligible:
+            continue
+        if per_document is None:
+            dense.setdefault(uri, (chunk or None, float(scores[i])))
+        elif (chunk or not eligible[uri]) and taken.get(uri, 0) < per_document:
+            dense[uri, chunk] = float(scores[i])
+            taken[uri] = taken.get(uri, 0) + 1
+        if len(dense) == count:
+            break
+    return dense
+
+
+def _nearest(conn, path, query_vector, where, params, count, per_document=None):
+    keys, scores = _scores(conn, path, query_vector)
+    if not keys:
+        return {}, False
+    columns = "i.uri"
+    if per_document is not None:
+        columns += ", EXISTS (SELECT 1 FROM chunks AS own WHERE own.document_uri = i.uri)"
+    if scores is not None and 0 < count <= _HEAD:
+        top = _head(scores)
+        uris = {keys[i][0] for i in top}
+        found = {row[0]: row[-1] for row in keyed(conn, "items", uris, where, params, columns, "i")}
+        dense = _take(keys, scores, top, found, count, per_document)
+        if len(dense) == count:
+            return dense, True
+
+    candidates = {row[0]: row[-1] for row in _eligible(conn, where, params, columns)}
+    mask = np.fromiter((uri in candidates for uri, _ in keys), dtype=bool, count=len(keys))
+    if not mask.any():
+        return {}, False
+    if scores is None or count <= 0:
+        return {}, True
+    order = np.flatnonzero(mask & (scores >= _MIN_SCORE))
+    order = order[np.argsort(-scores[order], kind="stable")]
+    return _take(keys, scores, order, candidates, count, per_document), True
 
 
 def nearest(conn, path, query_vector, where: str, params, count: int):
-    """``({item uri: (fragment uri or None, similarity)}, any eligible vector at all)`` for the best ``count`` items
-    the filter lets through, best first."""
-    model, dim, vector = query_vector
-    space = _space(conn, path, model, dim)
-    if not space.keys:
-        return {}, False
-    query = np.asarray(vector, dtype=np.float32)
-    norm = float(np.linalg.norm(query))
-    if not norm:
-        return {}, _any_eligible(conn, model, dim, where, params)
-    scores = space.matrix @ (query / norm)
-    order = np.argsort(-scores, kind="stable")
-    dense: dict[str, tuple[str | None, float]] = {}
-    rejected: set[str] = set()
-    start, window = 0, _WINDOW
-    while start < len(order) and len(dense) < count:
-        rows = [int(i) for i in order[start:start + window] if scores[i] >= _MIN_SCORE]
-        if not rows:
-            break
-        unknown = list({space.keys[i][0] for i in rows} - dense.keys() - rejected)
-        eligible = {row[0] for row in keyed(conn, "items", unknown, where, params, "i.uri", "i")}
-        rejected.update(set(unknown) - eligible)
-        for i in rows:
-            uri, chunk = space.keys[i]
-            if uri in eligible and uri not in dense:
-                dense[uri] = (chunk or None, float(scores[i]))
-                if len(dense) >= count:
-                    break
-        start += window
-        window = min(window * 4, 16384)
-    return dense, bool(dense) or _any_eligible(conn, model, dim, where, params)
-
-
-def _any_eligible(conn, model: str, dim: int, where: str, params) -> bool:
-    return conn.execute(f"""
-        SELECT 1 FROM item_vecs AS v JOIN items AS i ON i.uri = v.item_uri
-        WHERE v.model = ? AND v.dim = ? AND {where}
-        UNION ALL
-        SELECT 1 FROM chunk_vecs AS v JOIN chunks AS c ON c.uri = v.item_uri JOIN items AS i ON i.uri = c.document_uri
-        WHERE v.model = ? AND v.dim = ? AND {where} LIMIT 1""", (model, dim, *params, model, dim, *params)).fetchone() is not None
+    """Return the best scored items in order, and whether any eligible vector exists."""
+    return _nearest(conn, path, query_vector, where, params, count)
 
 
 def nearest_passages(conn, path, query_vector, where: str, params, count: int, per_document: int):
-    """``({(item uri, fragment uri or ''): similarity}, any eligible vector at all)`` for the best ``count`` passages
-    the filter lets through, best first: fragments, and items without fragments of their own, at most
-    ``per_document`` of each item."""
-    model, dim, vector = query_vector
-    space = _space(conn, path, model, dim)
-    if not space.keys:
-        return {}, False
-    query = np.asarray(vector, dtype=np.float32)
-    norm = float(np.linalg.norm(query))
-    if not norm:
-        return {}, _any_eligible(conn, model, dim, where, params)
-    scores = space.matrix @ (query / norm)
-    order = np.argsort(-scores, kind="stable")
-    dense: dict[tuple[str, str], float] = {}
-    taken: dict[str, int] = {}
-    known: dict[str, bool | None] = {}          # eligible item -> whether it has fragments; None: filtered out
-    start, window = 0, _WINDOW
-    while start < len(order) and len(dense) < count:
-        rows = [int(i) for i in order[start:start + window] if scores[i] >= _MIN_SCORE]
-        if not rows:
-            break
-        unknown = list({space.keys[i][0] for i in rows} - known.keys())
-        known.update((row[0], bool(row[1])) for row in keyed(
-            conn, "items", unknown, where, params,
-            "i.uri, EXISTS (SELECT 1 FROM chunks AS own WHERE own.document_uri = i.uri)", "i"))
-        for uri in unknown:
-            known.setdefault(uri, None)
-        for i in rows:
-            uri, chunk = space.keys[i]
-            fragments = known[uri]
-            if fragments is None or (fragments and not chunk) or taken.get(uri, 0) >= per_document:
-                continue
-            dense[(uri, chunk)] = float(scores[i])
-            taken[uri] = taken.get(uri, 0) + 1
-            if len(dense) >= count:
-                break
-        start += window
-        window = min(window * 4, 16384)
-    return dense, bool(dense) or _any_eligible(conn, model, dim, where, params)
+    """Return the best scored passages in order, and whether any eligible vector exists."""
+    return _nearest(conn, path, query_vector, where, params, count, per_document)

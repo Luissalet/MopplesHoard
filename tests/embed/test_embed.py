@@ -159,3 +159,35 @@ def test_http_backend_errors(monkeypatch, http_backend, path, message):
     assert result["kind"] == "tool_error"
     assert message in result["error"]
     assert "vector" not in result
+
+
+def test_query_cache_is_bounded_and_keeps_normalization_and_results_separate(monkeypatch):
+    monkeypatch.setattr(embed, "_QUERY_CACHE_SIZE", 2)
+    backend = FakeBackend()
+    service = embed.EmbeddingService(backend)
+    result = service.embed_query("a")
+    result["vector"][0] = 100.0
+    assert service.embed_query("a")["vector"] == [0.6, 0.8]
+    assert service.embed_query("a", normalize=False)["vector"] == [3.0, 4.0]
+    service.embed_query("a")
+    service.embed_query("b")
+    service.embed_query("a")
+    assert backend.calls == [(["a"], "query"), (["a"], "query"), (["b"], "query")]
+    assert service.embed_query("a", normalize=False)["vector"] == [3.0, 4.0]
+    assert len(backend.calls) == 4
+
+
+def test_query_cache_retries_failures_and_drops_an_obsolete_embedding_space(monkeypatch):
+    backend = FakeBackend()
+    service = embed.EmbeddingService(backend)
+    with monkeypatch.context() as patch:
+        def unavailable(texts, *, kind):
+            raise embed.EmbeddingError("Temporary failure")
+
+        patch.setattr(backend, "embed", unavailable)
+        assert service.embed_query("a")["kind"] == "tool_error"
+    assert service.embed_query("a")["model"] == "test-model"
+    backend.model = "updated-model"
+    assert service.embed_texts(["b"])["model"] == "updated-model"
+    assert service.embed_query("a")["model"] == "updated-model"
+    assert backend.calls == [(["a"], "query"), (["b"], "document"), (["a"], "query")]

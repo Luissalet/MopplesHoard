@@ -76,6 +76,20 @@ s.log_usage(actor, uri, action, context=None, *, source=None, by_app=None, idemp
   comparison of operation and normalized arguments. Reusing the key for a different request raises
   `IdempotencyConflict`. The receipt and mutation commit together.
 
+### Purga de recibos de escritura
+
+Cuando haya vencido el plazo de reintento de los productores de todos los recibos anteriores a una fecha,
+ejecuta la orden explícita sobre el fichero del almacén que quieras mantener.
+
+```console
+python -m mopple_hoard.store.purge_outbox --database mopple.db --before 2026-01-01
+```
+
+La orden imprime el número de recibos borrados. La fecha se interpreta en UTC si se omite la zona horaria.
+Se conservan los recibos de la fecha indicada y los posteriores. Si un productor reutiliza una clave ya
+purgada, el almacén tramita la solicitud como una escritura nueva. SQLite puede reutilizar las páginas libres
+para escrituras posteriores.
+
 ## Recall order
 
 `recall` fuses text, meaning and graph neighbours by reciprocal rank and then:
