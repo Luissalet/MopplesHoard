@@ -47,3 +47,6 @@
   .mp-filters input, .mp-filters select { min-width: 0; width: 100%; box-sizing: border-box; }
   .mp-item__actions > * { flex: 1 1 auto; }
 }
+
+/* A family URI drawn as a link (the shared script, when it is served, restyles and opens it). */
+a.hoard-uri { color: var(--hoard-accent); text-decoration: underline dotted; text-underline-offset: 2px; overflow-wrap: anywhere; }

@@ -534,6 +534,8 @@ export interface ItemPage {
   outgoing: ItemLink[];
   incoming: ItemLink[];
   factCount: number;
+  /** The URI came without a scope and the store showed it in the one scope where it lives (not the default one). */
+  scopeInferred: boolean;
 }
 
 function linksFrom(v: unknown): ItemLink[] {
@@ -562,6 +564,7 @@ export function itemPageFrom(raw: unknown): ItemPage {
     outgoing: linksFrom(links.outgoing),
     incoming: linksFrom(links.incoming),
     factCount: typeof r.fact_count === 'number' ? r.fact_count : 0,
+    scopeInferred: r.scope_inferred === true,
   };
 }
 

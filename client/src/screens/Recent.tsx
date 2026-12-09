@@ -12,6 +12,7 @@ import {
   type Sphere,
 } from '../adapters/mopple';
 import { absoluteTime, dayLabel, relativeTime } from '../lib/time';
+import { FamilyLink } from '../components/FamilyLinks';
 import { t, tn } from '../i18n';
 import './item.css';
 
@@ -63,7 +64,7 @@ function Row({ item }: { item: ItemCard }) {
           {relativeTime(item.recordedFrom)}
         </time>
         {' · '}
-        <code>{item.uri}</code>
+        <FamilyLink uri={item.uri} scope={item.scope} testId="recent-item-uri">{`${item.app} \u00b7 ${item.title}`}</FamilyLink>
       </p>
     </li>
   );

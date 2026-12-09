@@ -15,6 +15,7 @@ import {
   type Sphere,
 } from '../adapters/mopple';
 import { readableLocator } from '../lib/locator';
+import { useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, relativeTime } from '../lib/time';
 import { t, tn } from '../i18n';
 import './item.css';
@@ -180,6 +181,7 @@ export function ItemScreen() {
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [error, setError] = useState('');
   const fragmentRefs = useRef<Record<string, HTMLLIElement | null>>({});
+  const linksRef = useFamilyLinks();
 
   useEffect(() => {
     if (!uri) {
@@ -254,7 +256,7 @@ export function ItemScreen() {
   const { card } = page;
   const metaEntries = Object.entries(page.meta).filter(([, v]) => metaText(v) !== '');
   return (
-    <section className="mp-screen mp-item" data-testid="item" data-state="ready">
+    <section key={`${card.uri}|${page.revision}`} ref={linksRef} className="mp-screen mp-item" data-testid="item" data-state="ready">
       <header className="mp-item__head">
         <p className="mp-item__crumbs fs-muted">
           <Link to="/library">{t('Library')}</Link> / <Link to="/recent">{t('News')}</Link>
@@ -269,6 +271,11 @@ export function ItemScreen() {
           </span>
         </p>
         <code className="mp-item__uri" data-testid="item-uri">{card.uri}</code>
+        {page.scopeInferred && (
+          <p className="fs-notice" data-tone="info" role="status" data-testid="item-scope-inferred">
+            {t('Shown in the scope where it lives: {scope}', { scope: scopeText(card.scope) })}
+          </p>
+        )}
         <div className="mp-item__actions">
           <OpenInApp uri={card.uri} locator={locator} app={card.app} />
           <CopyUri uri={card.uri} />

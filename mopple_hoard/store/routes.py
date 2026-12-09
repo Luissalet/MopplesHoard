@@ -319,13 +319,29 @@ def cards_query(store: StoreDependency, uri: Annotated[list[str], Query(min_leng
 
 
 @router.get("/item_page")
-def item_page(uri: str, store: StoreDependency, sphere: Sphere = "personal", project: str | None = None,
+def item_page(uri: str, store: StoreDependency, sphere: Sphere | None = None, project: str | None = None,
               world: str | None = None, as_of: str | None = None):
-    """Everything the item page shows: the item, its fragments, its links in the scope and its count of facts."""
-    payload = ItemRead(uri=uri, scope=Scope(sphere=sphere, project=project, world=world), as_of=as_of)
+    """Everything the item page shows: the item, its fragments, its links in the scope and its count of facts.
+
+    Without any scope (a URI opened from the hub carries none) the item is shown in the one scope where it is visible,
+    and the answer says so with ``scope_inferred: true`` and that ``scope`` when it is not the default personal one.
+    When the URI is visible in no scope, or in several, nothing is inferred: the default personal scope is asked, as
+    before, so the answer tells nothing about where else it lives (the page then offers its scope picker)."""
+    asked = Scope(sphere=sphere or "personal", project=project, world=world)
+    inferred = None
+    if sphere is None and project is None and world is None:
+        try:
+            scopes = store.item_scopes(uri, as_of=as_of)
+        except (ValueError, OverflowError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if len(scopes) == 1:
+            inferred = Scope(**scopes[0])
+    payload = ItemRead(uri=uri, scope=inferred or asked, as_of=as_of)
     found = _page(store, payload)
     if found is None:
         raise HTTPException(404, "No visible item matches that URI in the requested scope")
+    if inferred is not None and inferred != Scope():
+        return {**found, "scope_inferred": True, "scope": inferred.model_dump()}
     return found
 
 

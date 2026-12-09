@@ -56,10 +56,52 @@ def test_item_page_route(client):
     assert page.status_code == 200
     assert page.json()["chunks"] == [{"uri": page.json()["chunks"][0]["uri"], "ordinal": 0, "locator": "page:3",
                                       "text": "tide at noon"}]
-    assert client.get("/api/store/item_page", params={"uri": "hoard://kafka/document/w"}).status_code == 404
+    assert "scope_inferred" not in page.json()              # personal, the default: nothing to say
+    assert client.get("/api/store/item_page", params={"uri": "hoard://kafka/document/w", "sphere": "personal"}).status_code == 404
     assert client.get("/api/store/item_page", params={"uri": "hoard://kafka/document/w", "sphere": "work",
                                                       "project": "p1"}).status_code == 200
     assert client.get("/api/store/item_page", params={"uri": "nonsense"}).status_code == 422
+
+
+def test_item_page_without_scope_shows_the_one_scope_it_lives_in_and_says_so(client):
+    """A URI opened from the hub carries no scope: the page shows it in the only scope where it is visible."""
+    page = client.get("/api/store/item_page", params={"uri": "hoard://kafka/document/w"})
+    assert page.status_code == 200, page.text
+    body = page.json()
+    assert body["item"]["title"] == "Work file"
+    assert body["scope_inferred"] is True and body["scope"] == {"sphere": "work", "project": "p1", "world": None}
+
+
+def test_item_page_with_a_scope_never_infers_another(client):
+    asked = client.get("/api/store/item_page", params={"uri": "hoard://kafka/document/w", "sphere": "freelance"})
+    assert asked.status_code == 404
+    asked = client.get("/api/store/item_page", params={"uri": "hoard://kafka/document/w", "project": "p1"})
+    assert asked.status_code == 404                         # a project alone is a scope too (personal + p1)
+
+
+def test_item_page_infers_nothing_for_a_silenced_or_missing_item(client):
+    store = client.app.state.store
+    store.silence("hoard://kafka/document/w", scope=WORK)
+    assert client.get("/api/store/item_page", params={"uri": "hoard://kafka/document/w"}).status_code == 404
+    assert client.get("/api/store/item_page", params={"uri": "hoard://kafka/document/none"}).status_code == 404
+
+
+def test_item_page_in_several_scopes_reveals_nothing(client, monkeypatch):
+    """Visible in more than one scope: no scope is picked and the answer is the default scope's (here: missing), so
+    nothing tells where else it lives; the page then shows its scope picker."""
+    store = client.app.state.store
+    monkeypatch.setattr(store, "item_scopes", lambda uri, as_of=None: [{"sphere": "work", "project": "p1", "world": None},
+                                                                      {"sphere": "freelance", "project": None, "world": None}])
+    answer = client.get("/api/store/item_page", params={"uri": "hoard://kafka/document/w"})
+    assert answer.status_code == 404
+    assert "work" not in answer.text and "freelance" not in answer.text and "p1" not in answer.text
+
+
+def test_item_scopes_of_the_store(client):
+    store = client.app.state.store
+    assert store.item_scopes("hoard://kafka/document/w") == [{"sphere": "work", "project": "p1", "world": None}]
+    assert store.item_scopes("hoard://kafka/document/d") == [{"sphere": "personal", "project": None, "world": None}]
+    assert store.item_scopes("hoard://kafka/document/none") == []
 
 
 def test_recall_route_dates(client):

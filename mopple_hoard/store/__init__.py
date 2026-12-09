@@ -582,6 +582,19 @@ class Store:
         with self._transaction() as conn:
             return _recent.cards(conn, uris, scope, valid, include_silenced=include_silenced)
 
+    def item_scopes(self, uri, *, as_of=None) -> list[dict]:
+        """The scopes in which ``uri`` is visible (now, or at ``as_of``), as ``{sphere, project, world}``: what the item
+        page uses to show a URI that arrived without a scope (one opened from the hub). Silenced or no longer valid
+        items count as absent."""
+        uri, valid = reference(uri).uri, instant(as_of)
+        found: list = []
+        with self._transaction() as conn:
+            for row in conn.execute("SELECT * FROM items WHERE uri = ?", (uri,)).fetchall():
+                scope = row_scope(row)
+                if is_visible(row, scope, valid) and scope not in found:
+                    found.append(scope)
+        return [{"sphere": sphere, "project": project or None, "world": world or None} for sphere, project, world in found]
+
     def item_page(self, uri, *, scope=None, as_of=None) -> dict | None:
         """The item, its fragments (up to 500, with ``chunk_count``), its visible links in the scope (in and out)
         and how many facts it has, or None when it is not visible in that scope."""

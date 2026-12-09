@@ -26,6 +26,7 @@ import {
   type Terms,
 } from '../adapters/mopple';
 import { readableLocator } from '../lib/locator';
+import { FamilyLink, useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, parseStamp, relativeTime } from '../lib/time';
 import './item.css';
 import { t, tn } from '../i18n';
@@ -163,7 +164,8 @@ function AlsoIn({ hit }: { hit: RecallHit }) {
                   {readableLocator(other.locator)}
                 </span>
               )}
-              <code className="mp-alsoin__uri">{other.uri}</code>
+              {' \u00b7 '}
+              <FamilyLink uri={other.uri} locator={other.locator} testId="library-alsoin-uri">{appOf(other.uri)}</FamilyLink>
             </li>
           ))}
         </ul>
@@ -212,7 +214,7 @@ function Hit({ hit, passages }: { hit: RecallHit; passages: boolean }) {
               </span>
             )}
             {locator && ' · '}
-            <code>{hit.uri}</code>
+            <FamilyLink uri={hit.uri} locator={hit.locator} scope={hit.scope} testId="library-hit-uri">{`${hit.byApp || appOf(hit.uri)} \u00b7 ${hit.title}`}</FamilyLink>
             {why && ` · ${t('why')}: ${why}`}
           </p>
           <AlsoIn hit={hit} />
@@ -221,7 +223,7 @@ function Hit({ hit, passages }: { hit: RecallHit; passages: boolean }) {
         <>
           {hit.snippet && <p className="mp-hit__snippet">{hit.snippet}</p>}
           <p className="mp-hit__meta fs-muted">
-            <code>{hit.uri}</code>
+            <FamilyLink uri={hit.uri} locator={hit.locator} scope={hit.scope} testId="library-hit-uri">{`${hit.byApp || appOf(hit.uri)} \u00b7 ${hit.title}`}</FamilyLink>
             {locator && (
               <>
                 {' · '}
@@ -373,6 +375,7 @@ function SubstringPanel({
  * runs the search when it is ready. Backed by `POST /api/store/recall`.
  */
 export function LibraryScreen() {
+  const linksRef = useFamilyLinks({ describe: false });
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('');
   const [sphere, setSphere] = useState<Sphere>('personal');
@@ -802,7 +805,7 @@ export function LibraryScreen() {
       {!result && !error && !busy && !waiting && <EmptyState title={t('Nothing searched yet')} body={t('Write a query and press Search.')} />}
 
       {result && (
-        <div className="mp-results" data-testid="library-results" aria-busy={busy || undefined} data-busy={busy || undefined}>
+        <div className="mp-results" ref={linksRef} data-testid="library-results" aria-busy={busy || undefined} data-busy={busy || undefined}>
           <p className="fs-muted mp-results__summary" data-testid="library-mode" ref={summaryRef} tabIndex={-1} aria-live="polite">
             {result.paged && result.total !== null
               ? rangeText(result.offset, result.hits.length, result.total)

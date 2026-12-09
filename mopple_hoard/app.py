@@ -138,5 +138,11 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
         "Before a kind of work you have no procedure for, ask mopple_skills_recommend with the work to do, "
         "read your pick with mopple_skill_read, follow it, and report how it went with mopple_skill_feedback.",
     )
+    # Family links: the shared routes that resolve, describe and open a hoard:// URI and serve the page script. They come
+    # with the vendored package's fam_open.py; a copy without it leaves them out and the pages open a URI through this
+    # app's own GET /api/store/open instead.
+    fam_open = _optional_module(f"{__package__}.hoard_link.fam_open")
+    if fam_open is not None:
+        fam_open.install_fastapi(app)
     install_spa(app, STATIC_DIR, copilot=False)
     return app

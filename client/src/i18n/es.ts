@@ -614,6 +614,7 @@ export const es: Record<string, string> = {
   'Loading the item': 'Cargando el elemento',
   'The item could not be read': 'No se pudo leer el elemento',
   'Not in this scope': 'No está en este ámbito',
+  'Shown in the scope where it lives: {scope}': 'Se muestra en el ámbito donde está: {scope}',
   'No item named': 'No se ha indicado ningún elemento',
   'The memory has nothing visible at this URI in {scope}. It may live in another scope, be hidden or no longer valid.': 'La memoria no tiene nada visible en esta URI en {scope}. Puede estar en otro ámbito, oculto o haber dejado de ser válido.',
   'Open an item from the Library or from News.': 'Abre un elemento desde la Biblioteca o desde Novedades.',
