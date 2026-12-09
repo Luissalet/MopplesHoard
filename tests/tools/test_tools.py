@@ -15,6 +15,8 @@ PLAN_NAMES = """
     skills_recommend skills_search skill_read skill_feedback skills_tags skill_save skill_curate
     skills_sources skills_gaps skills_grow skill_export skills_review
     skills_for_app skill_assign sources_refresh
+    link_revision derivatives ref_status record_procedure_example procedure_examples
+    related reference_projects send_reference
 """.split()
 
 
