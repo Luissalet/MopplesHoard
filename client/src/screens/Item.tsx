@@ -34,6 +34,12 @@ export function metaText(value: unknown): string {
 
 export const scopeText = scopeLabel;
 
+function focusSection(id: string) {
+  const section = document.getElementById(id);
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView?.({ block: 'center' });
+}
+
 function When({ label, stamp, testId }: { label: string; stamp: string; testId: string }) {
   if (!stamp) return null;
   return (
@@ -162,6 +168,7 @@ export function ItemScreen() {
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [relatedCount, setRelatedCount] = useState(0);
   const headerRef = useRef<HTMLElement>(null);
   const fragmentRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const linksRef = useFamilyLinks();
@@ -173,6 +180,7 @@ export function ItemScreen() {
     }
     const abort = new AbortController();
     setState('loading');
+    setRelatedCount(0);
     loadItemPage(uri, scopeMode === 'all' ? null : scope, abort.signal, scopeMode, locator)
       .then((found) => {
         if (abort.signal.aborted) return;
@@ -289,6 +297,14 @@ export function ItemScreen() {
         <div className="mp-item__actions">
           {!viewingOldRevision && <OpenInApp uri={card.uri} locator={locator} app={card.app} />}
           <CopyUri uri={card.uri} />
+          <a href="#revision-links" onClick={(event) => {
+            event.preventDefault();
+            focusSection('revision-links');
+          }}>{t('Revision links')}</a>
+          {relatedCount > 0 && <a href="#related-in-family" onClick={(event) => {
+            event.preventDefault();
+            focusSection('related-in-family');
+          }}>{t('Related ({n})', { n: relatedCount })}</a>}
         </div>
         {!viewingOldRevision && <ProjectReference key={`${card.uri}|${locator}|${scopeKey}`}
           uri={card.uri} locator={locator} scope={card.scope} />}
@@ -389,7 +405,7 @@ export function ItemScreen() {
           {tn(page.factCount, '{n} dated fact about this item', '{n} dated facts about this item')}
         </p>
       )}
-      <RelatedItems key={`${card.uri}|${scopeKey}`} uri={card.uri} scope={card.scope} />
+      <RelatedItems key={`${card.uri}|${scopeKey}`} uri={card.uri} scope={card.scope} onCount={setRelatedCount} />
     </section>
   );
 }

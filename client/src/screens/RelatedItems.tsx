@@ -16,7 +16,7 @@ interface RelatedItem {
   external: boolean;
 }
 
-export function RelatedItems({ uri, scope }: { uri: string; scope: Scope }) {
+export function RelatedItems({ uri, scope, onCount }: { uri: string; scope: Scope; onCount: (count: number) => void }) {
   const { sphere, project, world } = scope;
   const [results, setResults] = useState<RelatedItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -27,13 +27,17 @@ export function RelatedItems({ uri, scope }: { uri: string; scope: Scope }) {
     setResults(null);
     setFailed(false);
     postJson<{items: RelatedItem[]}>('/api/store/related', { uri, scope: { sphere, project, world } }, abort.signal)
-      .then(reply => setResults(reply.items))
+      .then(reply => {
+        if (abort.signal.aborted) return;
+        setResults(reply.items);
+        onCount(reply.items.length);
+      })
       .catch(() => { if (!abort.signal.aborted) setFailed(true); });
     return () => abort.abort();
-  }, [uri, sphere, project, world, retry]);
+  }, [uri, sphere, project, world, retry, onCount]);
 
   return (
-    <section className="mp-item__links" id="related-in-family" data-testid="related-family" aria-busy={!results && !failed}>
+    <section className="mp-item__links" id="related-in-family" tabIndex={-1} data-testid="related-family" aria-busy={!results && !failed}>
       <h2>{t('Related across the family')}</h2>
       {!results && !failed && <p className="fs-muted" role="status">{t('Looking in the other apps…')}</p>}
       {failed && <>

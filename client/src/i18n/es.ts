@@ -35,6 +35,7 @@ export const es: Record<string, string> = {
   'no_model': 'sin modelo de vectores',
   'no_compatible_vectors': 'sin vectores compatibles',
   'no embedding model configured': 'sin modelo de vectores configurado',
+  'Related ({n})': 'Relacionado ({n})',
   'Related across the family': 'Relacionado en la familia',
   'Looking in the other apps…': 'Buscando en las otras aplicaciones…',
   'The central memory could not answer.': 'La memoria central no ha podido contestar.',

@@ -110,7 +110,7 @@ export function RevisionLineage({ uri, locator, revision, currentRevision, scope
   }
 
   return (
-    <section className="mp-item__links" data-testid="revision-lineage">
+    <section className="mp-item__links" id="revision-links" tabIndex={-1} data-testid="revision-lineage">
       <h2>{t('Revision links')}</h2>
       {!results && !error && <Skeleton label={t('Loading revision links')} height="36px" />}
       {error && <p role="status">{t('Revision links could not be loaded.')} <button type="button" onClick={() => setRetry(retry + 1)}>{t('Retry')}</button></p>}
