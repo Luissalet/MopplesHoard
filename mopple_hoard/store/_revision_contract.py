@@ -1,6 +1,6 @@
 """Revision reference arguments shared by HTTP and MCP."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -30,3 +30,27 @@ class DerivativeFields(BaseModel):
     cursor: str | None = None
     limit: int = 30
     direction: Literal["outgoing", "incoming", "both"] = "outgoing"
+
+
+class RunCheck(BaseModel):
+    key: str
+    field: str
+    op: Literal["eq", "contains", "gte"]
+    expected: Any
+    passed: bool
+
+
+class ProcedureExampleFields(BaseModel):
+    request_id: str
+    goal: str
+    result_kind: str
+    procedure: RevisionRef
+    run: RevisionRef
+    output: RevisionRef
+    checks: list[RunCheck]
+
+
+class ProcedureSearchFields(BaseModel):
+    goal: str = ""
+    result_kind: str | None = None
+    limit: int = 20

@@ -1,6 +1,16 @@
 /* eslint-disable */
 /** Spanish. Keys are the English source strings used in the UI. */
 export const es: Record<string, string> = {
+  'Run examples': 'Ejemplos de ejecución',
+  'Goal': 'Objetivo',
+  'Result type': 'Tipo de resultado',
+  'Run examples could not be loaded.': 'No se han podido cargar los ejemplos de ejecución.',
+  'Search for an objective or leave it blank to see recent examples.': 'Busca un objetivo o deja el campo vacío para ver los ejemplos recientes.',
+  'Try another goal or scope.': 'Prueba con otro objetivo o ámbito.',
+  'No checked runs found': 'No se han encontrado ejecuciones comprobadas',
+  'Procedure': 'Procedimiento',
+  'Run': 'Ejecución',
+  'Passed checks': 'Comprobaciones superadas',
   'Revision links': 'Enlaces entre revisiones',
   'Loading revision links': 'Cargando los enlaces entre revisiones',
   'Revision links could not be loaded.': 'No se han podido cargar los enlaces entre revisiones.',

@@ -12,7 +12,7 @@ from ._embeddings import _batches, embed_documents, embed_query, save_vector
 from ._facts import read_facts, write_fact
 from ._graph import Neighborhood, is_visible, raw_item
 from ._migrations import migrate
-from . import _annotate, _freshness, _recent, _revisions, _substring
+from . import _annotate, _examples, _freshness, _recent, _revisions, _substring
 from ._paged import MATCHES, ORDERS, Text
 from ._paged import options as paged_options
 from ._paged import search_documents as search_paged_documents
@@ -266,6 +266,14 @@ class Store:
     def derivatives(self, *, scope, source, relation=None, cursor=None, limit=30, direction="outgoing") -> dict:
         return _revisions.derivatives(self, scope=scope, source=source, relation=relation,
                                       cursor=cursor, limit=limit, direction=direction)
+
+    def record_procedure_example(self, *, request_id, scope, goal, result_kind, procedure, run, output,
+                                 checks, by_app=None) -> dict:
+        return _examples.record_example(self, request_id=request_id, scope=scope, goal=goal, result_kind=result_kind,
+                                        procedure=procedure, run=run, output=output, checks=checks, by_app=by_app)
+
+    def procedure_examples(self, *, scope=None, scope_mode=None, goal="", result_kind=None, limit=20) -> dict:
+        return _examples.procedure_examples(self, scope=scope, scope_mode=scope_mode, goal=goal, result_kind=result_kind, limit=limit)
 
     def around(self, uri, depth=1, *, scope=None, as_of=None) -> dict:
         uri, scope, valid = reference(uri).uri, scope_values(scope), instant(as_of)

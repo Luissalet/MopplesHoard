@@ -7,3 +7,7 @@ Mopple expone su memoria central por la API de almacenamiento y el catálogo MCP
 `mopple_link_revision` recibe un ámbito, un `request_id`, un origen y un resultado con `uri`, `revision` y un `locator` opcional. Admite `derived_from`, `cites` y `supersedes`. Un reintento con la misma operación conserva la arista. `mopple_derivatives` consulta sus relaciones entrantes o salientes y pagina por cursor. Las rutas HTTP equivalentes son `POST /api/store/link_revision` y `POST /api/store/derivatives`.
 
 La ficha muestra y permite registrar estas relaciones. Los enlaces conservan la revisión y el localizador. El contenido archivado de una revisión depende de la aplicación que la produjo.
+
+## Ejemplos de procedimientos
+
+`mopple_record_procedure_example` registra una ejecución con objetivo, tipo de resultado, tres referencias (`procedure`, `run`, `output`), ámbito y las comprobaciones comunicadas por quien ejecutó el procedimiento. Cada comprobación contiene `key`, `field`, `op`, `expected` y `passed`. `mopple_procedure_examples` recupera ejecuciones que traen al menos una comprobación y todas la han superado. Las rutas HTTP equivalentes son `POST /api/store/record_procedure_example` y `POST /api/store/procedure_examples`. La pestaña «Ejemplos de ejecución» de Skills permite buscarlas y abrir sus referencias.

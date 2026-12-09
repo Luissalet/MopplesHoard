@@ -8,7 +8,7 @@ Text = Annotated[str, Field(min_length=1)]
 Limit = Annotated[int, Field(ge=1, le=100)]
 
 
-from ..store._revision_contract import DerivativeFields, RevisionLinkFields
+from ..store._revision_contract import DerivativeFields, ProcedureExampleFields, ProcedureSearchFields, RevisionLinkFields
 
 
 class Arguments(BaseModel):
@@ -108,6 +108,10 @@ class ReadScope(Scoped):
     scope_mode: Literal["all", "sphere", "project"] | None = Field(
         default=None, description="All scopes, a whole sphere, or one project across its worlds. "
                                   "Leave out for an exact (sphere, project, world) match.")
+
+
+class ProcedureSearch(ReadScope, ProcedureSearchFields):
+    pass
 
 
 class Recall(ReadScope):
@@ -242,6 +246,10 @@ class RevisionLink(Scoped, RevisionLinkFields):
 
 
 class Derivatives(Scoped, DerivativeFields):
+    pass
+
+
+class ProcedureExample(Scoped, ProcedureExampleFields):
     pass
 
 

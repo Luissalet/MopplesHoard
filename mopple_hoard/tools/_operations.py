@@ -137,6 +137,20 @@ def derivatives(context, args):
     return {"ok": True, **context.store.derivatives(**args.model_dump())}
 
 
+def record_procedure_example(context, args):
+    from ..store import IdempotencyConflict
+    from ._caller import caller
+
+    try:
+        return {"ok": True, **context.store.record_procedure_example(**args.model_dump(), by_app=caller.get() or None)}
+    except IdempotencyConflict as exc:
+        return {"ok": False, "kind": "request_mismatch", "error": str(exc)}
+
+
+def procedure_examples(context, args):
+    return {"ok": True, **context.store.procedure_examples(**args.model_dump())}
+
+
 def around(context, args):
     return {"ok": True, **context.store.around(**args.model_dump())}
 

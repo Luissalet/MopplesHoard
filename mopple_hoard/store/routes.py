@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import IdempotencyConflict, Store, SubstringIndexNotReady, open_store
 
-from ._revision_contract import DerivativeFields, RevisionLinkFields
+from ._revision_contract import DerivativeFields, ProcedureExampleFields, ProcedureSearchFields, RevisionLinkFields
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 Sphere = Literal["personal", "work", "freelance"]
@@ -65,6 +65,10 @@ def _query_scope(sphere, project, world):
     return Scope(sphere=sphere or "personal", project=project, world=world)
 
 
+class ProcedureSearch(ReadScope, ProcedureSearchFields):
+    pass
+
+
 class ItemRead(ReadScope):
     uri: str
     as_of: str | None = None
@@ -89,6 +93,10 @@ class RevisionLink(Scoped, RevisionLinkFields):
 
 
 class Derivatives(Scoped, DerivativeFields):
+    pass
+
+
+class ProcedureExample(Scoped, ProcedureExampleFields):
     pass
 
 
@@ -268,6 +276,16 @@ def link_revision(payload: RevisionLink, store: StoreDependency):
 @router.post("/derivatives")
 def derivatives(payload: Derivatives, store: StoreDependency):
     return _call(store.derivatives, payload)
+
+
+@router.post("/record_procedure_example")
+def record_procedure_example(payload: ProcedureExample, store: StoreDependency):
+    return _call(store.record_procedure_example, payload)
+
+
+@router.post("/procedure_examples")
+def procedure_examples(payload: ProcedureSearch, store: StoreDependency):
+    return _call(store.procedure_examples, payload)
 
 
 @router.post("/around")

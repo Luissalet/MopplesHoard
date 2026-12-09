@@ -35,3 +35,28 @@ def test_revision_links_keep_old_citations_and_scope(tmp_path):
         assert next_page["next_cursor"] is None
         reverse = post("derivatives", scope=SCOPE, source=RESULT, direction="incoming")
         assert reverse["items"][0]["source"] == SOURCE
+
+
+def test_procedure_examples_find_checked_runs(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        save = {
+            "goal": "Check lighthouse beam",
+            "result_kind": "chart",
+            "scope": SCOPE,
+            "procedure": {"uri": "hoard://demo/skill/lighthouse", "revision": "2"},
+            "run": {"uri": "hoard://demo/run/lighthouse", "revision": "1"},
+            "output": RESULT,
+            "checks": [{"key": "beam-visible", "field": "/beams", "op": "gte", "expected": 1, "passed": True}],
+        }
+        added = client.post("/api/store/record_procedure_example", json={**save, "request_id": "run-1"})
+        assert added.status_code == 200 and added.json()["verified"]
+        failed = {**save, "run": {**save["run"], "revision": "2"},
+                  "checks": [{**save["checks"][0], "passed": False}]}
+        assert not client.post("/api/store/record_procedure_example", json={**failed, "request_id": "run-2"}).json()["verified"]
+        found = client.post("/api/store/procedure_examples", json={
+            "scope": SCOPE, "goal": "lighthouse beam", "result_kind": "chart",
+        })
+        assert found.status_code == 200, found.text
+        assert [(row["run"], row["checks"]) for row in found.json()["items"]] == [({**save["run"], "locator": None}, save["checks"])]
+        assert client.post("/api/store/procedure_examples", json={"scope": {"sphere": "personal"}}).json() == {"items": []}
+        assert len(client.post("/api/store/procedure_examples", json={"scope_mode": "all"}).json()["items"]) == 1
