@@ -117,6 +117,11 @@ export interface RecallHit {
   /** The fragment cited, in passage mode; empty for an item without fragments. */
   chunkUri: string;
   alsoIn: AlsoIn[];
+  /** The item's dates (a passage's document's); empty when the answer has none (classic recall). */
+  validFrom: string;
+  recordedFrom: string;
+  /** The scope of the item, when the store sends it. */
+  scope: Scope | null;
 }
 
 export interface RecallResult {
@@ -190,6 +195,9 @@ export function recallFrom(raw: unknown): RecallResult {
         why: obj(o.why),
         chunkUri: s(o.chunk_uri),
         alsoIn: alsoInFrom(o.also_in),
+        validFrom: s(o.valid_from),
+        recordedFrom: s(o.recorded_from),
+        scope: scopeFrom(o.scope),
       };
     }),
     mode: s(r.mode),
@@ -346,4 +354,255 @@ export async function loadHealth(signal?: AbortSignal): Promise<Health> {
 export function appOf(uri: string): string {
   const m = /^hoard:\/\/([^/]+)\//.exec(uri);
   return m ? m[1] : '';
+}
+
+/** A scope as the store writes it (`project`/`world` null when empty), or null when there is none. */
+export function scopeFrom(raw: unknown): Scope | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = obj(raw);
+  const sphere = (['personal', 'work', 'freelance'] as Sphere[]).includes(o.sphere as Sphere) ? (o.sphere as Sphere) : 'personal';
+  return { sphere, project: s(o.project) || null, world: s(o.world) || null };
+}
+
+const DEFAULT_SCOPE: Scope = { sphere: 'personal', project: null, world: null };
+
+/** The query string of a scope (empty parts left out). */
+function scopeParams(scope: Scope | null | undefined, params = new URLSearchParams()): URLSearchParams {
+  const sc = scope ?? DEFAULT_SCOPE;
+  if (sc.sphere !== 'personal') params.set('sphere', sc.sphere);
+  if (sc.project) params.set('project', sc.project);
+  if (sc.world) params.set('world', sc.world);
+  return params;
+}
+
+/** The address of an item's page in this app: `/item?uri=…` (+ locator and scope when given). */
+export function itemHref(uri: string, scope?: Scope | null, locator?: string | null): string {
+  const params = new URLSearchParams({ uri });
+  if (locator) params.set('locator', locator);
+  scopeParams(scope, params);
+  return `/item?${params.toString()}`;
+}
+
+/** The scope named in an item page's query string. */
+export function scopeOfParams(params: URLSearchParams): Scope {
+  const sphere = params.get('sphere');
+  return {
+    sphere: sphere === 'work' || sphere === 'freelance' ? sphere : 'personal',
+    project: params.get('project') || null,
+    world: params.get('world') || null,
+  };
+}
+
+// ---- recent ------------------------------------------------------------------------------------------------------
+
+export type GroupBy = 'day' | 'app' | 'kind' | 'none';
+export type Change = 'new' | 'changed';
+
+export interface RecentQuery {
+  scope: Scope;
+  /** A duration back from now (`7d`, `24h`) or an ISO date; empty for no lower bound. */
+  since: string;
+  apps: string[];
+  kinds: string[];
+  includeOperational: boolean;
+  groupBy: GroupBy;
+  limit: number;
+  offset: number;
+  /** Minutes east of UTC for the days (the browser's own by default). */
+  tzOffsetMinutes?: number;
+}
+
+/** The short card of one item: what a link to it needs. */
+export interface ItemCard {
+  uri: string;
+  title: string;
+  kind: string;
+  app: string;
+  byApp: string;
+  scope: Scope;
+  validFrom: string;
+  validTo: string;
+  recordedFrom: string;
+  createdAt: string;
+  change: Change;
+  group: string;
+}
+
+export interface RecentGroup {
+  key: string;
+  count: number;
+}
+
+export interface RecentResult {
+  items: ItemCard[];
+  total: number | null;
+  hasMore: boolean;
+  offset: number;
+  groupBy: GroupBy;
+  groups: RecentGroup[];
+  facets: { app: Record<string, number>; kind: Record<string, number>; day: Record<string, number> };
+  excludedKinds: string[];
+  since: string;
+}
+
+export function cardFrom(raw: unknown): ItemCard {
+  const o = obj(raw);
+  return {
+    uri: s(o.uri),
+    title: s(o.title) || s(o.uri),
+    kind: s(o.kind),
+    app: s(o.app) || appOf(s(o.uri)),
+    byApp: s(o.by_app),
+    scope: scopeFrom(o.scope) ?? DEFAULT_SCOPE,
+    validFrom: s(o.valid_from),
+    validTo: s(o.valid_to),
+    recordedFrom: s(o.recorded_from),
+    createdAt: s(o.created_at),
+    change: o.change === 'changed' ? 'changed' : 'new',
+    group: s(o.group),
+  };
+}
+
+const counts = (v: unknown): Record<string, number> =>
+  Object.fromEntries(Object.entries(obj(v)).filter(([, n]) => typeof n === 'number')) as Record<string, number>;
+
+export function recentFrom(raw: unknown): RecentResult {
+  const r = obj(raw);
+  const facets = obj(r.facets);
+  const groupBy = (['day', 'app', 'kind', 'none'] as GroupBy[]).includes(r.group_by as GroupBy) ? (r.group_by as GroupBy) : 'day';
+  return {
+    items: (Array.isArray(r.items) ? r.items : []).map(cardFrom),
+    total: typeof r.total === 'number' ? r.total : null,
+    hasMore: r.has_more === true,
+    offset: typeof r.offset === 'number' ? r.offset : 0,
+    groupBy,
+    groups: (Array.isArray(r.groups) ? r.groups : [])
+      .map((g) => ({ key: s(obj(g).key), count: typeof obj(g).count === 'number' ? (obj(g).count as number) : 0 }))
+      .filter((g) => g.key),
+    facets: { app: counts(facets.app), kind: counts(facets.kind), day: counts(facets.day) },
+    excludedKinds: words(r.excluded_kinds),
+    since: s(r.since),
+  };
+}
+
+export function recentBody(q: RecentQuery): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    scope: q.scope,
+    limit: q.limit,
+    offset: q.offset,
+    group_by: q.groupBy,
+    tz_offset_minutes: q.tzOffsetMinutes ?? -new Date().getTimezoneOffset(),
+  };
+  if (q.since) body.since = q.since;
+  if (q.apps.length) body.source_app = q.apps.length === 1 ? q.apps[0] : q.apps;
+  if (q.kinds.length) body.kinds = q.kinds;
+  if (q.includeOperational) body.include_operational = true;
+  return body;
+}
+
+/** `POST /api/store/recent`: what was recorded last, without a query. */
+export async function loadRecent(q: RecentQuery): Promise<RecentResult> {
+  return recentFrom(await postJson<unknown>('/api/store/recent', recentBody(q)));
+}
+
+// ---- the item page -----------------------------------------------------------------------------------------------
+
+export interface Fragment {
+  uri: string;
+  ordinal: number;
+  locator: string;
+  text: string;
+}
+
+export interface ItemLink {
+  uri: string;
+  rel: string;
+  title: string;
+  kind: string;
+  app: string;
+  external: boolean;
+}
+
+export interface ItemPage {
+  card: ItemCard;
+  text: string;
+  meta: Record<string, unknown>;
+  source: unknown;
+  revision: string;
+  fragments: Fragment[];
+  fragmentCount: number;
+  outgoing: ItemLink[];
+  incoming: ItemLink[];
+  factCount: number;
+}
+
+function linksFrom(v: unknown): ItemLink[] {
+  return (Array.isArray(v) ? v : []).map((entry) => {
+    const o = obj(entry);
+    return { uri: s(o.uri), rel: s(o.rel), title: s(o.title) || s(o.uri), kind: s(o.kind), app: s(o.app), external: o.external === true };
+  });
+}
+
+export function itemPageFrom(raw: unknown): ItemPage {
+  const r = obj(raw);
+  const item = obj(r.item);
+  const links = obj(r.links);
+  const fragments = (Array.isArray(r.chunks) ? r.chunks : []).map((c) => {
+    const o = obj(c);
+    return { uri: s(o.uri), ordinal: typeof o.ordinal === 'number' ? o.ordinal : 0, locator: s(o.locator), text: s(o.text) };
+  });
+  return {
+    card: cardFrom(item),
+    text: s(item.text),
+    meta: obj(item.meta),
+    source: item.source ?? null,
+    revision: s(r.revision),
+    fragments,
+    fragmentCount: typeof r.chunk_count === 'number' ? r.chunk_count : fragments.length,
+    outgoing: linksFrom(links.outgoing),
+    incoming: linksFrom(links.incoming),
+    factCount: typeof r.fact_count === 'number' ? r.fact_count : 0,
+  };
+}
+
+/** `GET /api/store/item_page`: the item in that scope, or null when it is not visible there (404). */
+export async function loadItemPage(uri: string, scope: Scope, signal?: AbortSignal): Promise<ItemPage | null> {
+  const params = scopeParams(scope, new URLSearchParams({ uri }));
+  try {
+    return itemPageFrom(await getJson<unknown>(`/api/store/item_page?${params.toString()}`, signal));
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+/** Where the app that owns a URI opens it, as the hub says (through `GET /api/store/open`). */
+export interface OpenTarget {
+  ok: boolean;
+  url: string;
+  app: string;
+  appName: string;
+  exact: boolean;
+  state: string;
+  reason: string;
+}
+
+export function openTargetFrom(raw: unknown): OpenTarget {
+  const o = obj(raw);
+  const url = s(o.url);
+  return {
+    ok: o.ok === true && /^https?:\/\//.test(url),
+    url,
+    app: s(o.app),
+    appName: s(o.app_name),
+    exact: o.exact === true,
+    state: s(o.state),
+    reason: s(o.reason),
+  };
+}
+
+export async function resolveOpen(uri: string, locator?: string | null, signal?: AbortSignal): Promise<OpenTarget> {
+  const params = new URLSearchParams({ uri });
+  if (locator) params.set('locator', locator);
+  return openTargetFrom(await getJson<unknown>(`/api/store/open?${params.toString()}`, signal));
 }

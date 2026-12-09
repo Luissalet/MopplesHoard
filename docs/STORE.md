@@ -309,6 +309,129 @@ documents and passages read the snippets of a prefix query once per batch of 500
 took up to 6 s; for passages the p95 at `limit` 500 went from 4.2 to 5.1 s down to 0.7 to 1.2 s, with the same
 answers in all 641 cases of `bench compare`).
 
+## Recall: dates, several apps, facets and matched words
+
+Four more optional arguments of `recall_details`, `POST /api/store/recall` and `mopple_recall`. None changes an
+answer that does not name it, and `tests/store/test_recall_equivalence.py` still checks the classic answer whole.
+
+| Argument | Values | Meaning |
+|---|---|---|
+| `dates` | `true` / `false` | `valid_from`, `valid_to` and `recorded_from` on each hit (the item's; a passage's document's). The paged answer has them unless `false`; the classic answer only with `true` |
+| `source_app` | an app or a list of up to 50 | hits of any of these origin apps (`IN`); `total` stays exact and `freshness` covers each app named |
+| `facets` | list of `"origin_app"`, `"kind"` | exact counts of the whole list (the set `total` counts) by each: `facets: {origin_app: {app: n}, kind: {kind: n}}`, most first. Naming it gives the paged answer |
+| `matched_terms` | `true` / `false` | on each hit `matched_terms` (the words of the query found in the text it cites) and `matched_words` (the words of that text they matched), in both answers |
+
+Why `dates` is opt-in for the classic answer: the equivalence test fixes a digest of the whole classic answer, and
+apps that read it may compare answers; every hit is built with its dates and `recall_details` takes them out unless
+the answer asks for them. They come from the item row the hit already reads: no extra query. Measured on a copy of
+the synthetic store (95,000 items, 10 queries, `bench record` with and without `--dates`): the same hits and order
+in all 60 cases, p50 per case within the noise of the machine (documents 10/50/100: 0.135/0.265/0.258 s without,
+0.183/0.253/0.252 s with; passages 0.263/0.305/0.331 s without, 0.240/0.212/0.290 s with).
+
+`facets` runs one aggregation (`json_each` over the uris of the list, joined to `items`, `GROUP BY origin_app,
+kind`), never one query per value. A passage counts for its document's app and kind, so the counts add up to
+`total` in both granularities (with `per_document`, a document counts for the passages it gives). Cost on the
+same store, `limit` 50, ten queries of 0 to 74,000 hits, p50 without and with `facets`: documents `text` 0.378 /
+0.424 s, documents `any` 0.370 / 0.467 s, passages `text` 0.364 / 0.513 s, passages `any` 0.605 / 0.678 s: the
+aggregation costs about 1 to 2 microseconds per hit of the list, so the queries that match half the store pay it.
+
+`matched_terms` reads, for the page only, the items and cited fragments in two queries and compares their words
+with the words looked for (`terms.used`) the way the text index does (no case, no accents): whole words, the start
+of a word for the words of `terms.prefixed`, a part of a word with `match: substring`. With `with_title` the
+document's title counts too. A hit found only by meaning or by a link has empty lists. Cost: +0.03 to +0.12 s p50
+at `limit` 50. A highlighter should mark `matched_words` in the snippet (and the cited text), which already holds the
+plural, prefix or substring forms.
+
+## Recent: what was recorded last, without a query
+
+`s.recent(since=None, *, scope=None, source_app=None, kinds=None, include_operational=False, as_of=None,
+until=None, limit=50, offset=0, group_by="none", tz_offset_minutes=0, counts=True, order_by="recorded_from",
+freshness=False)`, `POST /api/store/recent` (same arguments as JSON), `GET /api/store/recent` (query parameters;
+`source_app` and `kinds` repeat) and the tool `mopple_recent`.
+
+- `since`: an ISO date or timestamp, or a duration back from now: `30m`, `12h`, `7d`, `2w` or ISO 8601 `P7D`,
+  `PT12H`. None: no lower bound. `until`: an ISO timestamp.
+- One scope only (`scope`, default personal), as recall: another scope is never mixed in. The items listed are
+  the ones visible at `as_of` (now by default): not silenced, valid then.
+- `source_app`: an app or a list; `kinds`: only these kinds.
+- Left out unless `include_operational` (or named in `kinds`): `brain-record`, `migration-record`, `migration`,
+  `history` (row-for-row copies importers keep for the way back, the store's `RAW_KINDS`), `refresh-status` (one
+  item per import source, rewritten on every refresh) and `vault-trash-file` (files moved to the vault's trash).
+  The list is `_recent.OPERATIONAL_KINDS` and the answer repeats it in `excluded_kinds`.
+- `order_by`: `recorded_from` (default: when the memory wrote it, read from the index) or `valid_from` (when it
+  holds; the window is sorted).
+- `group_by`: `none` (default: a flat list), `day`, `app` or `kind`. Each item gets `group`, and `groups` lists
+  `{key, count}` (days newest first, apps and kinds most items first). Days are dates after `tz_offset_minutes`
+  (minutes east of UTC; the interface sends the browser's).
+- `counts` (default true) adds `total`, `has_more` and `facets: {app, kind, day}` for the whole window; false
+  reads only the page (`total: null`, `has_more` still exact).
+- `freshness: true` adds the `freshness` block of recall (per app: `last_recorded` in the scope and its imports)
+  for the apps named in `source_app`, or for every app with items in the scope.
+
+Answer: `{items, total, has_more, offset, limit, group_by, order_by, groups, facets, excluded_kinds, since, until,
+as_of, scope, source_app, kinds, tz_offset_minutes[, freshness]}` (the tool adds `ok`). Each item: `uri`, `title`,
+`kind`, `app` (its `origin_app`), `by_app`, `scope`, `valid_from`, `valid_to`, `recorded_from`, `created_at`,
+`change` and, when grouped, `group`. `change` is `new` when the item was written once (`created_at ==
+recorded_from`; the store keeps the first write's `created_at`) and `changed` when it was written again later.
+Importers skip unchanged records, so a refresh that finds nothing new changes nothing here.
+
+The Hub's «Today» page calls `mopple_recent {limit: 40, order_by: "recorded_from"}` (and may add `since`,
+`source_app`, `scope`) and reads a flat `items` with `uri`, `title`, `kind`, `by_app`, `recorded_from`.
+
+How it reads: the apps are found by skipping through `items_origin_recorded` (`origin_app, sphere, project, world,
+recorded_from`) one app at a time; each app's items of the window are walked newest first from that index, and the
+apps are merged lazily, so a page reads only its own rows. The counts read every row of the window (kind,
+silencing and validity are not in the index): their cost grows with the window. Measured with
+`python -m mopple_hoard.store.bench recent` on a copy of the synthetic store (95,000 items of one app, all
+recorded the same day, so every window below holds them all): the newest 50 without counts 1 to 2 ms (all time or 7 days); with
+counts of all 95,000 items 0.09 to 0.10 s (also at offset 1,000, by app or by kind) (0.12 s for a page of 500, 0.14 s with a kinds filter or with the operational kinds, which read rows the
+index cannot skip); an empty window 1 ms; the short cards of 100 URIs 3 ms.
+
+## Short cards by URI and the item page
+
+`s.get_many(uris, *, scope=None, as_of=None, include_silenced=False)`, `POST /api/store/get_many {uris, scope,
+as_of, include_silenced}`, `GET /api/store/cards?uri=…&uri=…&sphere=…` and the tool `mopple_get` (`uri` or
+`uris`, 1 to 100) read the short card of each URI in one query: `{items: [card], missing: [uri]}`, both in the
+order asked. A card has the fields of a `recent` item plus `silenced`. An item of another scope, silenced (unless
+`include_silenced`), not valid at `as_of` or unknown is listed in `missing`, the same answer for all of them.
+`mopple_where` stays as it was.
+
+`s.item_page(uri, *, scope=None, as_of=None)` and `GET /api/store/item_page?uri=&sphere=&project=&world=&as_of=`
+(404 when the item is not visible in that scope) give what the item page shows: `item` (the stored item with
+`meta`, `text`, `source`, `app`, `change`), `revision` (documents), `chunks` (the first 500 fragments in order:
+`uri`, `ordinal`, `locator`, `text`) with `chunk_count`, `links: {outgoing, incoming}` (the edges of the scope
+valid now; each `{uri, rel, title, kind, app, external, valid_from, valid_to}`; an end that is an item of another
+scope, silenced or out of its time is left out, one the memory does not hold is `external`) and `fact_count`.
+
+`GET /api/store/open?uri=&locator=` asks the Hub where the app that owns the URI opens it (`GET /api/open` of the
+Hub, with Mopple's token: the Hub refuses browser calls from other origins) and answers `{ok: true, url, via:
+"hub", app, app_name, state, action, exact, locator_used, reason, note}` or `{ok: false, reason}` (`hub_down`,
+`bad_uri`, the Hub's error, ...). It never raises. The other apps do the same with `fam_related.open_target` of
+the family package; the copy vendored here predates it, so `store/_open.py` makes the same call with the package's
+hub client.
+
+## The item page as the family's address for any item
+
+The interface has a page for every item the memory holds: `/item?uri=<uri>[&locator=<locator>][&sphere=…&project=…
+&world=…]` (see README, "Interface"). Mopple declares it in `faustus-plugin.json` → `x-family.open` for its own
+URIs (`entity`, `skill`, `refresh`, `chunk`, `memory`, any `hoard://mopple/...`):
+
+```json
+"open": [
+  {"uri": "hoard://mopple/{kind}/{rest*}", "path": "/item?uri={uri}&locator={locator}"},
+  {"uri": "hoard://mopple/{kind}/{rest*}", "path": "/item?uri={uri}"}
+]
+```
+
+The Hub's contract lets an app declare patterns only for its own URIs, so the page cannot be declared for other
+apps' URIs. How the Hub could use it as the fallback for **any** `hoard://…` (a proposal; nothing in the Hub is
+changed by this): when `GET /api/open` resolves a URI to `exact: false` (`reason: no_pattern` or `no_match`) and
+Mopple is running, it can offer, next to the owning app's home page, Mopple's page for the item:
+`<mopple url>` + `x-family.item_page.path` with `{uri}` and `{locator}` percent-encoded as in `path` (an entry
+whose path uses `{locator}` without a locator drops `&locator=`). The page asks the memory in the personal scope
+unless the address names one; an item of another scope shows a scope picker instead of its content, so the
+fallback never shows anything across scopes.
+
 ## HTTP API
 
 Mount `mopple_hoard.store.routes.router` in FastAPI. It uses `app.state.store` when supplied. Otherwise it
@@ -317,10 +440,11 @@ opens the data directory from `app.state.settings.data_dir`, `app.state.data_dir
 
 `POST /api/store/<operation>` accepts the Python arguments as a JSON object. The operations are
 `put_item`, `get_item`, `silence`, `restore`, `link`, `around`, `put_fact`, `facts`,
-`add_document`, `recall` and `log_usage`. The response is the Python result as JSON. For `recall`
+`add_document`, `recall`, `recent`, `get_many` and `log_usage`. The response is the Python result as JSON. For `recall`
 it is the `recall_details` object (503 while the substring index is being built, see above);
 `GET /api/store/substring_index` reads that index's state and `POST` starts its build. Reads also have
-`GET /api/store/item`, `/around` and `/facts`
+`GET /api/store/item`, `/around`, `/facts`, `/recent`, `/cards` and `/item_page`, and `GET /api/store/open`
+relays the Hub's resolution of a URI (sections above),
 with `sphere`, `project` and `world` query parameters. Write operations accept the `Idempotency-Key`
 header or the JSON argument `idempotency_key`. Conflicting keys return HTTP 409 and invalid input returns
 HTTP 422.

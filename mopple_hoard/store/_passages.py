@@ -13,7 +13,7 @@ import re
 from ..hoard_link.docs.vecmath import rrf, topk, unpack_vec
 
 from . import _vector_index
-from ._recall import _TERMS, TRUST_PRIOR, TRUST_SPAN, VECTOR_FLOOR, VECTOR_RATIO, _decay, _filters, _trust
+from ._recall import _TERMS, TRUST_PRIOR, dates, TRUST_SPAN, VECTOR_FLOOR, VECTOR_RATIO, _decay, _filters, _trust
 # The snippets of passages are read as those of documents: one text query per batch of rows when the query has a
 # prefix (``word*``), which otherwise SQLite runs once per row.
 from ._recall import _snippets
@@ -193,7 +193,7 @@ def _hit(conn, key, chunk, group, rows, sources, lexical, dense, query_vector, m
         "chunk_uri": chunk_uri or None,
         "source": citation["source"], "by_app": citation["by_app"],
         "locator": chunk["locator"] if chunk else None,
-        "snippet": text[:240] or item["title"], "score": group["score"], "also_in": also_in,
+        "snippet": text[:240] or item["title"], "score": group["score"], "also_in": also_in, **dates(item),
         "why": {"mode": mode, "vector_status": status, "signals": signals,
                 "trust": round(trust[uri]["value"], 3), "weight": round(weights[uri], 4)},
     }

@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { Link } from 'react-router';
 import { Button, EmptyState, Skeleton } from '../components';
 import {
   appOf,
   buildSubstringIndex,
+  itemHref,
   loadSubstringIndex,
   parseMetaFilter,
   parsePrefixes,
@@ -24,7 +26,8 @@ import {
   type Terms,
 } from '../adapters/mopple';
 import { readableLocator } from '../lib/locator';
-import { parseStamp, relativeTime } from '../lib/time';
+import { absoluteTime, parseStamp, relativeTime } from '../lib/time';
+import './item.css';
 import { t, tn } from '../i18n';
 import './library.css';
 
@@ -169,15 +172,35 @@ function AlsoIn({ hit }: { hit: RecallHit }) {
   );
 }
 
+/** When the hit holds (its valid-from date), relative, with both dates in the tooltip. */
+export function HitDate({ hit }: { hit: RecallHit }) {
+  const stamp = hit.validFrom || hit.recordedFrom;
+  if (!stamp) return null;
+  const title = [
+    hit.validFrom && `${t('Valid from')}: ${absoluteTime(hit.validFrom)}`,
+    hit.recordedFrom && `${t('Recorded')}: ${absoluteTime(hit.recordedFrom)}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return (
+    <time className="fs-muted mp-hit__when" dateTime={stamp} title={title} data-testid="library-hit-date">
+      {relativeTime(stamp)}
+    </time>
+  );
+}
+
 function Hit({ hit, passages }: { hit: RecallHit; passages: boolean }) {
   const locator = readableLocator(hit.locator);
   const why = whyText(hit.why);
   return (
     <li className="mp-hit hoard-card" data-testid="library-hit" data-granularity={passages ? 'passage' : 'document'}>
       <div className="mp-hit__head">
-        <strong>{hit.title}</strong>
+        <Link to={itemHref(hit.uri, hit.scope, hit.locator)} className="mp-hit__title" data-testid="library-hit-link">
+          {hit.title}
+        </Link>
         <span className="fs-chip">{t(hit.kind)}</span>
         <span className="fs-muted">{hit.byApp || appOf(hit.uri)}</span>
+        <HitDate hit={hit} />
       </div>
       {passages ? (
         <>

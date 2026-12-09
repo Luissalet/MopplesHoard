@@ -2,6 +2,11 @@
 
     python -m mopple_hoard.store.bench record DATA_DIR OUT.json --queries QUERIES.txt [--vectors VECTORS.json]
     python -m mopple_hoard.store.bench compare BEFORE.json AFTER.json
+    python -m mopple_hoard.store.bench recent DATA_DIR [--repeat 5]
+
+``recent`` times the feed without a query (``Store.recent``) on the cases of ``RECENT_CASES`` and the short cards of
+100 URIs (``Store.get_many``). ``record --dates`` asks the classic recall for the dates of each hit, to compare its
+time with a run without them.
 
 ``record`` runs every query (one per line) with no filter, with ``--app``/``--kinds`` and in each ``--scope`` given,
 for both granularities and limits 10, 50 and 100, at one fixed valid time, and writes for each case the hit uris in
@@ -88,7 +93,8 @@ def record(args) -> dict:
             for name, kw in filters.items():
                 for query in queries:
                     start = time.perf_counter()
-                    answer = store.recall_details(query, limit=limit, as_of=args.as_of, granularity=granularity, **kw)
+                    answer = store.recall_details(query, limit=limit, as_of=args.as_of, granularity=granularity,
+                                                  **({"dates": True} if args.dates else {}), **kw)
                     took = time.perf_counter() - start
                     seconds.setdefault(f"{granularity}|{limit}", []).append(took)
                     cases[f"{granularity}|{limit}|{name}|{query}"] = {
@@ -140,6 +146,44 @@ def record(args) -> dict:
     return timing
 
 
+#: The feed cases ``recent`` times: (name, arguments of ``Store.recent``).
+RECENT_CASES = (
+    ("page 50, all time", {}),
+    ("page 50, all time, no counts", {"counts": False}),
+    ("page 50, 1h", {"since": "1h"}),
+    ("page 50, 1d", {"since": "1d"}),
+    ("page 50, 7d, by app", {"since": "7d", "group_by": "app"}),
+    ("page 50, 7d, by kind", {"since": "7d", "group_by": "kind"}),
+    ("page 50 at offset 1000, 7d", {"since": "7d", "offset": 1000}),
+    ("page 500, 7d", {"since": "7d", "limit": 500}),
+    ("page 50, 7d, no counts", {"since": "7d", "counts": False}),
+    ("page 50, 7d, kinds=document", {"since": "7d", "kinds": ["document"]}),
+    ("page 50, 7d, operational too", {"since": "7d", "include_operational": True}),
+)
+
+
+def recent(args) -> dict:
+    """Time ``Store.recent`` (the feed without a query) on each of ``RECENT_CASES``; prints totals and times."""
+    store = open_store(args.data_dir)
+    timing = {}
+    for name, kw in RECENT_CASES:
+        seconds = []
+        for _ in range(args.repeat):
+            start = time.perf_counter()
+            answer = store.recent(**kw)
+            seconds.append(time.perf_counter() - start)
+        timing[f"{name} (total {answer['total']}, {len(answer['items'])} items)"] = _percentiles(seconds)
+    for name, kw in (("cards of 100 uris", {}),):
+        uris = [item["uri"] for item in store.recent(limit=100, counts=False)["items"]]
+        seconds = []
+        for _ in range(args.repeat):
+            start = time.perf_counter()
+            store.get_many(uris, **kw)
+            seconds.append(time.perf_counter() - start)
+        timing[name] = _percentiles(seconds)
+    return timing
+
+
 def compare(args) -> int:
     before, after = (json.loads(Path(path).read_text(encoding="utf-8")) for path in (args.before, args.after))
     if before["cases"].keys() != after["cases"].keys():
@@ -173,12 +217,20 @@ def main(argv=None) -> int:
                      help="also build the substring index and time the search options (phrase, prefix, substring, "
                           "with_title, meta, locator prefixes, order_by) at limits 100 and 500")
     run.add_argument("--skip-classic", action="store_true", help="do not time the classic recall")
+    run.add_argument("--dates", action="store_true", help="ask the classic recall for the dates of each hit")
+    feed = commands.add_parser("recent")
+    feed.add_argument("data_dir")
+    feed.add_argument("--repeat", type=int, default=5)
     check = commands.add_parser("compare")
     check.add_argument("before")
     check.add_argument("after")
     args = parser.parse_args(argv)
     if args.command == "record":
         for key, value in record(args).items():
+            print(key, value)
+        return 0
+    if args.command == "recent":
+        for key, value in recent(args).items():
             print(key, value)
         return 0
     return compare(args)

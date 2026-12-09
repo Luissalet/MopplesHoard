@@ -11,6 +11,8 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ._meta import short_meta
+
 
 APP = "links"
 SCOPE = {"sphere": "personal", "project": None, "world": None}
@@ -193,10 +195,10 @@ def _link_writes(root, row, children, report):
     source = {"uri": link_uri, "table": "links", "url": row["url"], "url_original": row["url_original"],
               "capture": row["source"], "saved_at": creation, "fetched_at": row["fetched_at"]}
     article = row["content_text"]
-    link_meta = {key: row[key] for key in ("site", "description", "excerpt", "byline", "lang",
-                                          "word_count", "kind", "notes")}
+    # Metadata holds short fields to filter and sort by: the article, description and notes are already the item's
+    # text and the article's fragments, so they are not copied here; an excerpt stays only while it is short.
+    link_meta = short_meta({key: row[key] for key in ("site", "excerpt", "byline", "lang", "word_count", "kind")})
     link_meta["tags"] = json.loads(row["tags"])
-    link_meta["content_text"] = article
     # Links lists everything by the link's saved date; each item, document and digest carries it.
     order = {"link_id": identifier, "saved_at": _iso(creation)}
     link_meta.update(order)
@@ -207,7 +209,8 @@ def _link_writes(root, row, children, report):
         uri = _uri("highlight", highlight["id"])
         created_at = highlight["created_at"]
         evidence = {**source, "uri": uri, "link_uri": link_uri, "table": "highlights", "created_at": created_at}
-        meta = {**{key: highlight[key] for key in ("link_id", "text", "note")}, **order}
+        # The highlight's text and note are its item text.
+        meta = {"link_id": highlight["link_id"], **order}
         yield _item(uri, "highlight", f"{title} · Highlight", _text(highlight["text"], highlight["note"]),
                     evidence, created_at, meta)
         yield _edge(uri, link_uri, "highlight_of", created_at)
@@ -294,9 +297,15 @@ def _digest_writes(root, identifier, link, children, source, report, order):
     uri = _uri("digest", identifier)
     origin = {**source, "uri": uri, "link_uri": source["uri"], "table": "link_digest" if ready else "link_media",
               "materialized_at": created}
-    meta = {"link_digest": legacy_job, "link_media": media, "segments": segments, "frames": frames,
-            "sounds": sounds, "visual": visual, "model": model, "layers": layers, **order,
-            "finished_at": _iso(created)}
+    # The transcript, segments, sounds, screen text and layers are the digest document's fragments (the full layer is
+    # their concatenation): metadata keeps the job, the media's short fields, the frame references and the model
+    # without long text, and the names of the layers.
+    meta = short_meta({"link_digest": legacy_job, "link_media": {k: v for k, v in media.items() if k != "transcript_text"},
+                       "frames": frames, "visual": [{k: v for k, v in row.items() if k not in ("ocr", "caption")}
+                                                    for row in visual],
+                       "model": model, "layers": sorted(layers), **order, "finished_at": _iso(created),
+                       "counts": {"segments": len(segments), "sounds": len(sounds), "frames": len(frames),
+                                  "visual": len(visual)}})
     yield _item(uri, "digest", title, _text(layers.get("card"), layers.get("index")),
                 origin, created, meta)
     yield _edge(uri, source["uri"], "digest_of", created)

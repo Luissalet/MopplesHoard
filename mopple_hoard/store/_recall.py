@@ -18,6 +18,14 @@ TRUST_PRIOR, TRUST_WEIGHT, TRUST_SPAN = 0.5, 4.0, 0.3
 #: Age lowers the order a little and never hides: the multiplier goes from 1 to 1 - DECAY_SPAN with this half-life.
 DECAY_SPAN, DECAY_HALF_LIFE_DAYS = 0.1, 365.0
 HELPFUL, UNHELPFUL = ("helpful",), ("unhelpful",)
+#: The dates of the item a hit names. Every hit is built with them; ``recall_details`` takes them out unless the answer
+#: asks for dates (the paged answer by default, the classic one with ``dates: true``), so the classic answer is unchanged.
+DATE_FIELDS = ("valid_from", "valid_to", "recorded_from")
+
+
+def dates(item):
+    """The dates of the item a hit names (its document's for a passage)."""
+    return {name: item[name] for name in DATE_FIELDS}
 
 
 def _trust(conn, uris):
@@ -54,7 +62,10 @@ def _filters(scope, kinds, valid, source_app):
     if kinds:
         sql += " AND i.kind IN (" + ", ".join("?" for _ in kinds) + ")"
         params.extend(kinds)
-    if source_app is not None:
+    if isinstance(source_app, (list, tuple)):
+        sql += " AND i.origin_app IN (" + ", ".join("?" for _ in source_app) + ")"
+        params.extend(source_app)
+    elif source_app is not None:
         sql += " AND i.origin_app = ?"
         params.append(source_app)
     return sql, params
@@ -290,7 +301,7 @@ def _hits(conn, page, lexical, lexical_chunks, dense, graph, match, rows, trust,
             **{name: item[name] for name in ("uri", "kind", "title", "scope")},
             "source": citation["source"], "by_app": citation["by_app"],
             "locator": chunk["locator"] if chunk else None,
-            "snippet": snippet, "score": score,
+            "snippet": snippet, "score": score, **dates(item),
             "why": {"mode": mode, "vector_status": status, "signals": signals,
                     "trust": round(trust[uri]["value"], 3), "weight": round(weights[uri], 4)},
         })

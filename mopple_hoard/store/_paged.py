@@ -49,7 +49,7 @@ from itertools import chain
 
 from ..hoard_link.docs.vecmath import rrf
 
-from . import _passages, _recall
+from . import _annotate, _passages, _recall
 from ._passages import _NO_FRAGMENTS
 from ._query_text import MATCHES, PREFIXED, STOPWORDS, TITLED, Text, content_terms, text_query  # noqa: F401
 from ._query_text import fold as _fold  # noqa: F401
@@ -495,7 +495,7 @@ def _document_snippets(lk, hits, page, lexical, lexical_chunks, shown):
 
 
 def search_documents(conn, query, scope, kinds, valid, limit, offset, source_app, query_vector, status, match, order,
-                     options=OPTIONS, text=None):
+                     options=OPTIONS, text=None, facets=()):
     text = Text(query, match, options.prefix) if text is None else text
     terms = text.terms()
     if not query.strip() or kinds == ():
@@ -554,7 +554,8 @@ def search_documents(conn, query, scope, kinds, valid, limit, offset, source_app
     hits = _recall._hits(conn, [(uri, scores.get(uri, 0.0)) for uri in page], lexical, lexical_chunks, shown, graph,
                          lk.snippet_expr, rows, trust, weights, mode, status, query_vector)
     _document_snippets(lk, hits, page, lexical, lexical_chunks, shown)
-    return _answer(hits, total, offset, match, order, mode, status, pruned, terms=terms)
+    extra_facets = {"facets": _annotate.facet_counts(conn, dict.fromkeys([*matches, *extra], 1), facets)} if facets else {}
+    return _answer(hits, total, offset, match, order, mode, status, pruned, terms=terms, **extra_facets)
 
 
 # ---- passages ----------------------------------------------------------------------------------------------------
@@ -669,7 +670,7 @@ def _worded_snippets(lk, hits, keys, worded):
 
 
 def search_passages(conn, query, scope, kinds, valid, limit, offset, source_app, query_vector, status, match, order,
-                    per_document, options=OPTIONS, text=None):
+                    per_document, options=OPTIONS, text=None, facets=()):
     text = Text(query, match, options.prefix) if text is None else text
     terms = text.terms()
     if not query.strip() or kinds == ():
@@ -774,4 +775,11 @@ def search_passages(conn, query, scope, kinds, valid, limit, offset, source_app,
                                    shown, query_vector, mode, status, trust, weights))
         keys.append(key)
     _worded_snippets(lk, hits, keys, worded)
-    return _answer(hits, total, offset, match, order, mode, status, pruned, granularity="passage", terms=terms)
+    extra_facets = {}
+    if facets:
+        # The whole list counts per document: min(passages, per_document) without repeated texts, else as listed.
+        weights = ({uri: min(count, per_document) for uri, count in Counter(key[0] for key in same).items()} if lazy
+                   else dict(Counter(key[0] for key, _ in listed)))
+        extra_facets["facets"] = _annotate.facet_counts(conn, weights, facets)
+    return _answer(hits, total, offset, match, order, mode, status, pruned, granularity="passage", terms=terms,
+                   **extra_facets)

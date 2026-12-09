@@ -6,6 +6,7 @@ import sqlite3
 
 import pytest
 
+from mopple_hoard.migrate._meta import MAX_META_TEXT, long_values, short_meta
 from mopple_hoard.migrate.links import SOURCE_TEXT, locator_class, plan, run
 from mopple_hoard.store import open_store
 
@@ -112,8 +113,10 @@ def test_plan_and_live_store_import(library, tmp_path):
     assert item["valid_from"].startswith("2024-02-19T13:00:00")
     assert item["recorded_from"] > item["valid_from"]
     assert item["meta"]["tags"] == ["tutorial"]
-    assert item["meta"]["content_text"] == "Migration corpus"
-    assert target.get_item("hoard://links/highlight/h1")["meta"]["note"] == "A note"
+    # The article is the item's text and fragments, never a second copy in meta; the highlight's note is its text.
+    assert "content_text" not in item["meta"] and "Migration corpus" in item["text"]
+    highlight = target.get_item("hoard://links/highlight/h1")
+    assert "note" not in highlight["meta"] and "A note" in highlight["text"]
     assert target.get_item("hoard://links/link/pending")["silenced_at"] is None
     digest = target.get_item(DIGEST)["meta"]
     assert digest["link_digest"]["status"] == "partial"
@@ -123,7 +126,11 @@ def test_plan_and_live_store_import(library, tmp_path):
     assert digest["visual"][0]["asset"] == "/api/links/demo/digest/files/frames/frame-000.jpg"
     assert digest["visual"][1]["same_as"] == 0
     assert digest["model"]["chapters"][0]["id"] == "c1"
-    assert digest["layers"]["full"] == "Example rendering of digest.md\n"
+    assert "full" in digest["layers"] and "transcript_text" not in digest["link_media"]
+    assert digest["counts"]["segments"] == 1
+    with sqlite3.connect(tmp_path / "target" / "mopple.db") as db:
+        metas = [(uri, json.loads(meta)) for uri, meta in db.execute("SELECT uri, meta FROM items")]
+    assert all(not long_values(meta) for _, meta in metas), [(uri, long_values(meta)) for uri, meta in metas]
     article = target.get_item(ARTICLE_DOC)
     assert article["source"]["article_version"] == ARTICLE_VERSION
     assert article["source"]["folds"][0]["data"] == {"sections": ["Folded headings"]}
@@ -192,6 +199,39 @@ def test_changed_snapshot_can_restore_an_earlier_value(library, tmp_path):
         assert run(path, target, dry_run=False)["differences"]["changed"] == 2
         assert body in target.get_item(LINK, include_silenced=True)["text"]
         assert target.get_item(LINK) is None
+
+
+def test_short_meta_drops_long_strings_at_any_depth():
+    long = "x" * (MAX_META_TEXT + 1)
+    meta = {"a": "short", "b": long, "c": [1, long, "y"], "d": {"e": long, "f": 2}, "g": None}
+    assert short_meta(meta) == {"a": "short", "c": [1, "y"], "d": {"f": 2}, "g": None}
+    assert long_values(meta) == ["meta.b", "meta.c[1]", "meta.d.e"]
+    assert long_values(short_meta(meta)) == []
+
+
+def test_long_texts_never_go_to_meta_and_a_refresh_corrects_old_items(library, tmp_path):
+    path, _ = library
+    target = open_store(tmp_path / "target")
+    article = "\n".join(f"Paragraph {n} of a long invented article about lighthouses." for n in range(200))
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE links SET content_text = ?, excerpt = ?, notes = ? WHERE id = 'demo'",
+                   (article, "e" * 2000, "n" * 2000))
+        db.execute("UPDATE link_media SET transcript_text = ? WHERE link_id = 'demo'", ("t" * 5000,))
+    db.close()
+    # An item written the old way, with the article in its meta, under the importer's own URI and migration.
+    run(path, target, dry_run=False)
+    old_meta = {**target.get_item(LINK)["meta"], "content_text": article}
+    item = target.get_item(LINK)
+    target.put_item(LINK, "link", item["title"], item["text"], source={**item["source"], "fingerprint": "older"},
+                    meta=old_meta, valid_from=item["valid_from"], by_app="links")
+    assert target.get_item(LINK)["meta"]["content_text"] == article
+    report = run(path, target, dry_run=False)
+    assert report["differences"]["changed"] == 1
+    fixed = target.get_item(LINK)
+    assert "content_text" not in fixed["meta"] and "excerpt" not in fixed["meta"] and "Paragraph 199" in fixed["text"]
+    with sqlite3.connect(tmp_path / "target" / "mopple.db") as db:
+        metas = [(uri, json.loads(meta)) for uri, meta in db.execute("SELECT uri, meta FROM items")]
+    assert metas and all(not long_values(meta) for _, meta in metas), [(u, long_values(m)) for u, m in metas]
 
 
 def test_invalid_sidecar_and_existing_record_are_reported(library, tmp_path):

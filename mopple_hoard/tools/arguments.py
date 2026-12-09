@@ -108,7 +108,8 @@ class Recall(Scoped):
     limit: Annotated[int, Field(ge=0, le=500)] = Field(
         default=10, description="Hits to list: up to 100, or up to 500 when a paged option is named. 0 lists none: "
                                 "with a paged option the answer is the count alone (total).")
-    source_app: str | None = None
+    source_app: Text | list[Text] | None = Field(
+        default=None, description="Only hits of this origin app, or of any of these apps (a list of up to 50).")
     granularity: Literal["document", "passage"] = Field(
         default="document",
         description="document: each document once, citing its best passage. passage: rank the passages themselves "
@@ -152,15 +153,70 @@ class Recall(Scoped):
         default=None, description="Add (true) or leave out (false) the freshness block: per app of the hits (or "
                                   "source_app) its newest item and its last import. Paged answers have it unless "
                                   "false.")
+    dates: StrictBool | None = Field(
+        default=None, description="Add (true) or leave out (false) valid_from, valid_to and recorded_from on each hit "
+                                  "(the item's; a passage's document's). Paged answers have them unless false; "
+                                  "the classic answer only with true.")
+    facets: list[Literal["origin_app", "kind"]] | None = Field(
+        default=None, description="Exact counts of the whole result list by origin_app and/or kind, in the same "
+                                  "call (facets: {origin_app: {app: n}, kind: {kind: n}}). Gives the paged answer.")
+    matched_terms: StrictBool | None = Field(
+        default=None, description="Add to each hit matched_terms (the query words found in the text it cites) and "
+                                  "matched_words (the words of that text they matched, by prefix or inside a word "
+                                  "too), to highlight.")
 
     @model_validator(mode="after")
     def classic_limit(self):
         paged = any(getattr(self, name) is not None for name in (
             "match", "order", "offset", "prefix", "with_title", "meta", "locator_prefix", "locator_prefix_not",
-            "order_by"))
+            "order_by", "facets"))
         if not paged and self.limit > CLASSIC_LIMIT:
             raise ValueError(f"limit above {CLASSIC_LIMIT} needs a paged option (match, order or offset)")
         return self
+
+
+class Recent(Scoped):
+    since: str | None = Field(
+        default=None, description="From when: an ISO date or timestamp, or a duration back from now (30m, 12h, 7d, "
+                                  "2w, P7D). Leave out for no lower bound.")
+    until: str | None = Field(default=None, description="Up to this ISO timestamp (default: now and later).")
+    source_app: Text | list[Text] | None = Field(
+        default=None, description="Only items of this app, or of these apps (the <app> of hoard://<app>/...).")
+    kinds: list[Text] | None = Field(default=None, description="Only these kinds (note, document, entity...).")
+    include_operational: StrictBool = Field(
+        default=False, description="Also list operational kinds (raw migration copies, refresh status, vault trash), "
+                                   "left out by default.")
+    as_of: str | None = Field(default=None, description="List what is valid at this time (default now).")
+    limit: Annotated[int, Field(ge=0, le=500)] = 50
+    offset: Annotated[int, Field(ge=0)] = 0
+    group_by: Literal["app", "kind", "day", "none"] = Field(
+        default="none", description="Name each item's group and order groups: day (newest first), app or kind (most "
+                                    "items first); none (default) leaves items flat.")
+    order_by: Literal["recorded_from", "valid_from"] = Field(
+        default="recorded_from", description="Newest first by when the memory recorded it (default) or by when it "
+                                             "holds (valid_from).")
+    freshness: StrictBool = Field(
+        default=False, description="Add per app (of the window, or source_app) its newest item in the scope and its "
+                                   "last import, without a query.")
+    tz_offset_minutes: Annotated[int, Field(ge=-840, le=840)] = Field(
+        default=0, description="Minutes east of UTC for the days (120 for UTC+2).")
+    counts: StrictBool = Field(
+        default=True, description="Count the whole window (total, facets by app, kind and day, groups). False reads "
+                                  "only the page; has_more stays exact.")
+
+
+class Get(Scoped):
+    uris: list[Text] = Field(min_length=1, max_length=100, validation_alias=AliasChoices("uris", "uri"),
+                             description="One URI or up to 100.")
+    as_of: str | None = None
+    include_silenced: StrictBool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def one_uri(cls, value):
+        if isinstance(value, dict) and isinstance(value.get("uri"), str) and "uris" not in value:
+            return {**value, "uri": [value["uri"]]}
+        return value
 
 
 class Ask(Scoped):

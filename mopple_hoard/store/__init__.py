@@ -12,14 +12,14 @@ from ._embeddings import _batches, embed_documents, embed_query, save_vector
 from ._facts import read_facts, write_fact
 from ._graph import Neighborhood, is_visible, raw_item
 from ._migrations import migrate
-from . import _freshness, _substring
+from . import _annotate, _freshness, _recent, _substring
 from ._paged import MATCHES, ORDERS, Text
 from ._paged import options as paged_options
 from ._paged import search_documents as search_paged_documents
 from ._paged import search_passages as search_paged_passages
 from ._passages import GRANULARITIES, PER_DOCUMENT
 from ._passages import search as search_passages
-from ._recall import search
+from ._recall import DATE_FIELDS, search
 from ._records import (
     DEFAULT_SCOPE, SCOPE_SQL, STATES, IdempotencyConflict, dump, instant, interval,
     local_uri, provenance, record, reference, row_scope, scope_values, string,
@@ -420,12 +420,19 @@ class Store:
     def recall_details(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
                        granularity="document", per_document=PER_DOCUMENT, match=None, order=None,
                        offset=None, prefix=None, with_title=None, meta=None, locator_prefix=None,
-                       locator_prefix_not=None, order_by=None, freshness=None) -> dict:
+                       locator_prefix_not=None, order_by=None, freshness=None, dates=None, facets=None,
+                       matched_terms=None) -> dict:
         """Hybrid recall. Naming any of ``match`` (any|all|text|phrase|substring), ``order`` (relevance|recent),
         ``offset``, ``prefix``, ``with_title``, ``meta``, ``locator_prefix``, ``locator_prefix_not`` or
         ``order_by`` gives the paged answer of ``_paged``, which adds ``match``, ``order``, ``offset``, ``total``,
         ``has_more``, ``terms`` and ``freshness``; leaving them all out gives the classic answer unchanged.
-        ``freshness`` (true or false) adds or leaves out the ``freshness`` block of ``_freshness`` in either."""
+        ``freshness`` (true or false) adds or leaves out the ``freshness`` block of ``_freshness`` in either.
+        ``dates`` (true or false) adds or leaves out ``valid_from``, ``valid_to`` and ``recorded_from`` on each hit (the
+        item's; a passage's document's): the paged answer has them unless false, the classic one only when true.
+        ``source_app`` may be one app or a list of apps (``IN``; ``total`` stays exact). ``facets`` (a list of
+        ``origin_app`` and ``kind``) gives the paged answer with ``facets``: exact counts of the whole list by each,
+        in one aggregation (``_annotate``). ``matched_terms`` true adds to each hit the words of the query found in
+        the text it cites (``matched_terms``) and the words of that text they matched (``matched_words``)."""
         query, scope, valid = string(query, "query", empty=True), scope_values(scope), instant(as_of)
         if kinds is not None:
             if not isinstance(kinds, (tuple, list)):
@@ -433,18 +440,27 @@ class Store:
             kinds = tuple(string(kind, "kind") for kind in kinds)
         if type(limit) is not int or limit < 0:
             raise ValueError("limit must be a nonnegative integer")
-        if source_app is not None:
+        if isinstance(source_app, (list, tuple)):
+            if not 1 <= len(source_app) <= 50:
+                raise ValueError("source_app must be an app or a list of 1 to 50 apps")
+            source_app = tuple(dict.fromkeys(string(app, "source_app") for app in source_app))
+        elif source_app is not None:
             string(source_app, "source_app")
+        facets = _annotate.check_facets(facets)
+        if matched_terms is not None and type(matched_terms) is not bool:
+            raise ValueError("matched_terms must be true or false")
         if granularity not in GRANULARITIES:
             raise ValueError("granularity must be one of: " + ", ".join(GRANULARITIES))
         if type(per_document) is not int or per_document < 1:
             raise ValueError("per_document must be a positive integer")
+        if dates is not None and type(dates) is not bool:
+            raise ValueError("dates must be true or false")
         if freshness is not None and type(freshness) is not bool:
             raise ValueError("freshness must be true or false")
         named = {"prefix": prefix, "with_title": with_title, "meta": meta, "locator_prefix": locator_prefix,
                  "locator_prefix_not": locator_prefix_not, "order_by": order_by}
         paged = (match is not None or order is not None or offset is not None
-                 or any(value is not None for value in named.values()))
+                 or any(value is not None for value in named.values()) or bool(facets))
         if paged:
             match = "any" if match is None else match
             order = "relevance" if order is None else order
@@ -468,20 +484,110 @@ class Store:
         with self._transaction() as conn:
             if paged and granularity == "passage":
                 answer = search_paged_passages(conn, query, scope, kinds, valid, limit, offset, source_app, vector,
-                                               status, match, order, per_document, options, text)
+                                               status, match, order, per_document, options, text, facets=facets)
             elif paged:
                 answer = search_paged_documents(conn, query, scope, kinds, valid, limit, offset, source_app, vector,
-                                                status, match, order, options, text)
+                                                status, match, order, options, text, facets=facets)
             elif granularity == "passage":
                 answer = search_passages(conn, query, scope, kinds, valid, limit, source_app, vector, status,
                                          per_document)
             else:
                 answer = search(conn, query, scope, kinds, valid, limit, source_app, vector, status)
             if paged if freshness is None else freshness:
-                apps = ({source_app} if source_app is not None
+                apps = (({source_app} if isinstance(source_app, str) else set(source_app)) if source_app is not None
                         else _freshness.apps_of(conn, [hit["uri"] for hit in answer["hits"]]))
                 answer["freshness"] = _freshness.freshness(conn, Path(self.path).parent, apps, scope)
-            return answer
+            if facets:
+                answer.setdefault("facets", {name: {} for name in facets})       # a query with nothing to look for
+            if matched_terms:
+                _annotate.matched(conn, answer["hits"], text if paged else Text(query, "any"),
+                                  with_title=paged and options.with_title)
+        if not (paged if dates is None else dates):
+            for hit in answer["hits"]:
+                for name in DATE_FIELDS:
+                    hit.pop(name, None)
+        return answer
+
+    def recent(self, since=None, *, scope=None, source_app=None, kinds=None, include_operational=False, as_of=None,
+               until=None, limit=50, offset=0, group_by="none", tz_offset_minutes=0, counts=True,
+               order_by="recorded_from", freshness=False) -> dict:
+        """What was recorded last in one scope, newest first, without a query (see ``_recent``). ``since``: an ISO
+        date or timestamp or a duration back from now (``7d``, ``12h``, ``P7D``), None for no lower bound;
+        ``source_app``: an app or a list of apps; ``kinds``: only these kinds; the kinds of
+        ``_recent.OPERATIONAL_KINDS`` are left out unless ``include_operational`` (or named in ``kinds``). Items are
+        the ones visible at ``as_of`` (now by default): not silenced and valid then. ``group_by`` (app, kind, day or
+        none) names the group of each item and orders ``groups``; days are dates after ``tz_offset_minutes``.
+        ``counts`` false skips ``total``, ``facets`` and ``groups`` (``has_more`` stays exact). ``order_by``:
+        ``recorded_from`` (default, read from the index) or ``valid_from`` (the window is sorted). ``freshness``
+        true adds the ``freshness`` block of recall (per app of the window, or of ``source_app``: its newest item in
+        the scope and its last import), without a query."""
+        from datetime import datetime, timezone
+        scope = scope_values(scope)
+        now = datetime.now(timezone.utc)
+        valid = instant(as_of) if as_of is not None else instant(now)
+        start = _recent.since_instant(since, now)
+        end = instant(until) if until is not None else "9999"
+        apps = None
+        if source_app is not None:
+            apps = [source_app] if isinstance(source_app, str) else source_app
+            if not isinstance(apps, (list, tuple)) or not apps:
+                raise ValueError("source_app must be an app or a nonempty list of apps")
+            apps = list(dict.fromkeys(string(app, "source_app").strip() for app in apps))
+        if kinds is not None:
+            if not isinstance(kinds, (list, tuple)):
+                raise ValueError("kinds must be a list of strings")
+            kinds = tuple(dict.fromkeys(string(kind, "kind") for kind in kinds))
+            if not kinds:
+                raise ValueError("kinds must name at least one kind")
+        if type(limit) is not int or not 0 <= limit <= _recent.MAX_LIMIT:
+            raise ValueError(f"limit must be an integer from 0 to {_recent.MAX_LIMIT}")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a nonnegative integer")
+        if group_by not in _recent.GROUPS:
+            raise ValueError("group_by must be one of: " + ", ".join(_recent.GROUPS))
+        if type(tz_offset_minutes) is not int or abs(tz_offset_minutes) > 14 * 60:
+            raise ValueError("tz_offset_minutes must be an integer between -840 and 840")
+        for name, flag in (("include_operational", include_operational), ("counts", counts),
+                           ("freshness", freshness)):
+            if type(flag) is not bool:
+                raise ValueError(f"{name} must be true or false")
+        if order_by not in _recent.ORDER_BY:
+            raise ValueError("order_by must be one of: " + ", ".join(_recent.ORDER_BY))
+        with self._transaction() as conn:
+            answer = _recent.recent(conn, scope, since=start, until=end, valid=valid, apps=apps, kinds=kinds,
+                                    include_operational=include_operational, limit=limit, offset=offset,
+                                    group_by=group_by, offset_minutes=tz_offset_minutes, counts=counts,
+                                    order_by=order_by)
+            every = answer.pop("apps")
+            if freshness:
+                fresh = _freshness.freshness(conn, Path(self.path).parent, every, scope)
+                # Without source_app every app of the store is asked; those with nothing in this scope are left out.
+                answer["freshness"] = {app: found for app, found in fresh.items()
+                                       if apps is not None or found["last_recorded"] is not None}
+        scope_out = {"sphere": scope[0], "project": scope[1] or None, "world": scope[2] or None}
+        return {**answer, "since": start, "until": None if until is None else end, "as_of": valid,
+                "scope": scope_out, "source_app": apps, "kinds": list(kinds) if kinds else None,
+                "tz_offset_minutes": tz_offset_minutes}
+
+    def get_many(self, uris, *, scope=None, as_of=None, include_silenced=False) -> dict:
+        """The short card of each item of ``uris`` (one URI or a list of up to ``_recent.MAX_URIS``) visible in the
+        scope: ``{"items": [...], "missing": [...]}``, both in the order asked."""
+        uris = [uris] if isinstance(uris, str) else uris
+        if not isinstance(uris, (list, tuple)) or not uris or len(uris) > _recent.MAX_URIS:
+            raise ValueError(f"uris must be a URI or a list of 1 to {_recent.MAX_URIS} URIs")
+        uris = [reference(uri).uri for uri in uris]
+        scope, valid = scope_values(scope), instant(as_of)
+        if type(include_silenced) is not bool:
+            raise ValueError("include_silenced must be true or false")
+        with self._transaction() as conn:
+            return _recent.cards(conn, uris, scope, valid, include_silenced=include_silenced)
+
+    def item_page(self, uri, *, scope=None, as_of=None) -> dict | None:
+        """The item, its fragments (up to 500, with ``chunk_count``), its visible links in the scope (in and out)
+        and how many facts it has, or None when it is not visible in that scope."""
+        uri, scope, valid = reference(uri).uri, scope_values(scope), instant(as_of)
+        with self._transaction() as conn:
+            return _recent.page(conn, uri, scope, valid)
 
     def _substring_ready(self):
         """Raise ``SubstringIndexNotReady`` (and start the build) unless the trigram index is ready."""

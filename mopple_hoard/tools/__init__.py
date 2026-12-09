@@ -19,8 +19,11 @@ from . import arguments as a
 __all__ = ["install_agent_routes"]
 
 TOOLS = (
-    ("mopple_recall", "Search knowledge and citations, pageable / Buscar conocimiento y citas, paginable", a.Recall,
+    ("mopple_recall", "Search knowledge and citations; pages, facets, dates / Buscar conocimiento y citas; páginas, facetas, fechas", a.Recall,
      op.recall),
+    ("mopple_recent", "What was recorded last, by day, app or kind / Lo último registrado, por día, app o tipo",
+     a.Recent, op.recent),
+    ("mopple_get", "Read the short card of items by URI / Leer la ficha breve de ítems por URI", a.Get, op.get),
     ("mopple_ask", "Ask the knowledge graph / Preguntar al grafo de conocimiento", a.Ask, brain.ask),
     ("mopple_remember", "Store or update an item / Guardar o actualizar un ítem", a.Remember, op.remember),
     ("mopple_fact", "Propose a dated fact / Proponer un hecho con vigencia", a.Fact, op.fact),

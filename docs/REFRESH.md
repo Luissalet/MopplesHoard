@@ -236,6 +236,16 @@ text); the article document adds `meta.document = "article"` and `meta.fetched_a
 `meta.finished_at` (and the document `meta.document = "digest"`). `add_document` keeps no metadata, so the importer
 writes it on the document item right after the document; a document whose metadata is missing is rewritten.
 
+Metadata holds short fields to filter and sort by, never a second copy of a text (`migrate/_meta.py`: no string
+longer than `MAX_META_TEXT`, 300 characters, at any depth). The link item keeps `site`, `byline`, `lang`,
+`word_count`, `kind`, `tags`, `link_id`, `saved_at` and a short `excerpt`; its article, description and notes are its
+text and the article's fragments. A highlight keeps `link_id` and `saved_at` (its text and note are its item text).
+The digest keeps the job (`link_digest`), the media's fields without `transcript_text`, the frame and visual
+references without their text, the model without long strings, the names of its `layers` and `counts` of segments,
+sounds, frames and visuals: the transcript, segments, sounds, screen text and layers are the digest document's
+fragments. Items written before this rule (the article in `meta.content_text`, the layers' text in `meta.layers`)
+get a new fingerprint, so the next refresh rewrites them under the same URI (`changed`).
+
 Fragment locators. Only the article and the transcript are the source's own text; every other fragment has an
 unambiguous prefix (`links.locator_class` classifies them, and the plan reports `locators` by class):
 

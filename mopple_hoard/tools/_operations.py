@@ -86,6 +86,18 @@ def recall(context, args):
     return {"ok": True, **found}
 
 
+def recent(context, args):
+    """What was recorded last in one scope, without a query (store ``recent``)."""
+    return {"ok": True, **context.store.recent(**args.model_dump())}
+
+
+def get(context, args):
+    """The short card of each URI visible in the scope; the others are listed in ``missing``."""
+    found = context.store.get_many(args.uris, scope=_scope(args), as_of=args.as_of,
+                                   include_silenced=args.include_silenced)
+    return {"ok": True, **found}
+
+
 def remember(context, args):
     item = args.item.model_dump()
     if args.idempotency_key is not None:

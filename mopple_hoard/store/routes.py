@@ -108,7 +108,7 @@ class RecallRead(Scoped):
     kinds: list[str] | None = None
     as_of: str | None = None
     limit: int = Field(default=10, ge=0, strict=True)
-    source_app: str | None = None
+    source_app: str | list[str] | None = None
     granularity: Literal["document", "passage"] = "document"
     per_document: int = Field(default=2, ge=1, le=20, strict=True)
     # Naming any of these gives the paged answer, with total, has_more, terms and freshness; see docs/STORE.md.
@@ -122,6 +122,34 @@ class RecallRead(Scoped):
     locator_prefix_not: list[str] | None = None
     order_by: str | None = None
     freshness: bool | None = Field(default=None, strict=True)
+    # valid_from, valid_to and recorded_from on each hit: paged answers have them unless false, classic ones if true.
+    dates: bool | None = Field(default=None, strict=True)
+    # Exact counts of the whole list by origin app and kind (gives the paged answer), and the words each hit matched.
+    facets: list[Literal["origin_app", "kind"]] | None = None
+    matched_terms: bool | None = Field(default=None, strict=True)
+
+
+class RecentRead(Scoped):
+    """What was recorded last, without a query; see docs/STORE.md "Recent"."""
+    since: str | None = None
+    until: str | None = None
+    source_app: str | list[str] | None = None
+    kinds: list[str] | None = None
+    include_operational: bool = Field(default=False, strict=True)
+    as_of: str | None = None
+    limit: int = Field(default=50, ge=0, le=500, strict=True)
+    offset: int = Field(default=0, ge=0, strict=True)
+    group_by: Literal["app", "kind", "day", "none"] = "none"
+    tz_offset_minutes: int = Field(default=0, ge=-840, le=840, strict=True)
+    counts: bool = Field(default=True, strict=True)
+    order_by: Literal["recorded_from", "valid_from"] = "recorded_from"
+    freshness: bool = Field(default=False, strict=True)
+
+
+class ManyRead(Scoped):
+    uris: list[str] = Field(min_length=1, max_length=100)
+    as_of: str | None = None
+    include_silenced: bool = Field(default=False, strict=True)
 
 
 class UsageWrite(Write):
@@ -250,6 +278,70 @@ def add_document(payload: DocumentWrite, store: StoreDependency, key: Idempotenc
 @router.post("/recall")
 def recall(payload: RecallRead, store: StoreDependency):
     return _call(store.recall_details, payload)
+
+
+@router.post("/recent")
+def recent(payload: RecentRead, store: StoreDependency):
+    """What was recorded last in one scope, newest first, with counts by app, kind and day."""
+    return _call(store.recent, payload)
+
+
+@router.get("/recent")
+def recent_query(store: StoreDependency, since: str | None = None, until: str | None = None,
+                 source_app: Annotated[list[str] | None, Query()] = None,
+                 kinds: Annotated[list[str] | None, Query()] = None, include_operational: bool = False,
+                 sphere: Sphere = "personal", project: str | None = None, world: str | None = None,
+                 as_of: str | None = None, limit: Annotated[int, Query(ge=0, le=500)] = 50,
+                 offset: Annotated[int, Query(ge=0)] = 0,
+                 group_by: Literal["app", "kind", "day", "none"] = "none",
+                 tz_offset_minutes: Annotated[int, Query(ge=-840, le=840)] = 0, counts: bool = True,
+                 order_by: Literal["recorded_from", "valid_from"] = "recorded_from", freshness: bool = False):
+    payload = RecentRead(since=since, until=until, source_app=source_app, kinds=kinds,
+                         include_operational=include_operational,
+                         scope=Scope(sphere=sphere, project=project, world=world), as_of=as_of, limit=limit,
+                         offset=offset, group_by=group_by, tz_offset_minutes=tz_offset_minutes, counts=counts,
+                         order_by=order_by, freshness=freshness)
+    return recent(payload, store)
+
+
+@router.post("/get_many")
+def get_many(payload: ManyRead, store: StoreDependency):
+    """The short card (title, app, kind, scope, dates) of up to 100 items by URI, each only if visible in the scope."""
+    return _call(store.get_many, payload)
+
+
+@router.get("/cards")
+def cards_query(store: StoreDependency, uri: Annotated[list[str], Query(min_length=1, max_length=100)],
+                sphere: Sphere = "personal", project: str | None = None, world: str | None = None,
+                as_of: str | None = None):
+    payload = ManyRead(uris=uri, scope=Scope(sphere=sphere, project=project, world=world), as_of=as_of)
+    return get_many(payload, store)
+
+
+@router.get("/item_page")
+def item_page(uri: str, store: StoreDependency, sphere: Sphere = "personal", project: str | None = None,
+              world: str | None = None, as_of: str | None = None):
+    """Everything the item page shows: the item, its fragments, its links in the scope and its count of facts."""
+    payload = ItemRead(uri=uri, scope=Scope(sphere=sphere, project=project, world=world), as_of=as_of)
+    found = _page(store, payload)
+    if found is None:
+        raise HTTPException(404, "No visible item matches that URI in the requested scope")
+    return found
+
+
+def _page(store: Store, payload: ItemRead):
+    try:
+        return store.item_page(payload.uri, scope=payload.scope.model_dump() if payload.scope else None,
+                               as_of=payload.as_of)
+    except (ValueError, OverflowError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/open")
+def open_target(uri: Annotated[str, Query(min_length=1, max_length=2000)], locator: str | None = None):
+    """Where the app that owns ``uri`` opens it (the hub's ``GET /api/open`` relayed with this app's token)."""
+    from ._open import open_target as resolve
+    return resolve(uri, locator)
 
 
 @router.get("/substring_index")
