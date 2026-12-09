@@ -1,12 +1,12 @@
-"""The snippets of a prefix search are read with one text query per batch instead of one per row: the answer must be
-the same as with the per-row reading it replaced.
+"""The snippets of a prefix search, of documents and of passages, are read with one text query per batch instead of
+one per row: the answer must be the same as with the per-row reading it replaced.
 
-The reference below is the previous ``_recall._snippets``; it reads a snippet with ``rowid IN (...)``, which makes
-SQLite run the text query once per row.
+The reference below is the previous ``_recall._snippets`` (``_passages._snippets`` was the same function); it
+reads a snippet with ``rowid IN (...)``, which makes SQLite run the text query once per row.
 """
 import pytest
 
-from mopple_hoard.store import _recall
+from mopple_hoard.store import _passages, _recall
 from test_recall_equivalence import AS_OF, build
 
 PREFIX_CASES = [
@@ -48,6 +48,8 @@ def test_snippets_are_the_same_as_row_by_row(store, index, column, match):
         expected = _per_row(conn, index, column, match, rowids)
         assert _recall._snippets(conn, index, column, match, rowids) == expected
         assert _recall._snippets(conn, index, column, match, []) == {}
+        assert _passages._snippets(conn, index, column, match, rowids) == expected
+        assert _passages._snippets(conn, index, column, match, []) == {}
 
 
 @pytest.mark.parametrize("granularity", ["document", "passage"])
@@ -56,6 +58,21 @@ def test_prefix_answers_are_the_same_as_row_by_row(store, monkeypatch, granulari
     kw = dict(limit=500, as_of=AS_OF, offset=0, match=match, prefix=True, granularity=granularity)
     now = store.recall_details(query, **kw)
     monkeypatch.setattr(_recall, "_snippets", _per_row)
+    monkeypatch.setattr(_passages, "_snippets", _per_row)
     before = store.recall_details(query, **kw)
     assert now == before
     assert [hit["snippet"] for hit in now["hits"]] == [hit["snippet"] for hit in before["hits"]]
+
+
+@pytest.mark.parametrize("query, match", PREFIX_CASES)
+@pytest.mark.parametrize("per_document", [1, 2, 50])
+@pytest.mark.parametrize("order", ["relevance", "recent"])
+def test_prefix_passages_are_the_same_as_row_by_row(store, monkeypatch, query, match, per_document, order):
+    kw = dict(limit=500, as_of=AS_OF, match=match, prefix=True, granularity="passage", per_document=per_document,
+              order=order)
+    now = [store.recall_details(query, offset=offset, **kw) for offset in (0, 3)]
+    monkeypatch.setattr(_passages, "_snippets", _per_row)
+    before = [store.recall_details(query, offset=offset, **kw) for offset in (0, 3)]
+    assert now == before
+    hits = [hit for answer in now for hit in answer["hits"]]
+    assert not hits or any(hit["snippet"] for hit in hits)          # the snippets were read, not left empty

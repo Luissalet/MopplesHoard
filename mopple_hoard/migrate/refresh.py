@@ -123,8 +123,41 @@ def _normalize(raw) -> dict:
     if prepare is not None and (not isinstance(prepare, list) or not prepare
                                 or not all(isinstance(part, str) and part for part in prepare)):
         raise ValueError("prepare must be a non-empty list of strings")
+    apps = raw.get("apps")
+    if apps is not None:
+        if not isinstance(apps, list) or not apps or not all(isinstance(app, str) and app.strip() for app in apps):
+            raise ValueError("apps must be a non-empty list of app names")
+        apps = sorted({app.strip().lower() for app in apps})
+        if set(apps) - set(importer.apps):
+            raise ValueError(f"apps must be among those the importer writes: {', '.join(importer.apps)}")
     return {"name": name, "source": source, "every_hours": float(every), "files": files, "trees": trees,
-            "source_path": _relative(raw.get("source_path", default), "source_path", dot=True), "prepare": prepare}
+            "source_path": _relative(raw.get("source_path", default), "source_path", dot=True), "prepare": prepare,
+            "apps": apps}
+
+
+def reported_app(entry: dict, record: dict | None) -> str | None:
+    """The one app an importer that reads one of several apps said it read (``source_app`` in its report), from the
+    last run, or from an earlier one when the last run reported nothing (a failed run has no report)."""
+    from . import IMPORTERS
+
+    declared = IMPORTERS[entry["source"]].apps
+    summary = ((record or {}).get("last_run") or {}).get("summary")
+    latest = summary.get("source_app") if isinstance(summary, dict) else None
+    for reported in (latest, (record or {}).get("reported_app")):
+        if isinstance(reported, str) and reported in declared:
+            return reported
+    return None
+
+
+def origin_apps(entry: dict, record: dict | None = None) -> list[str]:
+    """The apps whose items a source of the plan writes: those the plan names, else the one app the importer reported
+    reading (:func:`reported_app`), else every app the importer declares. Never guessed from the source's name."""
+    from . import IMPORTERS
+
+    if entry.get("apps"):
+        return list(entry["apps"])
+    reported = reported_app(entry, record)
+    return [reported] if reported else sorted(IMPORTERS[entry["source"]].apps)
 
 
 def load_plan(data_dir) -> dict | None:
@@ -482,7 +515,16 @@ def refresh(data_dir, *, only=None, force: bool = False, runner=None, prepare_ru
             return {**out, "busy": True}
         try:
             state = _load_state(data_dir)
+            changed = False
             for entry in plan["sources"]:
+                # The apps a source writes come from the plan and the importer, so every source of the plan gets
+                # them, run or not: freshness reads them instead of guessing the app from the source's name.
+                if entry["name"] in state["sources"]:
+                    known = state["sources"][entry["name"]]
+                    apps = origin_apps(entry, known)
+                    if known.get("apps") != apps:
+                        known["apps"] = apps
+                        changed = True
                 if only is not None and entry["name"] not in only:
                     continue
                 known = state["sources"].get(entry["name"])
@@ -494,6 +536,9 @@ def refresh(data_dir, *, only=None, force: bool = False, runner=None, prepare_ru
                 known["last_run"] = record
                 if record["ok"]:
                     known["last_ok"] = record["finished"]
+                if reported_app(entry, known):
+                    known["reported_app"] = reported_app(entry, known)
+                known["apps"] = origin_apps(entry, known)
                 try:
                     publisher(data_dir, entry["name"], record, known["last_ok"])
                     record["published"] = True
@@ -502,6 +547,9 @@ def refresh(data_dir, *, only=None, force: bool = False, runner=None, prepare_ru
                     record["publish_error"] = type(exc).__name__
                 out["results"][entry["name"]] = record
                 out["ran" if record["ok"] else "failed"].append(entry["name"])
+                _save_state(data_dir, state)
+                changed = False
+            if changed:
                 _save_state(data_dir, state)
         finally:
             _drop_lock(data_dir)
@@ -530,6 +578,7 @@ def status(data_dir, clock=_utcnow) -> dict:
             "name": entry["name"], "source": entry["source"], "every_hours": entry["every_hours"],
             "files": len(entry["files"]), "trees": len(entry["trees"]), "prepare": bool(entry["prepare"]),
             "due": is_due(entry, known, now), "last_ok": known.get("last_ok"), "last_run": known.get("last_run"),
+            "apps": origin_apps(entry, known),
         })
     return out
 

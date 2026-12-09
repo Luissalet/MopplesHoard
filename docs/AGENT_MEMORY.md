@@ -43,7 +43,9 @@ with `mopple_fact` (`entity_uri`, `attribute`, `value`, `valid_from`, `evidence`
 
 ## Forget
 
-`mopple_silence` with `uri` and the item's `scope`: the item disappears from recall but is not deleted.
+`mopple_silence` with `uri` and the item's `scope`: the item disappears from recall but is not deleted. An app
+calling through the hub may leave `scope` out for items it published itself (the app of their URI): they are
+silenced in the scope they have.
 `mopple_restore` brings it back. Do not silence `hoard://agents/...` items: change the Markdown source instead, the
 next refresh follows it.
 

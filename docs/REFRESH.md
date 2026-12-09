@@ -30,6 +30,15 @@ An instance without `<data-dir>/refresh-sources.json` does nothing. The plan liv
   Default: the file's `as` when the source has exactly one file and no trees, otherwise `"."`.
 - `prepare`: optional command (a list, no shell) run first, 10 minute timeout. If it fails the source is skipped for
   that run and the reason is recorded.
+- `apps`: optional, the apps whose items this source holds, among those its importer writes (below). Use it for an
+  importer that reads one of several apps when the source holds only some of them.
+
+Each importer declares in the registry (`Importer.apps`, `mopple_hoard/migrate/__init__.py`) the apps whose items it
+writes, that is the `<app>` of the `hoard://<app>/...` URIs it creates (their `origin_app`). It is not the importer's
+name: `hub` writes `agora`, `data-files-photos` writes `nightingale`, `atlas` and `daguerre`, `documents` writes
+`kafka`, `coase` or `cicero`, `personal` writes `people` and `dorian`, `vitruvius` writes `vitruvius` and `babel`,
+`writer-library` writes `borges`, `scheherazade` and `writer`, `agents` writes `agents`, and the others write the app of
+their name.
 
 A bad entry is left out and listed under `problems` in the status; the other sources still run.
 
@@ -49,6 +58,7 @@ A bad entry is left out and listed under `problems` in the status; the other sou
 
 ```json
 {"version": 1, "sources": {"hypatia": {
+  "apps": ["hypatia"],
   "last_ok": "2026-12-09T10:00:00Z",
   "last_run": {"started": "...", "finished": "...", "seconds": 4.2, "exit_code": 0, "ok": true,
                "error": "", "stage": "import", "summary": {"complete": true, "created": 12}}}}}
@@ -59,6 +69,12 @@ A bad entry is left out and listed under `problems` in the status; the other sou
 tail of stderr (or stdout) of a failed run. An importer whose report says `status: conflict` or `status: partial`
 exits with code 1, so such a run is not `ok` and is retried after 30 minutes like any other failure.
 `published` says whether the status item below was written (`publish_error` holds the exception class if not).
+`apps` names the apps whose items the source writes: the plan's `apps` when given, else the one app the importer's
+report named as `source_app` (when it is one the importer declares; `documents` reports it), else every app the
+importer declares. The last reported one is kept as `reported_app`, so a failed run, which has no report, keeps it. Every
+refresh writes it for each source of the plan already in the state, due or not, so a state from before this field
+gets it on the next wake; it never holds error text or paths. The status (`GET /api/refresh`) lists it per source.
+Recall's `freshness` reads it to match imports to apps (docs/STORE.md).
 
 ## Status items in the store
 

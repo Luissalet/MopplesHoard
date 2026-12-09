@@ -14,6 +14,9 @@ from ..hoard_link.docs.vecmath import rrf, topk, unpack_vec
 
 from . import _vector_index
 from ._recall import _TERMS, TRUST_PRIOR, TRUST_SPAN, VECTOR_FLOOR, VECTOR_RATIO, _decay, _filters, _trust
+# The snippets of passages are read as those of documents: one text query per batch of rows when the query has a
+# prefix (``word*``), which otherwise SQLite runs once per row.
+from ._recall import _snippets
 from ._records import keyed, payloads, record
 
 GRANULARITIES = ("document", "passage")
@@ -102,17 +105,6 @@ def _dense(conn, query_vector, where, params, count, per_document):
 
 def _fragments(conn, uris):
     return {row["uri"]: row for row in keyed(conn, "chunks", uris)}
-
-
-def _snippets(conn, index, column, match, rowids):
-    found = {}
-    for begin in range(0, len(rowids), 500):
-        part = rowids[begin:begin + 500]
-        found.update(conn.execute(f"""
-            SELECT rowid, snippet({index}, {column}, '', '', ' \u2026 ', 24) FROM {index}
-            WHERE {index} MATCH ? AND rowid IN ({','.join('?' * len(part))})
-        """, (match, *part)).fetchall())
-    return found
 
 
 def _same_text(text):

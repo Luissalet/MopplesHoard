@@ -194,8 +194,12 @@ def feedback(context, args):
 
 
 def _visibility(context, args, silence: bool):
+    from ._caller import caller
     change = context.store.silence if silence else context.store.restore
-    item = change(args.uri, scope=_scope(args), by_app=args.by_app, idempotency_key=args.idempotency_key)
+    # The app the hub names as the caller (from the token it called with) may act on its own items in their scope
+    # when it gives none; ``by_app`` is written by the caller itself and is never used for that.
+    item = change(args.uri, scope=_scope(args), by_app=args.by_app, idempotency_key=args.idempotency_key,
+                  owner_app=caller.get() or None)
     if item is None:
         return _missing("No item matches that URI in the requested scope.")
     return {"ok": True, "item": item}

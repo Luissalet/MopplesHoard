@@ -12,8 +12,8 @@
 s.put_item(uri, kind, title, text="", scope=None, source=None, valid_from=None, meta=None,
            *, valid_to=None, by_app=None, idempotency_key=None) -> dict
 s.get_item(uri, *, scope=None, as_of=None, include_silenced=False) -> dict | None
-s.silence(uri, *, scope=None, by_app=None, idempotency_key=None) -> dict | None
-s.restore(uri, *, scope=None, by_app=None, idempotency_key=None) -> dict | None
+s.silence(uri, *, scope=None, by_app=None, idempotency_key=None, owner_app=None) -> dict | None
+s.restore(uri, *, scope=None, by_app=None, idempotency_key=None, owner_app=None) -> dict | None
 s.link(from_uri, to_uri, rel, from_label="", to_label="", by_app="",
        *, scope=None, source=None, valid_from=None, valid_to=None, idempotency_key=None) -> dict
 s.around(uri, depth=1, *, scope=None, as_of=None) -> dict
@@ -42,7 +42,14 @@ s.log_usage(actor, uri, action, context=None, *, source=None, by_app=None, idemp
 - Rows include `uri`, `by_app`, `source`, `created_at`, `recorded_from`, `valid_from` and `valid_to`.
   Source accepts a JSON value, with the originating URI as the default. Item dictionaries include `kind`,
   `title`, `text`, `scope`, `meta` and `silenced_at`. An item's URI identifies one scope at a time.
-  Silencing hides an item from item reads, facts, graph traversal and recall. Rewriting the item or its document
+  Silencing hides an item from item reads, facts, graph traversal and recall. `silence` and `restore` act on the
+  item only in the scope given (the default one when omitted), with one exception: with no `scope` and an
+  `owner_app` equal to the item's `origin_app` (the app of its URI), they act in the item's own scope. The
+  `mopple_silence` and `mopple_restore` tools pass as `owner_app` the app the hub names as the caller of the
+  shared call route (`caller`, from the token the app called the hub with), never `by_app`, which the caller
+  writes itself; the family client sends no scope with these two writes. An item of another app, or a call with
+  no caller, still needs the item's scope, and the answer is the same as for a URI that does not exist. A URI
+  names one row, so it cannot be ambiguous between scopes. Rewriting the item or its document
   preserves silence and retains the current scope when scope is omitted. `around` returns `{nodes, edges}`, and includes the visible anchor at depth 0.
 - Valid and recorded intervals are half-open. Dates and ISO 8601 timestamps normalize to UTC. A date denotes
   midnight, and timestamps with no offset use UTC. Omitted read times mean the current valid time and current
@@ -258,9 +265,11 @@ common words left out (`all`, `text`, `substring`), and the words too short for 
 `{app: {"last_recorded": ..., "imports": [...]}}` for `source_app` when given, else for the apps of the hits on the
 page. `last_recorded` is the newest `recorded_from` of the app's items in the scope asked (one lookup in the index
 `items_origin_recorded`). `imports` comes from `refresh-state.json` next to the database, read as a file and never
-through the refresh code: an importer counts for an app when its name is the app's name or starts with it and a
-hyphen (`faustus-memory` for `faustus`); each entry gives `importer`, `last_ok`, `finished` and `ok`, never the
-error text. Importers named otherwise (for example `hub`) are not matched to an app.
+through the refresh code: a source counts for the apps its `apps` list names (the apps whose items its importer
+writes, which the refresh records; `hub` counts for `agora`, `data-files-photos` for `nightingale`, `atlas` and
+`daguerre`). A source from a state written before that list falls back to its name: it counts for an app when its name
+is the app's name or starts with it and a hyphen (`faustus-memory` for `faustus`). Each entry gives `importer`,
+`last_ok`, `finished` and `ok`, never the error text or a path.
 
 `limit`: the tool takes `0` (the count alone, with any paged option) up to `500` for paged answers; the classic
 answer keeps its maximum of 100. The store and the HTTP route have no maximum.
@@ -277,10 +286,10 @@ same synthetic store and queries as above, `meta` written on every item, no filt
 |---|---|---|---|---|---|
 | `phrase` | relevance | 0.06 / 0.54 | 0.06 / 0.58 | 0.04 / 0.87 | 0.04 / 0.46 |
 | `phrase` | recent | 0.01 / 0.25 | 0.01 / 0.27 | 0.01 / 0.36 | 0.00 / 0.44 |
-| `all` + `prefix` | relevance | 0.24 / 0.72 | 0.28 / 0.74 | 0.44 / 1.68 | 0.94 / 4.62 |
-| `all` + `prefix` | recent | 0.15 / 0.36 | 0.15 / 0.29 | 0.34 / 1.36 | 0.73 / 5.18 |
-| `text` + `prefix` | relevance | 0.38 / 0.57 | 0.43 / 0.67 | 0.64 / 1.70 | 0.93 / 5.63 |
-| `text` + `prefix` | recent | 0.18 / 0.37 | 0.21 / 0.35 | 0.52 / 1.46 | 0.80 / 4.64 |
+| `all` + `prefix` | relevance | 0.24 / 0.72 | 0.28 / 0.74 | 0.23 / 1.24 | 0.23 / 1.21 |
+| `all` + `prefix` | recent | 0.15 / 0.36 | 0.15 / 0.29 | 0.18 / 0.99 | 0.14 / 0.84 |
+| `text` + `prefix` | relevance | 0.38 / 0.57 | 0.43 / 0.67 | 0.73 / 1.41 | 0.76 / 1.15 |
+| `text` + `prefix` | recent | 0.18 / 0.37 | 0.21 / 0.35 | 0.41 / 0.79 | 0.37 / 0.68 |
 | `substring` | relevance | 0.17 / 0.65 | 0.22 / 0.68 | 0.14 / 0.97 | 0.19 / 0.92 |
 | `substring` | recent | 0.10 / 0.25 | 0.21 / 0.38 | 0.07 / 0.70 | 0.13 / 0.83 |
 | `all` + `with_title` | relevance | 0.11 / 0.67 | 0.12 / 0.80 | 0.07 / 0.54 | 0.08 / 0.56 |
@@ -295,9 +304,10 @@ same synthetic store and queries as above, `meta` written on every item, no filt
 Above 0.5 s at `limit` 100: every case whose query matches a third or more of the store (10,000 to 70,000 hits,
 such as `"tema"` or `"de la"` with `text`), as with the options of the section above; and `prefix` with a prefix
 that stands for many words: in this store `"w12"` is the start of 111 different words, and `"w12"`,
-`"w5999 w17"` and `"examen de la w12 w400"` take 1 to 2 s. Pages of 500 cost little more than pages of 100,
-except passages with such prefixes (up to 6 s): their snippets still re-run the prefix query on each row. Documents
-read the snippets of a prefix query once per batch of 500 rows (they took up to 6 s before, one run per row).
+`"w5999 w17"` and `"examen de la w12 w400"` take 1 to 2 s. Pages of 500 cost little more than pages of 100:
+documents and passages read the snippets of a prefix query once per batch of 500 rows (with one run per row they
+took up to 6 s; for passages the p95 at `limit` 500 went from 4.2 to 5.1 s down to 0.7 to 1.2 s, with the same
+answers in all 641 cases of `bench compare`).
 
 ## HTTP API
 

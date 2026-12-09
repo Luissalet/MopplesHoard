@@ -393,6 +393,29 @@ def test_freshness_names_the_newest_item_and_the_last_import(small, tmp_path):
     assert small.recall_details("harbour", match="text")["freshness"]["mopple"]["imports"] == []
 
 
+def test_freshness_uses_the_apps_the_refresh_recorded(small, tmp_path):
+    from mopple_hoard.store import _freshness
+    (tmp_path / "refresh-state.json").write_text(json.dumps({"version": 1, "sources": {
+        "hub": {"apps": ["agora"], "last_ok": "2026-12-04T00:00:00+00:00",
+                "last_run": {"finished": "2026-12-04T00:00:00+00:00", "ok": True, "error": "C:/private/path"}},
+        "data-files-photos": {"apps": ["atlas", "daguerre", "nightingale"], "last_ok": None,
+                              "last_run": {"finished": "2026-12-05T00:00:00+00:00", "ok": False,
+                                           "error": "secret detail"}},
+        "mopple-renamed": {"apps": ["agora"], "last_ok": None},            # its name no longer decides
+        "mopple-old": {"last_ok": "2026-11-01T00:00:00+00:00"}}}), encoding="utf-8")
+    with small._transaction() as conn:
+        fresh = _freshness.freshness(conn, tmp_path, ["agora", "nightingale", "mopple", "hub"],
+                                     ("personal", "", ""))
+    assert [run["importer"] for run in fresh["agora"]["imports"]] == ["hub", "mopple-renamed"]
+    assert fresh["nightingale"]["imports"] == [{"importer": "data-files-photos", "last_ok": None,
+                                                "finished": "2026-12-05T00:00:00+00:00", "ok": False}]
+    assert [run["importer"] for run in fresh["mopple"]["imports"]] == ["mopple-old"]   # old state: by its name
+    assert fresh["hub"]["imports"] == []
+    assert "secret" not in json.dumps(fresh) and "private" not in json.dumps(fresh)
+    answer = small.recall_details("harbour", match="text", source_app="agora")
+    assert [run["importer"] for run in answer["freshness"]["agora"]["imports"]] == ["hub", "mopple-renamed"]
+
+
 def test_the_http_route_takes_every_option(small):
     app = FastAPI()
     app.state.store = small

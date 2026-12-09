@@ -170,28 +170,37 @@ class Store:
                 return record(conn, row, ("meta",))
         return None
 
-    def _visibility(self, operation, uri, scope, by_app, key):
+    def _visibility(self, operation, uri, scope, by_app, key, owner_app):
         ref = reference(uri)
-        uri, scope = ref.uri, scope_values(scope)
+        uri, requested = ref.uri, scope_values(scope)
         writer = ref.app if by_app is None else string(by_app, "by_app")
         silence = operation == "silence"
+        # Without a scope, the app that published the item may still hide or show it in whatever scope it has: an app
+        # writes items in its own scopes, and the family's client sends no scope with silence and restore. Any other
+        # caller, or an item of another app, still needs the item's scope, and gets the same answer as for a missing
+        # uri, so nothing tells it the item exists elsewhere.
+        owner = string(owner_app, "owner_app").strip().lower() if owner_app and scope is None else ""
+        args = (uri, requested) if not owner else (uri, requested, owner)
 
         def save(conn, now, _):
             row = raw_item(conn, uri)
-            if row is None or row_scope(row) != scope:
+            if row is None or (row_scope(row) != requested and (not owner or row["origin_app"] != owner)):
                 return None
             if (row["silenced_at"] is not None) != silence:
                 conn.execute("UPDATE items SET silenced_at = ? WHERE uri = ?",
                              (now if silence else None, uri))
             return record(conn, raw_item(conn, uri), ("meta",))
 
-        return self._write(operation, writer, key, (uri, scope), save)
+        return self._write(operation, writer, key, args, save)
 
-    def silence(self, uri, *, scope=None, by_app=None, idempotency_key=None) -> dict | None:
-        return self._visibility("silence", uri, scope, by_app, idempotency_key)
+    def silence(self, uri, *, scope=None, by_app=None, idempotency_key=None, owner_app=None) -> dict | None:
+        """Hide an item from recall. ``owner_app`` is the app that asks, as the hub names it (never a field the caller
+        writes itself): when no ``scope`` is given and the item was published by that app, its own scope is used."""
+        return self._visibility("silence", uri, scope, by_app, idempotency_key, owner_app)
 
-    def restore(self, uri, *, scope=None, by_app=None, idempotency_key=None) -> dict | None:
-        return self._visibility("restore", uri, scope, by_app, idempotency_key)
+    def restore(self, uri, *, scope=None, by_app=None, idempotency_key=None, owner_app=None) -> dict | None:
+        """Show a silenced item again; ``owner_app`` as in :meth:`silence`."""
+        return self._visibility("restore", uri, scope, by_app, idempotency_key, owner_app)
 
     def link(self, from_uri, to_uri, rel, from_label="", to_label="", by_app="",
              *, scope=None, source=None, valid_from=None, valid_to=None, idempotency_key=None) -> dict:

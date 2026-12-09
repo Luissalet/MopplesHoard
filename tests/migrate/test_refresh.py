@@ -246,6 +246,68 @@ def test_defaults_of_the_plan(data, tmp_path):
     assert two["source_path"] == "." and two["trees"][0]["as"] == "data" and two["trees"][0]["suffixes"] == [".md"]
 
 
+def test_the_state_names_the_apps_each_source_writes(data, tmp_path):
+    write_plan(data, source(tmp_path, "hub", key="hub"), source(tmp_path, "photos", key="data-files-photos"),
+               source(tmp_path, "papers", key="documents"),
+               source(tmp_path, "kafka-docs", key="documents", apps=["Kafka", "kafka"]))
+    answer = {"stdout": json.dumps({"complete": True, "source_app": "coase"})}
+    module.refresh(data, runner=Runner({"documents": answer}))
+    state = json.loads((data / module.STATE_FILE).read_text(encoding="utf-8"))["sources"]
+    assert state["hub"]["apps"] == ["agora"]                                  # not "hub": what the importer writes
+    assert state["photos"]["apps"] == ["atlas", "daguerre", "nightingale"]
+    assert state["papers"]["apps"] == ["coase"]                               # the one app the run reported reading
+    assert state["kafka-docs"]["apps"] == ["kafka"]                           # the plan wins over the report
+    assert {s["name"]: s["apps"] for s in module.status(data)["sources"]} == {
+        "hub": ["agora"], "photos": ["atlas", "daguerre", "nightingale"], "papers": ["coase"], "kafka-docs": ["kafka"]}
+    failed = {"exit_code": 1, "stdout": "", "stderr": "no report"}            # a failed run keeps what was reported
+    module.refresh(data, runner=Runner({"documents": failed}), force=True, only=["papers"])
+    known = json.loads((data / module.STATE_FILE).read_text(encoding="utf-8"))["sources"]["papers"]
+    assert known["last_run"]["ok"] is False and known["apps"] == ["coase"] and known["reported_app"] == "coase"
+    lying = {"stdout": json.dumps({"complete": True, "source_app": "ledger"})}  # not an app the importer writes
+    module.refresh(data, runner=Runner({"documents": lying}), force=True, only=["papers"])
+    assert json.loads((data / module.STATE_FILE).read_text(encoding="utf-8"))["sources"]["papers"]["apps"] == ["coase"]
+
+
+def test_a_failed_run_still_names_its_apps_without_its_error(data, tmp_path):
+    write_plan(data, source(tmp_path, "hub", key="hub"))
+    module.refresh(data, runner=Runner({"hub": {"exit_code": 1, "stdout": "", "stderr": "boom at C:/secret/path"}}))
+    known = json.loads((data / module.STATE_FILE).read_text(encoding="utf-8"))["sources"]["hub"]
+    assert known["apps"] == ["agora"] and known["last_run"]["ok"] is False
+    assert module.origin_apps(module.load_plan(data)["sources"][0], known) == ["agora"]
+
+
+def test_an_old_state_gets_the_apps_even_when_nothing_is_due(data, tmp_path):
+    write_plan(data, source(tmp_path, "hub", key="hub"), source(tmp_path, "faustus-memory", key="faustus-memory"))
+    write_state(data, hub=hours_ago(1))                                       # written before apps were recorded
+    runner = Runner()
+    out = module.refresh(data, runner=runner, only=["faustus-memory"])
+    assert out["ran"] == ["faustus-memory"] and [key for key, *_ in runner.calls] == ["faustus-memory"]
+    state = json.loads((data / module.STATE_FILE).read_text(encoding="utf-8"))["sources"]
+    assert state["hub"]["apps"] == ["agora"] and state["faustus-memory"]["apps"] == ["faustus"]
+    before = (data / module.STATE_FILE).read_text(encoding="utf-8")
+    assert module.refresh(data, runner=runner)["not_due"] == ["hub", "faustus-memory"]
+    assert (data / module.STATE_FILE).read_text(encoding="utf-8") == before   # nothing new: nothing rewritten
+
+
+def test_the_apps_of_a_plan_must_be_among_the_importers(data, tmp_path):
+    write_plan(data, source(tmp_path, "a", key="documents", apps=["ledger"]), source(tmp_path, "b", key="hub", apps=[]),
+               source(tmp_path, "c", key="hub", apps="agora"), source(tmp_path, "d", key="documents", apps=["cicero"]))
+    plan = module.load_plan(data)
+    assert [entry["name"] for entry in plan["sources"]] == ["d"] and plan["sources"][0]["apps"] == ["cicero"]
+    assert len(plan["problems"]) == 3 and "kafka, coase, cicero" in plan["problems"][0]
+
+
+def test_every_importer_that_writes_to_the_store_names_its_apps():
+    from mopple_hoard.migrate import IMPORTERS, darwin, faustus_brain, faustus_documents, hypatia, links
+
+    for importer in IMPORTERS.values():
+        assert bool(importer.apps) == (importer.destination == "store"), importer.key
+        assert all(app == app.strip().lower() and app for app in importer.apps)
+    assert IMPORTERS["darwin"].apps == (darwin.APP,) and IMPORTERS["links"].apps == (links.APP,)
+    assert IMPORTERS["hypatia"].apps == (hypatia._APP,)
+    assert IMPORTERS["faustus-brain"].apps == (faustus_brain._APP,) == IMPORTERS["faustus-documents"].apps
+
+
 def test_summary_is_compact():
     big = {"complete": True, "created": 4, "name": "x" * 500, "items": list(range(900)),
            "counts": {"a": 1, "b": 2}, "wide": {str(i): i for i in range(40)}, "nested": {"a": {"b": 1}}}
