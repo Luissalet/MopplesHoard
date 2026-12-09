@@ -12,7 +12,9 @@ from ._embeddings import _batches, embed_documents, embed_query, save_vector
 from ._facts import read_facts, write_fact
 from ._graph import Neighborhood, is_visible, raw_item
 from ._migrations import migrate
-from ._paged import MATCHES, ORDERS
+from . import _freshness, _substring
+from ._paged import MATCHES, ORDERS, Text
+from ._paged import options as paged_options
 from ._paged import search_documents as search_paged_documents
 from ._paged import search_passages as search_paged_passages
 from ._passages import GRANULARITIES, PER_DOCUMENT
@@ -22,8 +24,9 @@ from ._records import (
     DEFAULT_SCOPE, SCOPE_SQL, STATES, IdempotencyConflict, dump, instant, interval,
     local_uri, provenance, record, reference, row_scope, scope_values, string,
 )
+from ._substring import SubstringIndexNotReady
 
-__all__ = ["IdempotencyConflict", "Store", "open_store"]
+__all__ = ["IdempotencyConflict", "Store", "SubstringIndexNotReady", "open_store"]
 
 
 def _write_interval(start, end, now, existing=None):
@@ -387,17 +390,33 @@ class Store:
         return {"status": "available", "model": model, "dim": dim, "embedded": embedded}
 
     def recall(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
-               granularity="document", per_document=PER_DOCUMENT, match=None, order=None, offset=None) -> list[dict]:
+               granularity="document", per_document=PER_DOCUMENT, match=None, order=None, offset=None,
+               **paged) -> list[dict]:
         return self.recall_details(query, scope, kinds, as_of, limit, source_app=source_app,
                                    granularity=granularity, per_document=per_document,
-                                   match=match, order=order, offset=offset)["hits"]
+                                   match=match, order=order, offset=offset, **paged)["hits"]
+
+    def substring_index_status(self) -> dict:
+        """The state of the trigram index behind ``match: "substring"`` (see ``_substring``)."""
+        with self._transaction() as conn:
+            return _substring.status(conn)
+
+    def build_substring_index(self, *, wait=True) -> dict:
+        """Build the trigram index behind ``match: "substring"``: now (``wait``) or in a thread of its own."""
+        if wait:
+            return _substring.build(self)
+        _substring.start(self)
+        return self.substring_index_status()
 
     def recall_details(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
                        granularity="document", per_document=PER_DOCUMENT, match=None, order=None,
-                       offset=None) -> dict:
-        """Hybrid recall. Naming any of ``match`` (any|all|text), ``order`` (relevance|recent) or ``offset`` gives
-        the paged answer of ``_paged``, which adds ``match``, ``order``, ``offset``, ``total`` and ``has_more``;
-        leaving all three out gives the classic answer unchanged."""
+                       offset=None, prefix=None, with_title=None, meta=None, locator_prefix=None,
+                       locator_prefix_not=None, order_by=None, freshness=None) -> dict:
+        """Hybrid recall. Naming any of ``match`` (any|all|text|phrase|substring), ``order`` (relevance|recent),
+        ``offset``, ``prefix``, ``with_title``, ``meta``, ``locator_prefix``, ``locator_prefix_not`` or
+        ``order_by`` gives the paged answer of ``_paged``, which adds ``match``, ``order``, ``offset``, ``total``,
+        ``has_more``, ``terms`` and ``freshness``; leaving them all out gives the classic answer unchanged.
+        ``freshness`` (true or false) adds or leaves out the ``freshness`` block of ``_freshness`` in either."""
         query, scope, valid = string(query, "query", empty=True), scope_values(scope), instant(as_of)
         if kinds is not None:
             if not isinstance(kinds, (tuple, list)):
@@ -411,7 +430,12 @@ class Store:
             raise ValueError("granularity must be one of: " + ", ".join(GRANULARITIES))
         if type(per_document) is not int or per_document < 1:
             raise ValueError("per_document must be a positive integer")
-        paged = match is not None or order is not None or offset is not None
+        if freshness is not None and type(freshness) is not bool:
+            raise ValueError("freshness must be true or false")
+        named = {"prefix": prefix, "with_title": with_title, "meta": meta, "locator_prefix": locator_prefix,
+                 "locator_prefix_not": locator_prefix_not, "order_by": order_by}
+        paged = (match is not None or order is not None or offset is not None
+                 or any(value is not None for value in named.values()))
         if paged:
             match = "any" if match is None else match
             order = "relevance" if order is None else order
@@ -422,6 +446,10 @@ class Store:
                 raise ValueError("order must be one of: " + ", ".join(ORDERS))
             if type(offset) is not int or offset < 0:
                 raise ValueError("offset must be a nonnegative integer")
+            options = paged_options(match, order, **named)
+            text = Text(query, match, options.prefix)
+            if text.substring and text.expr is not None and kinds != ():
+                self._substring_ready()
             # Meaning adds hits with match=any and orders the head by relevance; newest-first text needs none.
             wanted = query.strip() and kinds != () and (match == "any" or (order == "relevance" and limit))
         else:
@@ -430,14 +458,33 @@ class Store:
                           else (None, "no_model" if self.embedder is None else "not_searched"))
         with self._transaction() as conn:
             if paged and granularity == "passage":
-                return search_paged_passages(conn, query, scope, kinds, valid, limit, offset, source_app, vector,
-                                             status, match, order, per_document)
-            if paged:
-                return search_paged_documents(conn, query, scope, kinds, valid, limit, offset, source_app, vector,
-                                              status, match, order)
-            if granularity == "passage":
-                return search_passages(conn, query, scope, kinds, valid, limit, source_app, vector, status, per_document)
-            return search(conn, query, scope, kinds, valid, limit, source_app, vector, status)
+                answer = search_paged_passages(conn, query, scope, kinds, valid, limit, offset, source_app, vector,
+                                               status, match, order, per_document, options, text)
+            elif paged:
+                answer = search_paged_documents(conn, query, scope, kinds, valid, limit, offset, source_app, vector,
+                                                status, match, order, options, text)
+            elif granularity == "passage":
+                answer = search_passages(conn, query, scope, kinds, valid, limit, source_app, vector, status,
+                                         per_document)
+            else:
+                answer = search(conn, query, scope, kinds, valid, limit, source_app, vector, status)
+            if paged if freshness is None else freshness:
+                apps = ({source_app} if source_app is not None
+                        else _freshness.apps_of(conn, [hit["uri"] for hit in answer["hits"]]))
+                answer["freshness"] = _freshness.freshness(conn, Path(self.path).parent, apps, scope)
+            return answer
+
+    def _substring_ready(self):
+        """Raise ``SubstringIndexNotReady`` (and start the build) unless the trigram index is ready."""
+        with self._transaction() as conn:
+            if _substring.ready(conn):
+                return
+        _substring.start(self)
+        with self._transaction() as conn:
+            current = _substring.status(conn)
+        if current["state"] == "absent":
+            current = {"state": "building", "rows_done": 0, "rows_total": 0}
+        raise SubstringIndexNotReady(current)
 
     def log_usage(self, actor, uri, action, context=None, *, source=None, by_app=None,
                   idempotency_key=None) -> dict:

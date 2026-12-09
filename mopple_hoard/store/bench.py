@@ -8,7 +8,9 @@ for both granularities and limits 10, 50 and 100, at one fixed valid time, and w
 order, a digest of the whole answer and the seconds it took. ``--vectors`` holds ``{query: {model, dim, vector}}``
 computed beforehand, so the time is the store's own and not the embedding model's; without it the instance's model
 embeds each query. ``--paged`` also runs every ``match`` and ``order`` of the paged recall, at offset 0 and at
-offset ``limit`` (the second page), and records its ``total``. Opening a store migrates it: point ``DATA_DIR`` at a
+offset ``limit`` (the second page), and records its ``total``. ``--options`` builds the substring index (timed) and
+times each search option of ``OPTION_CASES`` at limits 100 and 500; ``--skip-classic`` leaves out the classic recall.
+``open`` is the time to open the store (its migrations and ensured schema included). Opening a store migrates it: point ``DATA_DIR`` at a
 copy. ``compare`` says how many cases differ in their hits or order and in their whole answer, and the percentiles of
 both runs.
 """
@@ -27,6 +29,19 @@ from ._paged import MATCHES, ORDERS
 
 LIMITS = (10, 50, 100)
 GRANULARITIES = ("document", "passage")
+#: The search options ``--options`` times, each at both orders unless it names one, with no filter but ``--kinds``.
+OPTION_CASES = (
+    ("phrase", {"match": "phrase"}),
+    ("all+prefix", {"match": "all", "prefix": True}),
+    ("text+prefix", {"match": "text", "prefix": True}),
+    ("substring", {"match": "substring"}),
+    ("all+with_title", {"match": "all", "with_title": True}),
+    ("text+meta", {"match": "text", "meta": {"type": "a"}}),
+    ("text+locator_prefix_not", {"match": "text", "locator_prefix_not": ["p1", "p2"]}),
+    ("text+recent+recorded_from", {"match": "text", "order": "recent", "order_by": "recorded_from"}),
+    ("text+recent+meta.last_seen", {"match": "text", "order": "recent", "order_by": "meta.last_seen"}),
+)
+OPTION_LIMITS = (100, 500)
 
 
 class _Vectors:
@@ -58,15 +73,17 @@ def record(args) -> dict:
     else:
         from ..embed import provider
         embedder = provider()
+    opened = time.perf_counter()
     store = open_store(args.data_dir, embedder=embedder)
+    opened = time.perf_counter() - opened
     filters = {"all": {}}
     if args.app or args.kinds:
         filters["filtered"] = {"source_app": args.app, "kinds": args.kinds.split(",") if args.kinds else None}
     for number, scope in enumerate(args.scope or ()):
         filters[f"scope{number}"] = {"scope": json.loads(scope)}
     store.recall_details(queries[0], limit=5, as_of=args.as_of)        # builds the matrix of the search by meaning
-    cases, seconds = {}, {}
-    for granularity in GRANULARITIES:
+    cases, seconds = {}, {"open": [opened]}
+    for granularity in () if args.skip_classic else GRANULARITIES:
         for limit in LIMITS:
             for name, kw in filters.items():
                 for query in queries:
@@ -94,6 +111,30 @@ def record(args) -> dict:
                                 cases[f"{granularity}|{limit}|{match}|{order}|{offset}|{name}|{query}"] = {
                                     "hits": hits, "total": answer["total"], "answer": _digest(answer),
                                     "seconds": round(took, 4)}
+    if args.options:
+        start = time.perf_counter()
+        built = store.build_substring_index()
+        seconds["substring index build"] = [time.perf_counter() - start]
+        cases["substring index build"] = {"hits": [], "answer": _digest(built.get("state")), "seconds": 0}
+    for granularity in GRANULARITIES if args.options else ():
+        for name, options in OPTION_CASES:
+            for order in ((options["order"],) if "order" in options else ORDERS):
+                for limit in OPTION_LIMITS:
+                    kw = {**options, "order": order}
+                    for query in queries:
+                        begin = time.perf_counter()
+                        try:
+                            answer = store.recall_details(query, limit=limit, as_of=args.as_of, offset=0,
+                                                          granularity=granularity, kinds=args.kinds.split(",")
+                                                          if args.kinds else None, **kw)
+                        except ValueError:
+                            answer = {"hits": [], "total": None}
+                        took = time.perf_counter() - begin
+                        seconds.setdefault(f"{granularity}|{limit}|{name}|{order}", []).append(took)
+                        hits = [[hit["uri"], hit.get("chunk_uri"), hit["locator"]] for hit in answer["hits"]]
+                        cases[f"{granularity}|{limit}|{name}|{order}|{query}"] = {
+                            "hits": hits, "total": answer["total"], "answer": _digest(answer),
+                            "seconds": round(took, 4)}
     timing = {key: _percentiles(values) for key, values in seconds.items()}
     Path(args.out).write_text(json.dumps({"timing": timing, "cases": cases}, indent=1), encoding="utf-8")
     return timing
@@ -128,6 +169,10 @@ def main(argv=None) -> int:
     run.add_argument("--as-of", default="2026-12-01T00:00:00+00:00")
     run.add_argument("--paged", action="store_true",
                      help="also time every match and order, on the first page and on the next one")
+    run.add_argument("--options", action="store_true",
+                     help="also build the substring index and time the search options (phrase, prefix, substring, "
+                          "with_title, meta, locator prefixes, order_by) at limits 100 and 500")
+    run.add_argument("--skip-classic", action="store_true", help="do not time the classic recall")
     check = commands.add_parser("compare")
     check.add_argument("before")
     check.add_argument("after")

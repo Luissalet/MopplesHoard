@@ -23,9 +23,13 @@ s.facts(entity_uri, as_of=None, believed_at=None, *, scope=None, states=None) ->
 s.add_document(uri, title, origin, chunks, scope=None,
                *, valid_from=None, valid_to=None, by_app=None, idempotency_key=None) -> dict
 s.recall(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
-         granularity="document", per_document=2, match=None, order=None, offset=None) -> list[dict]
+         granularity="document", per_document=2, match=None, order=None, offset=None, **search_options) -> list[dict]
 s.recall_details(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
-                 granularity="document", per_document=2, match=None, order=None, offset=None) -> dict
+                 granularity="document", per_document=2, match=None, order=None, offset=None,
+                 prefix=None, with_title=None, meta=None, locator_prefix=None, locator_prefix_not=None,
+                 order_by=None, freshness=None) -> dict
+s.substring_index_status() -> dict
+s.build_substring_index(*, wait=True) -> dict
 s.log_usage(actor, uri, action, context=None, *, source=None, by_app=None, idempotency_key=None) -> dict
 ```
 
@@ -179,6 +183,121 @@ passages 0.34 / 0.46):
 The slow cases are queries that match a third or more of the store (`"tema examen"` with `text`: 49,000 documents,
 51,000 passages): ranking and counting all of them is the cost. A query of rarer words answers in 0.05 to 0.15 s.
 
+## Paged recall: search options
+
+More optional arguments of `recall_details`, `POST /api/store/recall` and `mopple_recall`. Naming any of them
+(except `freshness`) gives the paged answer; none changes an answer that does not name it. A wrong value raises
+`ValueError` in the store and answers 422 over HTTP and from the tool (`invalid_arguments` when the tool's schema
+lets the value through and the store refuses it).
+
+| Argument | Values | Meaning |
+|---|---|---|
+| `match` | also `"phrase"`, `"substring"` | see below |
+| `prefix` | `true` / `false` | with `all`, `text`, `phrase`: each word also matches the start of a longer token (`word*`) |
+| `with_title` | `true` / `false` | with `all`, `phrase`, `substring`: a document's title counts as part of each fragment |
+| `meta` | `{key: value \| [values]}` | equality on top-level keys of the item's `meta` |
+| `locator_prefix` | list of strings | only fragments whose locator starts with one of them |
+| `locator_prefix_not` | list of strings | fragments whose locator starts with one of them are left out |
+| `order_by` | `"valid_from"`, `"recorded_from"`, `"meta.<key>"` | with `order: "recent"` only |
+| `freshness` | `true` / `false` | add or leave out the `freshness` block |
+
+`match: "phrase"`: every word of the query (common words included, repeated words kept, in order) one after the
+other within one field of an item (title or text) or one fragment: an FTS5 phrase. `"light harbour"` does not
+find `harbour light`.
+
+`prefix: true`: `"factura"` finds `facturas`. With `phrase`, every word of the phrase is a prefix
+(`"harb lig"` finds `harbour light`). With `any` or `substring` it is refused. Words shorter than three characters
+are matched whole: a short prefix stands for thousands of words that the index merges one by one (eight
+two-character prefixes took 75 s on the synthetic store). `terms.prefixed` lists the words used as prefixes.
+
+`match: "substring"`: every content word of three characters or more appears inside a token, in the item's title
+or text or within one fragment (`agent` finds `multiagent`; case and accents do not count). Words shorter than
+three characters are left out and listed in `terms.too_short`; a query that has only such words is refused
+(`ValueError`, 422): a trigram index cannot find them. It reads two FTS5 trigram indexes (`items_tri`,
+`chunks_tri`) that are **built the first time someone asks for a substring**, not when the store opens:
+
+- The first such call starts the build in a thread of its own and answers `SubstringIndexNotReady` (HTTP 503 with
+  `Retry-After: 5` and `detail.substring_index`; the tool answers `not_available`). Later calls answer the same
+  until the build is `ready`.
+- `GET /api/store/substring_index` (`s.substring_index_status()`) tells `state` (`absent`, `building`, `ready`,
+  `failed`), `rows_done`, `rows_total`, `started_at`, `finished_at` and `seconds`. `POST` to the same path starts
+  the build without a search; `s.build_substring_index()` builds it in the calling thread.
+- The build writes in batches of 2,000 rows, so a writer waits at most one batch; from its first step, triggers
+  keep both indexes in step with every later write. A build cut short goes on where it was when asked again.
+- Cost, measured on the synthetic store described below (95,000 items, 52,000 fragments, 59 MB of text):
+  22 s to build (on a machine shared with other work) and 258 MB more on disk (524 MB to 782 MB, +49 %). The
+  real store holds 45 MB of text (10 MB in items, 35 MB in fragments), so its index should cost
+  about three quarters of that. Each later write of an item or fragment also writes its trigrams.
+
+`with_title: true`: for each document whose title holds some of the words (or the phrase), the words each of its
+fragments holds are read (one text index query per word); a fragment that holds, with the title, all of them
+counts as a match (every fragment, when the title holds them all). Those fragments have rank 0: in relevance
+order they come after the fragments ranked by the text index. So `"guide rules"` finds the fragment `rules ...`
+of the document `Harbour guide`. Notes and other items without fragments already search their title and text
+together.
+
+`meta`: each key must hold the value (or one of the values of a list); several keys must all match. Strings,
+numbers and booleans are compared with their JSON type (`2021` does not match `"2021"`, `true` does not match
+`1`). Keys are 1 to 64 letters, digits, spaces or `_ . : -`; at most 16 keys and 50 values per key. The filter
+runs `json_extract` on the `meta` of every item it checks (the whole row is read, not the covering index), so it
+costs about one row read per candidate; no index on `meta` exists.
+
+`locator_prefix` / `locator_prefix_not`: compare the start of a fragment's locator (`"layer:"`, `"a#"`). With
+`locator_prefix`, only those fragments count, so an item's own text (which has no locator) and hits found only by a
+link are left out; a hit found by meaning whose cited fragment is left out is left out too. `locator_prefix_not`
+only removes fragments. Both apply to the count, the ranking and the passage a document cites.
+
+`order_by`: with `order: "recent"`, the date the list is sorted by, newest first, ties by uri (passages: then the
+fragment's place). `meta.<key>` reads a top-level key holding an ISO date string; items without it (or with a value
+that is not a string) come last. Naming `order_by` with `order: "relevance"` is refused.
+
+`terms` (every paged answer): `{"used": [...], "dropped": [...], "too_short": [...]}`: the words looked for, the
+common words left out (`all`, `text`, `substring`), and the words too short for `substring`.
+
+`freshness` (every paged answer unless `freshness: false`; the classic answer only with `freshness: true`):
+`{app: {"last_recorded": ..., "imports": [...]}}` for `source_app` when given, else for the apps of the hits on the
+page. `last_recorded` is the newest `recorded_from` of the app's items in the scope asked (one lookup in the index
+`items_origin_recorded`). `imports` comes from `refresh-state.json` next to the database, read as a file and never
+through the refresh code: an importer counts for an app when its name is the app's name or starts with it and a
+hyphen (`faustus-memory` for `faustus`); each entry gives `importer`, `last_ok`, `finished` and `ok`, never the
+error text. Importers named otherwise (for example `hub`) are not matched to an app.
+
+`limit`: the tool takes `0` (the count alone, with any paged option) up to `500` for paged answers; the classic
+answer keeps its maximum of 100. The store and the HTTP route have no maximum.
+
+Schema: `items_origin_recorded` and the table `text_indexes` (the state of the trigram index) are created when
+missing every time a store opens (`_migrations.ENSURED`), outside the numbered migrations, which stay at 1 to 4. A
+store that a development build marked with version 5 for this same schema is accepted and the mark removed.
+Opening the store above, which creates `items_origin_recorded` on its 95,000 items, took 0.15 s.
+
+Times (`python -m mopple_hoard.store.bench record DATA_DIR OUT.json --queries Q.txt --vectors V.json --options`,
+same synthetic store and queries as above, `meta` written on every item, no filter, offset 0; p50 / p95 in seconds):
+
+| option | order | documents, 100 | documents, 500 | passages, 100 | passages, 500 |
+|---|---|---|---|---|---|
+| `phrase` | relevance | 0.06 / 0.54 | 0.06 / 0.58 | 0.04 / 0.87 | 0.04 / 0.46 |
+| `phrase` | recent | 0.01 / 0.25 | 0.01 / 0.27 | 0.01 / 0.36 | 0.00 / 0.44 |
+| `all` + `prefix` | relevance | 0.58 / 1.65 | 1.09 / 5.58 | 0.44 / 1.68 | 0.94 / 4.62 |
+| `all` + `prefix` | recent | 0.33 / 1.38 | 0.77 / 5.74 | 0.34 / 1.36 | 0.73 / 5.18 |
+| `text` + `prefix` | relevance | 0.63 / 1.95 | 1.08 / 5.96 | 0.64 / 1.70 | 0.93 / 5.63 |
+| `text` + `prefix` | recent | 0.39 / 1.28 | 0.78 / 5.01 | 0.52 / 1.46 | 0.80 / 4.64 |
+| `substring` | relevance | 0.17 / 0.65 | 0.22 / 0.68 | 0.14 / 0.97 | 0.19 / 0.92 |
+| `substring` | recent | 0.10 / 0.25 | 0.21 / 0.38 | 0.07 / 0.70 | 0.13 / 0.83 |
+| `all` + `with_title` | relevance | 0.11 / 0.67 | 0.12 / 0.80 | 0.07 / 0.54 | 0.08 / 0.56 |
+| `all` + `with_title` | recent | 0.04 / 0.35 | 0.07 / 0.51 | 0.03 / 0.54 | 0.03 / 0.46 |
+| `text` + `meta` | relevance | 0.22 / 0.58 | 0.36 / 0.63 | 0.20 / 0.44 | 0.32 / 0.52 |
+| `text` + `meta` | recent | 0.09 / 0.19 | 0.18 / 0.29 | 0.09 / 0.31 | 0.22 / 0.57 |
+| `text` + `locator_prefix_not` | relevance | 0.21 / 0.48 | 0.40 / 0.61 | 0.19 / 0.61 | 0.33 / 0.66 |
+| `text` + `locator_prefix_not` | recent | 0.08 / 0.25 | 0.21 / 0.33 | 0.11 / 0.44 | 0.25 / 0.53 |
+| `text`, `order_by: recorded_from` | recent | 0.11 / 0.25 | 0.16 / 0.32 | 0.11 / 0.71 | 0.31 / 0.61 |
+| `text`, `order_by: meta.last_seen` | recent | 0.08 / 0.29 | 0.25 / 0.49 | 0.14 / 0.65 | 0.27 / 0.97 |
+
+Above 0.5 s at `limit` 100: every case whose query matches a third or more of the store (10,000 to 70,000 hits,
+such as `"tema"` or `"de la"` with `text`), as with the options of the section above; and `prefix` with a prefix
+that stands for many words: in this store `"w12"` is the start of 111 different words, and `"w12"`,
+`"w5999 w17"` and `"examen de la w12 w400"` take 1 to 2 s. Pages of 500 cost little more than pages of 100,
+except with such prefixes (up to 6 s): the snippets of 500 hits re-run the prefix query on each of their rows.
+
 ## HTTP API
 
 Mount `mopple_hoard.store.routes.router` in FastAPI. It uses `app.state.store` when supplied. Otherwise it
@@ -188,7 +307,9 @@ opens the data directory from `app.state.settings.data_dir`, `app.state.data_dir
 `POST /api/store/<operation>` accepts the Python arguments as a JSON object. The operations are
 `put_item`, `get_item`, `silence`, `restore`, `link`, `around`, `put_fact`, `facts`,
 `add_document`, `recall` and `log_usage`. The response is the Python result as JSON. For `recall`
-it is the `recall_details` object. Reads also have `GET /api/store/item`, `/around` and `/facts`
+it is the `recall_details` object (503 while the substring index is being built, see above);
+`GET /api/store/substring_index` reads that index's state and `POST` starts its build. Reads also have
+`GET /api/store/item`, `/around` and `/facts`
 with `sphere`, `project` and `world` query parameters. Write operations accept the `Idempotency-Key`
 header or the JSON argument `idempotency_key`. Conflicting keys return HTTP 409 and invalid input returns
 HTTP 422.

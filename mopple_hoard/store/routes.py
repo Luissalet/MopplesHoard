@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import IdempotencyConflict, Store, open_store
+from . import IdempotencyConflict, Store, SubstringIndexNotReady, open_store
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 Sphere = Literal["personal", "work", "freelance"]
@@ -111,10 +111,17 @@ class RecallRead(Scoped):
     source_app: str | None = None
     granularity: Literal["document", "passage"] = "document"
     per_document: int = Field(default=2, ge=1, le=20, strict=True)
-    # Naming any of these three gives the paged answer, with total and has_more; see docs/STORE.md.
-    match: Literal["any", "all", "text"] | None = None
+    # Naming any of these gives the paged answer, with total, has_more, terms and freshness; see docs/STORE.md.
+    match: Literal["any", "all", "text", "phrase", "substring"] | None = None
     order: Literal["relevance", "recent"] | None = None
     offset: int | None = Field(default=None, ge=0, strict=True)
+    prefix: bool | None = Field(default=None, strict=True)
+    with_title: bool | None = Field(default=None, strict=True)
+    meta: dict[str, Any] | None = None
+    locator_prefix: list[str] | None = None
+    locator_prefix_not: list[str] | None = None
+    order_by: str | None = None
+    freshness: bool | None = Field(default=None, strict=True)
 
 
 class UsageWrite(Write):
@@ -161,6 +168,9 @@ def _call(operation, payload: Input, key: str | None = None):
         return operation(**args)
     except IdempotencyConflict as exc:
         raise HTTPException(409, str(exc)) from exc
+    except SubstringIndexNotReady as exc:
+        raise HTTPException(503, {"error": str(exc), "substring_index": exc.status},
+                            headers={"Retry-After": "5"}) from exc
     except (ValueError, OverflowError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -240,6 +250,18 @@ def add_document(payload: DocumentWrite, store: StoreDependency, key: Idempotenc
 @router.post("/recall")
 def recall(payload: RecallRead, store: StoreDependency):
     return _call(store.recall_details, payload)
+
+
+@router.get("/substring_index")
+def substring_index(store: StoreDependency):
+    """The state of the trigram index behind match=substring."""
+    return store.substring_index_status()
+
+
+@router.post("/substring_index")
+def build_substring_index(store: StoreDependency):
+    """Start building the trigram index behind match=substring, in the background; answers its state."""
+    return store.build_substring_index(wait=False)
 
 
 @router.post("/log_usage")

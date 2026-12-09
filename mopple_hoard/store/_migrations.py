@@ -154,6 +154,37 @@ MIGRATIONS = (
     """),
 )
 
+#: The version a development build gave the ensured schema for a while; a store that recorded it is accepted.
+ENSURED_AS = 5
+#: Schema outside the numbered migrations, created when missing every time a store is opened (each statement is
+#: idempotent): the freshness of an app's copy (its newest item in a scope) in one index lookup, and the state of
+#: the text indexes built on demand (the trigram index of match=substring, see _substring). Only their state is
+#: created here: the trigram indexes cost too much to build for every store.
+ENSURED = """
+        CREATE INDEX IF NOT EXISTS items_origin_recorded ON items(origin_app, sphere, project, world, recorded_from);
+        CREATE TABLE IF NOT EXISTS text_indexes (
+            name TEXT PRIMARY KEY,
+            state TEXT NOT NULL CHECK (state IN ('building', 'ready', 'failed')),
+            rows_done INTEGER NOT NULL DEFAULT 0,
+            rows_total INTEGER NOT NULL DEFAULT 0,
+            started_at TEXT,
+            finished_at TEXT,
+            seconds REAL,
+            error TEXT
+        );
+"""
+
+
+def _run(sql: str, name: str, conn: Connection) -> None:
+    statement = ""
+    for line in sql.splitlines(keepends=True):
+        statement += line
+        if complete_statement(statement):
+            conn.execute(statement)
+            statement = ""
+    if statement.strip():
+        raise RuntimeError(f"Incomplete store migration {name}")
+
 
 def migrate(conn: Connection) -> None:
     conn.execute("""
@@ -164,17 +195,15 @@ def migrate(conn: Connection) -> None:
     """)
     applied = {row["version"] for row in conn.execute("SELECT version FROM store_migrations")}
     known = {version for version, _ in MIGRATIONS}
+    if applied - known == {ENSURED_AS}:
+        # A development build recorded the ensured schema as this numbered migration: the same objects, kept.
+        conn.execute("DELETE FROM store_migrations WHERE version = ?", (ENSURED_AS,))
+        applied.discard(ENSURED_AS)
     if not applied <= known:
         raise RuntimeError("The store database was migrated by a newer version")
     for version, sql in MIGRATIONS:
         if version in applied:
             continue
-        statement = ""
-        for line in sql.splitlines(keepends=True):
-            statement += line
-            if complete_statement(statement):
-                conn.execute(statement)
-                statement = ""
-        if statement.strip():
-            raise RuntimeError(f"Incomplete store migration {version}")
+        _run(sql, str(version), conn)
         conn.execute("INSERT INTO store_migrations(version) VALUES (?)", (version,))
+    _run(ENSURED, "ensured", conn)

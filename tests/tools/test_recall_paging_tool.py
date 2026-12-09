@@ -50,6 +50,6 @@ def test_the_schema_describes_the_options():
     schema = arguments.Recall.model_json_schema()["properties"]
     enums = {name: [option.get("enum") for option in schema[name]["anyOf"] if "enum" in option][0]
              for name in ("match", "order")}
-    assert enums == {"match": ["any", "all", "text"], "order": ["relevance", "recent"]}
+    assert enums == {"match": ["any", "all", "text", "phrase", "substring"], "order": ["relevance", "recent"]}
     assert all(schema[name]["default"] is None and schema[name]["description"] for name in ("match", "order", "offset"))
     assert [option.get("minimum") for option in schema["offset"]["anyOf"] if option.get("type") == "integer"] == [0]

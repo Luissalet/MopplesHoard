@@ -78,10 +78,12 @@ def _scope(args):
 
 
 def recall(context, args):
-    return {
-        "ok": True,
-        **context.store.recall_details(**args.model_dump()),
-    }
+    from ..store import SubstringIndexNotReady
+    try:
+        found = context.store.recall_details(**args.model_dump())
+    except SubstringIndexNotReady as exc:
+        raise Unavailable(str(exc)) from exc
+    return {"ok": True, **found}
 
 
 def remember(context, args):
