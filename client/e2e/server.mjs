@@ -16,6 +16,8 @@ const EMPTY = {
     modules: { store: true, brain: true, embed: false, tools: true, catalog: false },
     hoard_link: { connected: false },
   },
+  'GET /api/refresh': { enabled: false, running: false, plan_file: 'refresh-sources.json', background: null, problems: [], sources: [] },
+  'GET /api/store/vectors': { coverage: { items: { with_text: 0, by_model: {} }, chunks: { with_text: 0, by_model: {} } }, filler: null },
   'GET /api/brain/status': { enabled: true, vault_dir: 'data/vault', notes: 0, entities: 0, relations: 0, last_sync: null },
   'GET /api/brain/tree': { notes: [], folders: [] },
   'GET /api/brain/tags': { tags: [] },

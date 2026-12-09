@@ -59,7 +59,10 @@ describe('Library', () => {
       scope: { sphere: 'work', project: 'house', world: null },
       source_app: 'ledger',
       as_of: '2026-01-31',
-      limit: 30,
+      limit: 20,
+      match: 'any',
+      order: 'relevance',
+      offset: 0,
     });
     const hits = document.querySelectorAll('[data-testid="library-hit"]');
     expect(hits).toHaveLength(1);

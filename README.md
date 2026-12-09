@@ -6,18 +6,19 @@ Mopple is the local memory and knowledge service for the Hoard family. A Mopple 
 
 ## What it holds
 
-- **Library**: one search over stored items, documents and facts, by text, scope and date.
+- **Library**: one search over stored items, documents and facts, by text, scope, type, source app and date. It lists documents or passages: a passage shows the quoted text, where it is in its document (page, paragraph, lines...) and the other documents that hold the same text. Match any word, all the words or only text matches, order by relevance or by date, and page through the whole list with its exact total.
 - **Skills**: a bank of procedures for agents gathered from folders and public repositories, tagged by field, kind of job, technology, result and app. It recommends skills for a described need with the reason for each, records how they did, lists the needs nothing covered, keeps reading its sources and looking for new ones in the background, and shows for each app of the family the skills it carries and the ones it could add. See [the skill bank](docs/SKILLBANK.md).
 - **Ontology**: business terms over the databases the apps declare, the tables and columns where each lives, joins confirmed against the data, and SQL validated before it runs read-only (one statement can join two apps). A person ratifies what is trusted. See [the ontology](docs/ONTOLOGY.md).
 - **Recall order**: a hit found only by meaning must be close to stay, feedback on an item (`mopple_feedback`) raises or lowers it in later recalls, and age lowers it slightly.
 - **Large recall windows**: `limit` 50 or 100 answers in a few tenths of a second on a store of 95,000 items (it took 1 to 2 s), with the same hits in the same order; `python -m mopple_hoard.store.bench` measures it on a copy of a store. See [the store contract](docs/STORE.md#large-recall-windows).
 - **Passage recall**: `mopple_recall` (and `POST /api/store/recall`) with `granularity: "passage"` ranks the fragments themselves instead of documents, at most `per_document` (default 2) per document; the same passage found in several documents is listed once, with the others in `also_in`. The default, `"document"`, is unchanged.
 - **Search-engine recall**: the same tool and route take `match` (`any`, `all`: every content word, `text`: some content word; with `all` and `text` meaning only reorders), `order` (`relevance` or `recent`) and `offset`, and then answer `total` and `has_more` so an app can page through its own search (see `docs/STORE.md`). Without them the answer is unchanged.
+- **Search options**: paged recall also takes `match: "phrase"` (words in order, common words kept), `match: "substring"` (inside words, from a trigram index built the first time it is asked for), `prefix`, `with_title`, `meta` filters, `locator_prefix`/`locator_prefix_not`, `order_by` (`valid_from`, `recorded_from`, `meta.<key>`), `limit: 0` for a count and pages of up to 500; the answer adds `terms` (words used and left out) and `freshness` (newest item and last import of each app). See `docs/STORE.md`.
 - **Vectors after the fact**: what was imported without a model, or under another model, gets its vector in the background while the app is up; `GET /api/store/vectors` shows the coverage by model. An instance can name the model it measured for its own corpus in `data/embed-model`.
 - **Refreshed imports**: each source app's imported copy is re-imported on a schedule from a snapshot, as the plan file `data/refresh-sources.json` says (off with `MOPPLE_SOURCES_REFRESH=0`); `GET /api/refresh`, `POST /api/refresh/run` and the tool `mopple_sources_refresh` show and trigger it; see `docs/REFRESH.md`.
 - **Brain**: a markdown vault with notes, wikilinks, bases, canvas and questions to the knowledge graph.
 - **Entities** and **Review**: people, projects and things with dated facts, and the facts waiting to be confirmed.
-- **Sources**: which modules of this instance are loaded.
+- **Sources**: the periodic refresh of the imported sources (last run, result, duration, added / changed / removed, next run, and a "Refresh now" button per source with confirmation and live state), how much of the store has a vector for search by meaning and what the background filler is doing, and which modules of this instance are loaded.
 
 ## Run locally
 
@@ -39,6 +40,10 @@ The default data directory is `data/`. Set `MOPPLE_DATA_DIR` and `MOPPLE_PORT` t
 Clients such as Faustus can use the stdio MCP definition in `faustus-plugin.json`. Configure `python mcp_server.py` as the stdio command from the same Python environment. Start the Mopple instance before connecting. Set `MOPPLE_URL` for a custom address and `MOPPLE_DATA_DIR` or `MOPPLE_TOKEN_FILE` for the matching instance token.
 
 `GET /api/agent/tools` lists the live catalogue. `POST /api/agent/call` accepts a tool `name` and `arguments` with the bearer token from `<data-dir>/mcp-token`. The bridge calls the same API. The `mopple_status` tool returns service health and module availability. An agent that needs a procedure asks `mopple_skills_recommend` with the work it has to do, reads its pick with `mopple_skill_read` and reports the result with `mopple_skill_feedback`.
+
+## Checking the interface
+
+The interface lives in `client/` (React, built into `mopple_hoard/static/` with `npm run build`). `npm test` runs its unit tests. `node e2e/headless.mjs` walks every screen headless against a stub server; `node e2e/library-sources-live.mjs <url> <folder> <query> <passage-query> <source>` walks the Library and Sources screens of a running instance (searches, every selector, paging, `also_in`, the refresh panel and "Refresh now", Spanish, 390 px wide, the other screens) and saves screenshots. Run it against a test instance with invented data (`MOPPLE_DATA_DIR` and `MOPPLE_PORT`), since it starts a refresh; it skips itself when no headless browser is installed.
 
 ## Structure and license
 

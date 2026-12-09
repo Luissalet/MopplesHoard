@@ -1,0 +1,56 @@
+/* Sources: refresh table and vector coverage. Built on the shared hoard/fs tokens. */
+.mp-refresh { display: grid; gap: 10px; }
+.mp-refresh .fs-notice ul { margin: 6px 0 0; padding-left: 18px; }
+
+.mp-tablewrap { overflow-x: auto; border: 1px solid var(--hoard-border); border-radius: var(--hoard-radius); background: var(--hoard-surface); }
+.mp-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.mp-table th, .mp-table td { padding: 9px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--hoard-border); }
+.mp-table thead th { font-size: 0.74rem; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--hoard-text-muted); background: var(--hoard-sunken); white-space: nowrap; }
+.mp-table tbody tr:last-child > * { border-bottom: 0; }
+.mp-table tbody tr:hover > * { background: color-mix(in srgb, var(--hoard-elevated) 55%, transparent); }
+.mp-table tbody th { font-weight: 500; }
+.mp-table__name { display: block; color: var(--hoard-text); font-family: var(--hoard-font-mono); font-size: 0.84rem; }
+.mp-table__sub { display: block; font-size: 0.76rem; }
+.mp-table__cell { display: block; min-width: 0; }
+.mp-table__error { display: block; max-width: 34ch; margin-top: 3px; font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-table__action { text-align: right; white-space: nowrap; }
+.mp-table time { white-space: nowrap; }
+
+.mp-state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mp-state::before { content: ''; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--hoard-text-dim); }
+.mp-state[data-tone='ok']::before { background: var(--hoard-success); }
+.mp-state[data-tone='failed']::before { background: var(--hoard-danger); }
+.mp-state[data-tone='skipped']::before { background: var(--hoard-warning); }
+.mp-state[data-tone='running']::before { background: var(--hoard-accent); animation: mp-pulse 1s ease-in-out infinite; }
+@keyframes mp-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .mp-state[data-tone='running']::before { animation: none; } }
+
+.mp-counts { display: inline-flex; gap: 8px; font-family: var(--hoard-font-mono); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.mp-counts__n[data-tone='added'] { color: var(--hoard-success); }
+.mp-counts__n[data-tone='changed'] { color: var(--hoard-warning); }
+.mp-counts__n[data-tone='removed'] { color: var(--hoard-danger); }
+
+.mp-vectors { display: grid; gap: 12px; padding: 14px 16px; max-width: 720px; }
+.mp-vectors__head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.mp-vectors__head code { font-family: var(--hoard-font-mono); font-size: 0.85rem; overflow-wrap: anywhere; }
+.mp-vectors__filler { margin: 0; }
+.mp-cov { display: grid; gap: 6px; }
+.mp-cov p { margin: 0; }
+.mp-cov__head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 0.9rem; }
+.mp-cov__n { color: var(--hoard-text-muted); font-variant-numeric: tabular-nums; }
+.mp-cov__bar { block-size: 6px; border-radius: 999px; background: var(--hoard-sunken); overflow: hidden; }
+.mp-cov__bar span { display: block; block-size: 100%; background: var(--hoard-accent); border-radius: inherit; }
+
+/* Narrow screens: each source becomes a card with labelled lines. */
+@media (max-width: 760px) {
+  .mp-tablewrap { border: 0; background: transparent; overflow: visible; }
+  .mp-table, .mp-table tbody { display: block; }
+  .mp-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .mp-table tr { display: grid; grid-template-columns: 1fr; margin-bottom: 10px; border: 1px solid var(--hoard-border); border-radius: var(--hoard-radius); background: var(--hoard-surface); }
+  .mp-table tbody tr:hover > * { background: transparent; }
+  .mp-table th, .mp-table td { display: grid; grid-template-columns: 9.5em 1fr; gap: 8px; border-bottom: 1px solid var(--hoard-border); padding: 8px 12px; }
+  .mp-table tbody tr > *:last-child { border-bottom: 0; }
+  .mp-table td[data-label]::before, .mp-table th[data-label]::before { content: attr(data-label); color: var(--hoard-text-muted); font-size: 0.78rem; font-weight: 400; }
+  .mp-table__action { display: block !important; text-align: left; }
+  .mp-table__error { max-width: none; white-space: normal; }
+}

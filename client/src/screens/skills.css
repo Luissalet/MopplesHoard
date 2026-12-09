@@ -44,9 +44,9 @@
 @media (max-width: 900px) { .mp-skills { grid-template-columns: 1fr; } }
 .mp-apps { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; align-items: start; }
 .mp-apps__list { display: grid; gap: 8px; max-height: calc(100vh - 220px); overflow: auto; }
-.mp-app span { white-space: nowrap; }
-.mp-app { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 12px; text-align: left; cursor: pointer; height: auto; }
-.mp-app[aria-current='true'] { outline: 2px solid var(--hoard-accent); }
+button.mp-app span { white-space: nowrap; }
+button.mp-app { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 12px; text-align: left; cursor: pointer; height: auto; }
+button.mp-app[aria-current='true'] { outline: 2px solid var(--hoard-accent); }
 .mp-apps__detail h3 { margin: 18px 0 8px; }
 .mp-apps__hint { flex-shrink: 0; font-size: 0.8rem; }
 @media (max-width: 900px) { .mp-apps { grid-template-columns: 1fr; } }

@@ -6,18 +6,19 @@ Mopple es el servicio local de memoria y conocimiento de la familia Hoard. Cada 
 
 ## Qué contiene
 
-- **Biblioteca**: una búsqueda sobre ítems, documentos y hechos guardados, por texto, ámbito y fecha.
+- **Biblioteca**: una búsqueda sobre ítems, documentos y hechos guardados, por texto, ámbito, tipo, app de origen y fecha. Lista documentos o pasajes: un pasaje enseña el texto citado, dónde está en su documento (página, párrafo, líneas...) y los otros documentos que tienen el mismo texto. Coincidencia con cualquier palabra, con todas o solo con el texto, orden por relevancia o por fecha, y paginación de la lista entera con su total exacto.
 - **Skills**: un banco de procedimientos para agentes recogidos de carpetas y repositorios públicos, etiquetados por ámbito, tipo de trabajo, tecnología, resultado y app. Recomienda skills para una necesidad descrita con el motivo de cada una, registra cómo funcionaron, lista las necesidades que nada cubrió sigue leyendo sus fuentes y buscando otras nuevas en segundo plano, y muestra para cada app de la familia las skills que lleva y las que podría añadir. Ver [el banco de skills](docs/SKILLBANK.md).
 - **Ontología**: términos de negocio sobre las bases que declaran las apps, las tablas y columnas donde vive cada uno, uniones confirmadas contra los datos y SQL validado antes de ejecutarse en solo lectura (una consulta puede unir dos apps). Una persona ratifica lo que es fiable. Ver [la ontología](docs/ONTOLOGY.md).
 - **Orden del recall**: un resultado encontrado solo por significado tiene que estar cerca para quedarse, la valoración de un ítem (`mopple_feedback`) lo sube o lo baja en búsquedas posteriores y la antigüedad lo baja un poco.
 - **Ventanas grandes de recall**: `limit` 50 o 100 responde en unas décimas de segundo sobre un almacén de 95.000 ítems (antes tardaba de 1 a 2 s), con los mismos resultados en el mismo orden; `python -m mopple_hoard.store.bench` lo mide sobre una copia del almacén. Ver [el contrato del almacén](docs/STORE.md#large-recall-windows).
 - **Recall por pasajes**: `mopple_recall` (y `POST /api/store/recall`) con `granularity: "passage"` ordena los fragmentos en lugar de los documentos, como mucho `per_document` (2 por defecto) de cada documento; el mismo pasaje presente en varios documentos sale una vez y nombra los demás en `also_in`. El modo por defecto, `"document"`, no cambia.
 - **Recall de buscador**: la misma tool y la misma ruta aceptan `match` (`any`, `all`: todas las palabras con contenido, `text`: alguna; con `all` y `text` el significado solo reordena), `order` (`relevance` o `recent`) y `offset`, y entonces responden `total` y `has_more` para que una app pagine su propia búsqueda (ver `docs/STORE.md`). Sin ellas la respuesta no cambia.
+- **Opciones de búsqueda**: el recall paginado acepta también `match: "phrase"` (palabras seguidas y en orden, sin quitar las vacías), `match: "substring"` (dentro de palabras, con un índice de trigramas que se construye la primera vez que se pide), `prefix`, `with_title`, filtros `meta`, `locator_prefix`/`locator_prefix_not`, `order_by` (`valid_from`, `recorded_from`, `meta.<clave>`), `limit: 0` para contar y páginas de hasta 500; la respuesta añade `terms` (palabras usadas y descartadas) y `freshness` (último ítem y última importación de cada app). Ver `docs/STORE.md`.
 - **Vectores a posteriori**: lo que se importó sin modelo, o con otro modelo, recibe su vector en segundo plano mientras la app está en marcha; `GET /api/store/vectors` enseña la cobertura por modelo. Una instancia puede fijar en `data/embed-model` el modelo que midió para su propio corpus.
 - **Importaciones al día**: la copia importada de cada app se vuelve a importar con una programación, desde una instantánea, según el plan `data/refresh-sources.json` (se apaga con `MOPPLE_SOURCES_REFRESH=0`); `GET /api/refresh`, `POST /api/refresh/run` y la herramienta `mopple_sources_refresh` lo muestran y lo lanzan; véase `docs/REFRESH.md`.
 - **Cerebro**: una bóveda markdown con notas, wikilinks, bases, lienzo y preguntas al grafo de conocimiento.
 - **Entidades** y **Revisión**: personas, proyectos y cosas con hechos fechados, y los hechos pendientes de confirmar.
-- **Fuentes**: qué módulos de esta instancia están cargados.
+- **Fuentes**: el refresco periódico de las fuentes importadas (última ejecución, resultado, duración, altas / cambios / bajas, próxima ejecución, y un botón «Refrescar ahora» por fuente con confirmación y estado en vivo), cuánto del almacén tiene vector para la búsqueda por significado y qué hace el rellenador en segundo plano, y qué módulos de esta instancia están cargados.
 
 ## Arranque local
 
@@ -39,6 +40,10 @@ El directorio de datos predeterminado es `data/`. Define `MOPPLE_DATA_DIR` y `MO
 Clientes como Faustus pueden usar la definición MCP por stdio de `faustus-plugin.json`. Configura `python mcp_server.py` como comando stdio desde el mismo entorno de Python. Arranca la instancia de Mopple antes de conectar. Define `MOPPLE_URL` si usas una dirección personalizada y `MOPPLE_DATA_DIR` o `MOPPLE_TOKEN_FILE` para localizar el token de esa instancia.
 
 `GET /api/agent/tools` enumera las herramientas disponibles. `POST /api/agent/call` recibe el `name` y los `arguments` de la herramienta con el token Bearer que se guarda en `<directorio-de-datos>/mcp-token`. El puente usa esa misma API. La herramienta `mopple_status` devuelve el estado del servicio y de los módulos. Un agente que necesita un procedimiento pregunta a `mopple_skills_recommend` con el trabajo que tiene que hacer, lee la que elige con `mopple_skill_read` e informa del resultado con `mopple_skill_feedback`.
+
+## Comprobar la interfaz
+
+La interfaz vive en `client/` (React, se compila en `mopple_hoard/static/` con `npm run build`). `npm test` ejecuta sus pruebas unitarias. `node e2e/headless.mjs` recorre todas las pantallas sin ventana contra un servidor de prueba; `node e2e/library-sources-live.mjs <url> <carpeta> <consulta> <consulta-de-pasaje> <fuente>` recorre Biblioteca y Fuentes de una instancia en marcha (búsquedas, cada selector, paginación, `also_in`, el panel de refresco y «Refrescar ahora», español, 390 px de ancho, las demás pantallas) y guarda capturas. Lánzalo contra una instancia de prueba con datos inventados (`MOPPLE_DATA_DIR` y `MOPPLE_PORT`), porque arranca un refresco; se salta solo si no hay navegador sin ventana instalado.
 
 ## Estructura y licencia
 

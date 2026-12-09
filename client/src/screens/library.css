@@ -1,0 +1,47 @@
+/* Library: view options, passages and paging. Built on the shared hoard/fs tokens. */
+.mp-view { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+.mp-view label { display: grid; gap: 4px; font-size: 0.8rem; color: var(--hoard-text-muted); }
+.mp-seg { align-self: end; }
+.mp-seg button { font: inherit; font-size: 0.86rem; cursor: pointer; }
+.mp-seg button:focus-visible, .mp-alsoin__toggle:focus-visible, .mp-results__summary:focus-visible { outline: none; box-shadow: var(--hoard-focus); }
+
+.mp-results { display: grid; gap: 10px; transition: opacity 120ms ease; }
+.mp-results[data-busy] { opacity: 0.55; }
+.mp-results__summary { border-radius: var(--hoard-radius-sm); }
+
+.mp-hit__passage {
+  margin: 8px 0 6px;
+  padding: 6px 0 6px 12px;
+  border-left: 2px solid var(--hoard-accent);
+  color: var(--hoard-text);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mp-hit__locator { color: var(--hoard-text); }
+.mp-hit__meta code { overflow-wrap: anywhere; }
+
+.mp-alsoin { margin-top: 6px; }
+.mp-alsoin__toggle {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 6px 2px 2px; border: 0; border-radius: var(--hoard-radius-sm);
+  background: transparent; color: var(--hoard-accent); font: inherit; font-size: 0.82rem; cursor: pointer;
+}
+.mp-alsoin__toggle:hover { background: var(--hoard-elevated); }
+.mp-alsoin__chevron { transition: transform 120ms ease; }
+.mp-alsoin__toggle[aria-expanded='true'] .mp-alsoin__chevron { transform: rotate(90deg); }
+.mp-alsoin__list { list-style: none; margin: 6px 0 0; padding: 0 0 0 20px; display: grid; gap: 6px; font-size: 0.85rem; }
+.mp-alsoin__list li { display: flex; flex-wrap: wrap; gap: 0 4px; align-items: baseline; }
+.mp-alsoin__uri { flex-basis: 100%; font-family: var(--hoard-font-mono); font-size: 0.76rem; color: var(--hoard-text-dim); overflow-wrap: anywhere; }
+
+.mp-pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 4px 0 8px; }
+.mp-pager .fs-muted { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  .mp-screen { padding: 16px 14px; }
+  .mp-filters > label:not(.mp-filters__query) { flex: 1 1 140px; }
+  .mp-filters input, .mp-filters select { min-width: 0; width: 100%; box-sizing: border-box; }
+  .mp-view label { flex: 1 1 140px; }
+  .mp-view select { width: 100%; }
+  .mp-seg { flex: 1 1 100%; }
+}
