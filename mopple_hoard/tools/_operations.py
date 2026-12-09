@@ -123,6 +123,10 @@ def relate(context, args):
     return {"ok": True, "edge": context.store.link(**args.model_dump())}
 
 
+def ref_status(context, args):
+    return {"ok": True, **context.store.ref_status(**args.model_dump())}
+
+
 def link_revision(context, args):
     from ..store import IdempotencyConflict
     from ._caller import caller

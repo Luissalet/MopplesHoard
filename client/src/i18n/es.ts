@@ -11,6 +11,8 @@ export const es: Record<string, string> = {
   'Procedure': 'Procedimiento',
   'Run': 'Ejecución',
   'Passed checks': 'Comprobaciones superadas',
+  'Revision {revision} is unavailable in memory.': 'La revisión {revision} no está disponible en la memoria.',
+  'Open current revision': 'Abrir revisión actual',
   'Revision links': 'Enlaces entre revisiones',
   'Loading revision links': 'Cargando los enlaces entre revisiones',
   'Revision links could not be loaded.': 'No se han podido cargar los enlaces entre revisiones.',

@@ -191,7 +191,7 @@ def cards(conn, uris, scope, valid, *, include_silenced=False) -> dict:
     return {"items": items, "missing": missing}
 
 
-def page(conn, uri, scope, valid, *, chunk_limit=500) -> dict | None:
+def page(conn, uri, scope, valid, *, chunk_limit=500, locator=None) -> dict | None:
     """Everything the item page shows: the item, its fragments, its links in the scope and its facts' count."""
     from ._graph import raw_item, is_visible
     row = raw_item(conn, uri)
@@ -205,6 +205,12 @@ def page(conn, uri, scope, valid, *, chunk_limit=500) -> dict | None:
     chunks = [{"uri": c["uri"], "ordinal": c["ordinal"], "locator": c["locator"], "text": c["text"]}
               for c in conn.execute("""SELECT uri, ordinal, locator, text FROM chunks WHERE document_uri = ?
                                        ORDER BY ordinal LIMIT ?""", (uri, chunk_limit))]
+    if locator and len(chunks) < total and not any(chunk["locator"] == locator for chunk in chunks):
+        selected = conn.execute("""
+            SELECT uri, ordinal, locator, text FROM chunks WHERE document_uri = ? AND locator = ?
+        """, (uri, locator)).fetchone()
+        if selected is not None:
+            chunks.append(dict(selected))
     revision = conn.execute("SELECT revision FROM documents WHERE uri = ?", (uri,)).fetchone()
     edges = conn.execute("""
         SELECT * FROM edges WHERE (from_uri = ? OR to_uri = ?) AND sphere = ? AND project = ? AND world = ?

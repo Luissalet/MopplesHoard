@@ -104,3 +104,54 @@ def derivatives(store, *, scope, source, relation=None, cursor=None, limit=30, d
         } for row in rows[:limit]],
         "next_cursor": str(rows[limit - 1]["sequence"]) if len(rows) > limit else None,
     }
+
+
+def ref_status(store, *, scope, refs):
+    refs = [normalized_ref(ref, optional_revision=True) for ref in refs]
+    if not refs:
+        return {"items": []}
+    scope = scope_values(scope)
+    now = instant()
+    with store._transaction() as conn:
+        rows = conn.execute("""
+            WITH requests AS (
+                SELECT key AS position, value ->> '$.uri' AS uri, value ->> '$.revision' AS wanted,
+                       value ->> '$.locator' AS locator FROM json_each(?)
+            )
+            SELECT i.uri AS present,
+                   coalesce(cast(i.meta ->> '$.revision' AS TEXT), d.revision, i.recorded_from) AS current_revision,
+                   c.uri IS NOT NULL OR q.locator = i.meta ->> '$.locator' AS locator_present,
+                   CASE WHEN i.uri IS NOT NULL AND q.wanted IS NOT NULL THEN (
+                       EXISTS (SELECT 1 FROM revision_edges e
+                               WHERE e.sphere = i.sphere AND e.project = i.project AND e.world = i.world
+                                   AND e.source_uri = q.uri AND e.source_revision = q.wanted
+                                   AND (q.locator IS NULL OR e.source_locator = q.locator))
+                       OR EXISTS (SELECT 1 FROM revision_edges e
+                                  WHERE e.sphere = i.sphere AND e.project = i.project AND e.world = i.world
+                                      AND e.result_uri = q.uri AND e.result_revision = q.wanted
+                                      AND (q.locator IS NULL OR e.result_locator = q.locator))
+                   ) ELSE 0 END AS recorded_revision
+            FROM requests q
+            LEFT JOIN items i ON i.uri = q.uri AND i.sphere = ? AND i.project = ? AND i.world = ?
+                AND i.silenced_at IS NULL AND i.valid_from <= ? AND (i.valid_to IS NULL OR ? < i.valid_to)
+            LEFT JOIN documents d ON d.uri = i.uri
+            LEFT JOIN chunks c ON c.document_uri = i.uri AND c.locator = q.locator
+            ORDER BY q.position
+        """, (dump(refs), *scope, now, now)).fetchall()
+
+    items = []
+    for ref, row in zip(refs, rows, strict=True):
+        current = None
+        state = "missing"
+        if row["present"]:
+            current = {
+                "uri": ref["uri"], "revision": row["current_revision"],
+                "locator": ref["locator"] if row["locator_present"] else None,
+            }
+            if ref["revision"] is None or ref["revision"] == current["revision"]:
+                if ref["locator"] is None or row["locator_present"]:
+                    state = "present"
+            elif row["recorded_revision"]:
+                state = "superseded"
+        items.append({"ref": ref, "state": state, **({"current": current} if current else {})})
+    return {"items": items}

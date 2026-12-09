@@ -267,6 +267,9 @@ class Store:
         return _revisions.derivatives(self, scope=scope, source=source, relation=relation,
                                       cursor=cursor, limit=limit, direction=direction)
 
+    def ref_status(self, *, scope=None, refs) -> dict:
+        return _revisions.ref_status(self, scope=scope, refs=refs)
+
     def record_procedure_example(self, *, request_id, scope, goal, result_kind, procedure, run, output,
                                  checks, by_app=None) -> dict:
         return _examples.record_example(self, request_id=request_id, scope=scope, goal=goal, result_kind=result_kind,
@@ -642,7 +645,7 @@ class Store:
                     found.append(scope)
         return [{"sphere": sphere, "project": project or None, "world": world or None} for sphere, project, world in found]
 
-    def item_page(self, uri, *, scope=None, scope_mode=None, as_of=None) -> dict | None:
+    def item_page(self, uri, *, scope=None, scope_mode=None, as_of=None, locator=None) -> dict | None:
         """The item, its fragments (up to 500, with ``chunk_count``), its visible links in the scope (in and out)
         and how many facts it has, or None when it is not visible in that scope."""
         uri, scope, valid = reference(uri).uri, _read_scope(scope, scope_mode), instant(as_of)
@@ -652,7 +655,7 @@ class Store:
                 if row is None or row_scope(row)[:len(scope)] != scope:
                     return None
                 scope = row_scope(row)
-            return _recent.page(conn, uri, scope, valid)
+            return _recent.page(conn, uri, scope, valid, locator=locator)
 
     def _substring_ready(self):
         """Raise ``SubstringIndexNotReady`` (and start the build) unless the trigram index is ready."""

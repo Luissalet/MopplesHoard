@@ -171,7 +171,7 @@ export function ItemScreen() {
     }
     const abort = new AbortController();
     setState('loading');
-    loadItemPage(uri, scopeMode === 'all' ? null : scope, abort.signal, scopeMode)
+    loadItemPage(uri, scopeMode === 'all' ? null : scope, abort.signal, scopeMode, locator)
       .then((found) => {
         setPage(found);
         setState(found ? 'ready' : 'missing');
@@ -183,7 +183,7 @@ export function ItemScreen() {
       });
     return () => abort.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uri, scopeKey, scopeMode]);
+  }, [uri, scopeKey, scopeMode, locator]);
 
   const current = page?.fragments.find((f) => f.locator === locator) ?? null;
   useEffect(() => {
@@ -244,6 +244,8 @@ export function ItemScreen() {
   }
 
   const { card } = page;
+  const currentRevision = metaText(page.meta.revision) || page.revision || card.recordedFrom;
+  const viewingOldRevision = Boolean(revision && revision !== currentRevision);
   const metaEntries = Object.entries(page.meta).filter(([, v]) => metaText(v) !== '');
   return (
     <section key={`${card.uri}|${page.revision}`} ref={linksRef} className="mp-screen mp-item" data-testid="item" data-state="ready">
@@ -266,8 +268,14 @@ export function ItemScreen() {
             {t('Shown in the scope where it lives: {scope}', { scope: scopeText(card.scope) })}
           </p>
         )}
+        {viewingOldRevision && (
+          <p className="fs-notice" data-tone="warning" role="status" data-testid="item-revision-warning">
+            {t('Revision {revision} is unavailable in memory.', { revision })}{' '}
+            <Link to={itemHref(card.uri, card.scope, locator, currentRevision)}>{t('Open current revision')}</Link>
+          </p>
+        )}
         <div className="mp-item__actions">
-          <OpenInApp uri={card.uri} locator={locator} app={card.app} />
+          {!viewingOldRevision && <OpenInApp uri={card.uri} locator={locator} app={card.app} />}
           <CopyUri uri={card.uri} />
         </div>
       </header>
@@ -300,14 +308,14 @@ export function ItemScreen() {
         </section>
       )}
 
-      {page.text.trim() && (
+      {!viewingOldRevision && page.text.trim() && (
         <section data-testid="item-text">
           <h2>{t('Text')}</h2>
           <p className="mp-item__text">{page.text}</p>
         </section>
       )}
 
-      {page.fragments.length > 0 && (
+      {!viewingOldRevision && page.fragments.length > 0 && (
         <section data-testid="item-fragments">
           <h2>
             {t('Fragments')}{' '}
@@ -358,7 +366,7 @@ export function ItemScreen() {
       <Links title={t('Links to')} links={page.outgoing} scope={card.scope} testId="item-outgoing" />
       <Links title={t('Linked from')} links={page.incoming} scope={card.scope} testId="item-incoming" />
       <RevisionLineage key={`${card.uri}|${revision}|${scopeKey}`} uri={card.uri} scope={card.scope}
-        locator={locator} revision={revision} currentRevision={metaText(page.meta.revision) || page.revision || card.recordedFrom} />
+        locator={locator} revision={revision} currentRevision={currentRevision} />
       {page.factCount > 0 && (
         <p className="fs-muted" data-testid="item-facts">
           {tn(page.factCount, '{n} dated fact about this item', '{n} dated facts about this item')}

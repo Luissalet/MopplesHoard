@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import IdempotencyConflict, Store, SubstringIndexNotReady, open_store
 
-from ._revision_contract import DerivativeFields, ProcedureExampleFields, ProcedureSearchFields, RevisionLinkFields
+from ._revision_contract import DerivativeFields, ProcedureExampleFields, ProcedureSearchFields, RefStatusFields, RevisionLinkFields
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 Sphere = Literal["personal", "work", "freelance"]
@@ -86,6 +86,10 @@ class EdgeWrite(Scoped, Write, Validity):
     from_label: str = ""
     to_label: str = ""
     source: Any = None
+
+
+class RefStatus(Scoped, RefStatusFields):
+    pass
 
 
 class RevisionLink(Scoped, RevisionLinkFields):
@@ -268,6 +272,11 @@ def link(payload: EdgeWrite, store: StoreDependency, key: IdempotencyKey = None)
     return _call(store.link, payload, key)
 
 
+@router.post("/ref_status")
+def ref_status(payload: RefStatus, store: StoreDependency):
+    return _call(store.ref_status, payload)
+
+
 @router.post("/link_revision")
 def link_revision(payload: RevisionLink, store: StoreDependency):
     return _call(store.link_revision, payload)
@@ -376,7 +385,8 @@ def cards_query(store: StoreDependency, uri: Annotated[list[str], Query(min_leng
 
 @router.get("/item_page")
 def item_page(uri: str, store: StoreDependency, sphere: Sphere | None = None, project: str | None = None,
-              world: str | None = None, as_of: str | None = None, scope_mode: ScopeMode | None = None):
+              world: str | None = None, as_of: str | None = None, scope_mode: ScopeMode | None = None,
+              locator: str | None = None):
     """Everything the item page shows: the item, its fragments, its links in the scope and its count of facts.
 
     Without any scope (a URI opened from the hub carries none) the item is shown in the one scope where it is visible,
@@ -393,7 +403,7 @@ def item_page(uri: str, store: StoreDependency, sphere: Sphere | None = None, pr
         if len(scopes) == 1:
             inferred = Scope(**scopes[0])
     payload = ItemRead(uri=uri, scope=inferred or asked, scope_mode=scope_mode, as_of=as_of)
-    found = _page(store, payload)
+    found = _page(store, payload, locator=locator)
     if found is None:
         raise HTTPException(404, "No visible item matches that URI in the requested scope")
     if scope_mode == "all" and found["item"]["scope"] != Scope().model_dump():
@@ -403,10 +413,10 @@ def item_page(uri: str, store: StoreDependency, sphere: Sphere | None = None, pr
     return found
 
 
-def _page(store: Store, payload: ItemRead):
+def _page(store: Store, payload: ItemRead, *, locator=None):
     try:
         return store.item_page(payload.uri, scope=payload.scope.model_dump() if payload.scope else None,
-                               as_of=payload.as_of, scope_mode=payload.scope_mode)
+                               as_of=payload.as_of, scope_mode=payload.scope_mode, locator=locator)
     except (ValueError, OverflowError) as exc:
         raise HTTPException(422, str(exc)) from exc
 

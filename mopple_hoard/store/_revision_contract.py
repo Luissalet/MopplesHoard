@@ -54,3 +54,7 @@ class ProcedureSearchFields(BaseModel):
     goal: str = ""
     result_kind: str | None = None
     limit: int = 20
+
+
+class RefStatusFields(BaseModel):
+    refs: list[ReferenceQuery]

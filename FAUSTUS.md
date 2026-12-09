@@ -11,3 +11,7 @@ La ficha muestra y permite registrar estas relaciones. Los enlaces conservan la 
 ## Ejemplos de procedimientos
 
 `mopple_record_procedure_example` registra una ejecución con objetivo, tipo de resultado, tres referencias (`procedure`, `run`, `output`), ámbito y las comprobaciones comunicadas por quien ejecutó el procedimiento. Cada comprobación contiene `key`, `field`, `op`, `expected` y `passed`. `mopple_procedure_examples` recupera ejecuciones que traen al menos una comprobación y todas la han superado. Las rutas HTTP equivalentes son `POST /api/store/record_procedure_example` y `POST /api/store/procedure_examples`. La pestaña «Ejemplos de ejecución» de Skills permite buscarlas y abrir sus referencias.
+
+## Estado de las referencias
+
+`mopple_ref_status` y `POST /api/store/ref_status` consultan en lote direcciones, localizadores y revisiones en un ámbito. Cada posición conserva la referencia pedida e indica si está presente, si una revisión registrada en el linaje ha sido sustituida o si falta. Devuelve también la revisión actual del elemento cuando está disponible y el localizador si sigue existiendo. La ficha admite `revision` y `locator` en la dirección.

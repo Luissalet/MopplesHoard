@@ -60,3 +60,28 @@ def test_procedure_examples_find_checked_runs(tmp_path):
         assert [(row["run"], row["checks"]) for row in found.json()["items"]] == [({**save["run"], "locator": None}, save["checks"])]
         assert client.post("/api/store/procedure_examples", json={"scope": {"sphere": "personal"}}).json() == {"items": []}
         assert len(client.post("/api/store/procedure_examples", json={"scope_mode": "all"}).json()["items"]) == 1
+
+
+def test_ref_status_keeps_revision_and_exact_locator(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        uri = "hoard://demo/document/beacons"
+        chunks = [{"locator": f"page:{index}", "text": "Beacon sample"} for index in range(1, 502)]
+        document = {"uri": uri, "title": "Beacon references", "origin": "demo", "scope": SCOPE, "chunks": chunks}
+        previous = client.post("/api/store/add_document", json=document).json()["revision"]
+        locator = chunks[-1]["locator"]
+        old = {"uri": uri, "revision": previous, "locator": locator}
+        client.post("/api/store/link_revision", json={
+            "scope": SCOPE, "request_id": "archive", "source": old, "result": RESULT, "relation": "cites",
+        }).raise_for_status()
+        chunks[0]["text"] = "New sample"
+        revision = client.post("/api/store/add_document", json=document).json()["revision"]
+        current = {**old, "revision": revision}
+        refs = [old, current, {**current, "locator": "page:502"}, {**current, "revision": "unknown"}, current]
+        status = client.post("/api/store/ref_status", json={"scope": SCOPE, "refs": refs}).json()["items"]
+        assert [entry["state"] for entry in status] == ["superseded", "present", "missing", "missing", "present"]
+        assert status[0]["current"] == current
+        assert status[2]["current"]["locator"] is None
+        foreign = client.post("/api/store/ref_status", json={"scope": {"sphere": "personal"}, "refs": [current]}).json()
+        assert foreign == {"items": [{"ref": current, "state": "missing"}]}
+        page = client.get("/api/store/item_page", params={"uri": uri, "locator": locator, **SCOPE}).json()
+        assert page["chunks"][-1]["locator"] == locator

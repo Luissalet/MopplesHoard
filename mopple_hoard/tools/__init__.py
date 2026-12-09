@@ -30,6 +30,8 @@ TOOLS = (
     ("mopple_remember", "Store or update an item / Guardar o actualizar un ítem", a.Remember, op.remember),
     ("mopple_fact", "Propose a dated fact / Proponer un hecho con vigencia", a.Fact, op.fact),
     ("mopple_relate", "Link artifact URIs / Enlazar referencias de artefactos", a.Relate, op.relate),
+    ("mopple_ref_status", "Check revisions and locators in memory / Comprobar revisiones y localizadores en la memoria",
+     a.RefStatus, op.ref_status),
     ("mopple_link_revision", "Record a revision link / Registrar una derivación, cita o sustitución",
      a.RevisionLink, op.link_revision),
     ("mopple_derivatives", "Find derivatives and citations by revision / Buscar derivados y citas por revisión",
