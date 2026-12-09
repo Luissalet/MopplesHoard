@@ -139,3 +139,47 @@ def _any_eligible(conn, model: str, dim: int, where: str, params) -> bool:
         UNION ALL
         SELECT 1 FROM chunk_vecs AS v JOIN chunks AS c ON c.uri = v.item_uri JOIN items AS i ON i.uri = c.document_uri
         WHERE v.model = ? AND v.dim = ? AND {where} LIMIT 1""", (model, dim, *params, model, dim, *params)).fetchone() is not None
+
+
+def nearest_passages(conn, path, query_vector, where: str, params, count: int, per_document: int):
+    """``({(item uri, fragment uri or ''): similarity}, any eligible vector at all)`` for the best ``count`` passages
+    the filter lets through, best first: fragments, and items without fragments of their own, at most
+    ``per_document`` of each item."""
+    model, dim, vector = query_vector
+    space = _space(conn, path, model, dim)
+    if not space.keys:
+        return {}, False
+    query = np.asarray(vector, dtype=np.float32)
+    norm = float(np.linalg.norm(query))
+    if not norm:
+        return {}, _any_eligible(conn, model, dim, where, params)
+    scores = space.matrix @ (query / norm)
+    order = np.argsort(-scores, kind="stable")
+    dense: dict[tuple[str, str], float] = {}
+    taken: dict[str, int] = {}
+    known: dict[str, bool | None] = {}          # eligible item -> whether it has fragments; None: filtered out
+    start, window = 0, _WINDOW
+    while start < len(order) and len(dense) < count:
+        rows = [int(i) for i in order[start:start + window] if scores[i] >= _MIN_SCORE]
+        if not rows:
+            break
+        unknown = list({space.keys[i][0] for i in rows} - known.keys())
+        for begin in range(0, len(unknown), 500):
+            part = unknown[begin:begin + 500]
+            known.update((row[0], bool(row[1])) for row in conn.execute(
+                f"""SELECT i.uri, EXISTS (SELECT 1 FROM chunks AS own WHERE own.document_uri = i.uri) FROM items AS i
+                    WHERE i.uri IN ({','.join('?' * len(part))}) AND {where}""", (*part, *params)))
+        for uri in unknown:
+            known.setdefault(uri, None)
+        for i in rows:
+            uri, chunk = space.keys[i]
+            fragments = known[uri]
+            if fragments is None or (fragments and not chunk) or taken.get(uri, 0) >= per_document:
+                continue
+            dense[(uri, chunk)] = float(scores[i])
+            taken[uri] = taken.get(uri, 0) + 1
+            if len(dense) >= count:
+                break
+        start += window
+        window = min(window * 4, 16384)
+    return dense, bool(dense) or _any_eligible(conn, model, dim, where, params)

@@ -12,6 +12,8 @@ from ._embeddings import _batches, embed_documents, embed_query, save_vector
 from ._facts import read_facts, write_fact
 from ._graph import Neighborhood, is_visible, raw_item
 from ._migrations import migrate
+from ._passages import GRANULARITIES, PER_DOCUMENT
+from ._passages import search as search_passages
 from ._recall import search
 from ._records import (
     DEFAULT_SCOPE, SCOPE_SQL, STATES, IdempotencyConflict, dump, instant, interval,
@@ -381,10 +383,13 @@ class Store:
             embedded += len(rows)
         return {"status": "available", "model": model, "dim": dim, "embedded": embedded}
 
-    def recall(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None) -> list[dict]:
-        return self.recall_details(query, scope, kinds, as_of, limit, source_app=source_app)["hits"]
+    def recall(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
+               granularity="document", per_document=PER_DOCUMENT) -> list[dict]:
+        return self.recall_details(query, scope, kinds, as_of, limit, source_app=source_app,
+                                   granularity=granularity, per_document=per_document)["hits"]
 
-    def recall_details(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None) -> dict:
+    def recall_details(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
+                       granularity="document", per_document=PER_DOCUMENT) -> dict:
         query, scope, valid = string(query, "query", empty=True), scope_values(scope), instant(as_of)
         if kinds is not None:
             if not isinstance(kinds, (tuple, list)):
@@ -394,9 +399,15 @@ class Store:
             raise ValueError("limit must be a nonnegative integer")
         if source_app is not None:
             string(source_app, "source_app")
+        if granularity not in GRANULARITIES:
+            raise ValueError("granularity must be one of: " + ", ".join(GRANULARITIES))
+        if type(per_document) is not int or per_document < 1:
+            raise ValueError("per_document must be a positive integer")
         vector, status = (embed_query(self.embedder, query) if query.strip() and limit and kinds != ()
                           else (None, "no_model" if self.embedder is None else "not_searched"))
         with self._transaction() as conn:
+            if granularity == "passage":
+                return search_passages(conn, query, scope, kinds, valid, limit, source_app, vector, status, per_document)
             return search(conn, query, scope, kinds, valid, limit, source_app, vector, status)
 
     def log_usage(self, actor, uri, action, context=None, *, source=None, by_app=None,

@@ -22,8 +22,10 @@ s.put_fact(entity_uri, attribute, value, valid_from=None, valid_to=None, evidenc
 s.facts(entity_uri, as_of=None, believed_at=None, *, scope=None, states=None) -> list[dict]
 s.add_document(uri, title, origin, chunks, scope=None,
                *, valid_from=None, valid_to=None, by_app=None, idempotency_key=None) -> dict
-s.recall(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None) -> list[dict]
-s.recall_details(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None) -> dict
+s.recall(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
+         granularity="document", per_document=2) -> list[dict]
+s.recall_details(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
+                 granularity="document", per_document=2) -> dict
 s.log_usage(actor, uri, action, context=None, *, source=None, by_app=None, idempotency_key=None) -> dict
 ```
 
@@ -73,6 +75,24 @@ s.log_usage(actor, uri, action, context=None, *, source=None, by_app=None, idemp
 - multiplies by an age factor that goes from 1 for an item of today towards 0.9, with a one-year half-life.
 
 Every hit carries `why.trust` and `why.weight`.
+
+## Passage recall
+
+`granularity="passage"` (store, `POST /api/store/recall` and the tool `mopple_recall`) ranks passages instead of
+documents. A passage is a fragment, or an item that has no fragments; a document with fragments is reached only
+through them, so a match on its title alone does not list it.
+
+- Candidates are the best fragments by `bm25` over `chunks_fts` (and items without fragments over `items_fts`)
+  and the nearest fragment vectors, fused by reciprocal rank. The graph signal is not used.
+- Scope, kinds, valid time and `source_app` filter as in document recall; the same pruning of hits found only by
+  weak meaning applies, and each passage is weighted by the trust and age of its document.
+- At most `per_document` passages (default 2, 1 to 20 over HTTP and the tool) of one document are listed.
+- Passages whose text is identical once whitespace is collapsed are one hit, placed where the best of them
+  ranks; it cites the best one whose document is still under the cap, and `also_in` lists the other documents
+  as `{uri, title, chunk_uri, locator}`.
+- Each hit has the fields of document recall plus `chunk_uri` (null for an item without fragments) and
+  `also_in`; `recall_details` adds `granularity: "passage"`. `granularity="document"`, the default, returns
+  exactly what it did before.
 
 ## HTTP API
 

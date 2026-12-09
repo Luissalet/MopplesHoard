@@ -109,6 +109,8 @@ class RecallRead(Scoped):
     as_of: str | None = None
     limit: int = Field(default=10, ge=0, strict=True)
     source_app: str | None = None
+    granularity: Literal["document", "passage"] = "document"
+    per_document: int = Field(default=2, ge=1, le=20, strict=True)
 
 
 class UsageWrite(Write):
