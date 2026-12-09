@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import _brain as brain
 from . import _operations as op
+from . import _refresh as refresh
 from . import _skills as skills
 from . import arguments as a
 
@@ -75,6 +76,8 @@ TOOLS = (
      skills.assign),
     ("mopple_skill_export", "Copy a skill into a folder as SKILL.md / Exportar una skill a una carpeta", a.SkillExport,
      skills.export),
+    ("mopple_sources_refresh", "Status or run of the imported-sources refresh / Estado o ejecuci\u00f3n del refresco de fuentes",
+     a.SourcesRefresh, refresh.sources_refresh),
     ("embed_texts", "Embed a batch of texts / Generar vectores para un lote de textos", a.EmbedTexts, op.embed_texts),
     ("embed_query", "Embed a search query / Generar el vector de una consulta", a.EmbedQuery, op.embed_query),
     ("embed_status", "Check the embedding model / Consultar el estado del modelo vectorial", a.Arguments, op.embed_status),

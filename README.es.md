@@ -11,6 +11,7 @@ Mopple es el servicio local de memoria y conocimiento de la familia Hoard. Cada 
 - **Ontología**: términos de negocio sobre las bases que declaran las apps, las tablas y columnas donde vive cada uno, uniones confirmadas contra los datos y SQL validado antes de ejecutarse en solo lectura (una consulta puede unir dos apps). Una persona ratifica lo que es fiable. Ver [la ontología](docs/ONTOLOGY.md).
 - **Orden del recall**: un resultado encontrado solo por significado tiene que estar cerca para quedarse, la valoración de un ítem (`mopple_feedback`) lo sube o lo baja en búsquedas posteriores y la antigüedad lo baja un poco.
 - **Vectores a posteriori**: lo que se importó sin modelo, o con otro modelo, recibe su vector en segundo plano mientras la app está en marcha; `GET /api/store/vectors` enseña la cobertura por modelo. Una instancia puede fijar en `data/embed-model` el modelo que midió para su propio corpus.
+- **Importaciones al día**: la copia importada de cada app se vuelve a importar con una programación, desde una instantánea, según el plan `data/refresh-sources.json` (se apaga con `MOPPLE_SOURCES_REFRESH=0`); `GET /api/refresh`, `POST /api/refresh/run` y la herramienta `mopple_sources_refresh` lo muestran y lo lanzan; véase `docs/REFRESH.md`.
 - **Cerebro**: una bóveda markdown con notas, wikilinks, bases, lienzo y preguntas al grafo de conocimiento.
 - **Entidades** y **Revisión**: personas, proyectos y cosas con hechos fechados, y los hechos pendientes de confirmar.
 - **Fuentes**: qué módulos de esta instancia están cargados.

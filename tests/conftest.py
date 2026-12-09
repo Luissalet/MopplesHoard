@@ -8,3 +8,4 @@ def _no_family_services(monkeypatch):
     monkeypatch.setenv("MOPPLE_EMBED_LOCAL", "0")
     monkeypatch.setenv("MOPPLE_SKILLS_KEEPER", "0")
     monkeypatch.setenv("MOPPLE_VECTOR_FILLER", "0")
+    monkeypatch.setenv("MOPPLE_SOURCES_REFRESH", "0")

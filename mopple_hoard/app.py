@@ -39,9 +39,12 @@ async def _lifespan(app: FastAPI):
     if bank_routes is not None:
         bank_routes.start_keeper(app)
     filler = _start_filler(app, bank_routes)
+    refresher = _start_refresher(app)
     yield
     if filler is not None:
         filler.stop()
+    if refresher is not None:
+        refresher.stop()
     keeper = getattr(app.state, "skill_keeper", None)
     if keeper is not None:
         keeper.stop()
@@ -55,6 +58,16 @@ def _start_filler(app: FastAPI, bank_routes):
     filler = app.state.vector_filler = module.Filler(lambda: bank_routes.bank_of(app).store)
     filler.start()
     return filler
+
+
+def _start_refresher(app: FastAPI):
+    """Refresh, in the background, the imported copy of the apps' databases that the plan file names."""
+    module = _optional_module(f"{__package__}.migrate.refresh")
+    if module is None or not module.enabled():
+        return None
+    refresher = app.state.sources_refresher = module.Refresher(app.state.settings.data_dir)
+    refresher.start()
+    return refresher
 
 
 def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -> FastAPI:
@@ -101,6 +114,9 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
                 "filler": dict(filler.state) if filler is not None else None}
 
     app.add_api_route("/api/store/vectors", vectors, methods=["GET"])
+    refresh = _optional_module(f"{__package__}.migrate.refresh")
+    if refresh is not None:
+        refresh.install_routes(app)
     app.add_api_route("/api/agent/mopple_status", mopple_status, methods=["POST"])
     token_file = settings.data_dir / "mcp-token"
     read_or_create_token(token_file, min_len=16)

@@ -300,6 +300,12 @@ class SkillsForApp(Arguments):
     limit: Annotated[int, Field(ge=0, le=25)] = 8
 
 
+class SourcesRefresh(Arguments):
+    action: Literal["status", "run"] = "status"
+    only: list[Text] | None = None
+    force: bool = False
+
+
 class SkillAssign(Arguments):
     app: Text
     slug: Text
