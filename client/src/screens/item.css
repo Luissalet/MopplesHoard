@@ -23,7 +23,7 @@
 .mp-fragment__text { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 
 .mp-item__linklist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
-.mp-item__linklist li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.mp-item__linklist li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; overflow-wrap: anywhere; }
 .mp-item__external { color: var(--hoard-text); }
 
 .mp-change[data-change='new'] { color: var(--hoard-success); }
@@ -69,4 +69,3 @@ a.hoard-uri { color: var(--hoard-accent); text-decoration: underline dotted; tex
 
 .mp-revision-impact { margin-block: 8px; }
 .mp-revision-impact > summary { cursor: pointer; min-block-size: 32px; width: fit-content; }
-.mp-revision-impact li { overflow-wrap: anywhere; }
