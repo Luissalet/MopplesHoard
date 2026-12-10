@@ -18,6 +18,7 @@ import {
 import { readableLocator } from '../lib/locator';
 import { FamilyLink, FamilyText, useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, relativeTime } from '../lib/time';
+import { CaptureNote, type Citation, type NoteDraft } from './CaptureNote';
 import { ProjectReference } from './ProjectReference';
 import { RelatedItems } from './RelatedItems';
 import { RevisionLineage } from './RevisionLineage';
@@ -170,6 +171,8 @@ export function ItemScreen() {
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [relatedCount, setRelatedCount] = useState(0);
+  const [draft, setDraft] = useState<NoteDraft | null>(null);
+  const draftBox = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const fragmentRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const linksRef = useFamilyLinks();
@@ -182,6 +185,7 @@ export function ItemScreen() {
     const abort = new AbortController();
     setState('loading');
     setRelatedCount(0);
+    setDraft(null);
     loadItemPage(uri, scopeMode === 'all' ? null : scope, abort.signal, scopeMode, locator)
       .then((found) => {
         if (abort.signal.aborted) return;
@@ -213,6 +217,12 @@ export function ItemScreen() {
       element.removeAttribute('data-hoard-arrived');
     };
   }, [state, current, page, viewingOldRevision]);
+
+  useEffect(() => {
+    if (!draft) return;
+    draftBox.current?.querySelector('input')?.focus({ preventScroll: true });
+    draftBox.current?.scrollIntoView?.({ block: 'center' });
+  }, [draft]);
 
   function withParams(patch: Record<string, string | null>) {
     const next = new URLSearchParams(params);
@@ -266,6 +276,17 @@ export function ItemScreen() {
 
   const { card } = page;
   const currentRevision = pageRevision || '';
+  const citation = page.source && typeof page.source === 'object' && 'kind' in page.source
+    && page.source.kind === 'citation' ? page.source as Citation : null;
+
+  function draftFrom(text: string, anchor?: string) {
+    setDraft({
+      title: anchor ? `${card.title} · ${readableLocator(anchor)}` : card.title,
+      text,
+      source: { kind: 'citation', uri: card.uri, locator: anchor ?? null, revision: currentRevision, scope: card.scope },
+    });
+  }
+
   const metaEntries = Object.entries(page.meta).filter(([, v]) => metaText(v) !== '');
   return (
     <section key={`${card.uri}|${page.revision}`} ref={linksRef} className="mp-screen mp-item" data-testid="item" data-state="ready">
@@ -298,6 +319,8 @@ export function ItemScreen() {
         <div className="mp-item__actions">
           {!viewingOldRevision && <OpenInApp uri={card.uri} locator={locator} app={card.app} />}
           <CopyUri uri={card.uri} />
+          {!viewingOldRevision && <Button size="sm" label={t('Save as note')}
+            onClick={() => draftFrom(current?.text ?? page.text, current?.locator)} />}
           <a href="#revision-links" onClick={(event) => {
             event.preventDefault();
             focusSection('revision-links');
@@ -311,6 +334,9 @@ export function ItemScreen() {
           uri={card.uri} locator={locator} scope={card.scope} />}
       </header>
 
+      {draft && <div ref={draftBox} data-testid="item-note-draft">
+        <CaptureNote key={draft.source.locator ?? ''} draft={draft} />
+      </div>}
       {picker}
       <dl className="mp-kv mp-item__dates" data-testid="item-dates">
         <When label={t('Valid from')} stamp={card.validFrom} testId="item-valid-from" />
@@ -346,6 +372,16 @@ export function ItemScreen() {
         </section>
       )}
 
+      {citation && typeof citation.uri === 'string' && (
+        <p data-testid="item-citation">
+          {t('Source')} · <Link to={itemHref(citation.uri, citation.scope, citation.locator, citation.revision ?? undefined)}>
+            {t('Open cited source')}{citation.locator && ` · ${readableLocator(citation.locator)}`}
+          </Link>
+          {appOf(citation.uri) !== 'mopple' && <> · <FamilyLink uri={citation.uri} locator={citation.locator}>
+            {t('Open in its app')}
+          </FamilyLink></>}
+        </p>
+      )}
       {typeof page.source === 'string' && page.source !== card.uri && page.source.startsWith('hoard://') && (
         <p>{t('Source')} · <FamilyLink uri={page.source}>{page.source}</FamilyLink></p>
       )}
@@ -389,6 +425,8 @@ export function ItemScreen() {
                     <Link2 size={13} aria-hidden />
                     {readableLocator(fragment.locator) || t('fragment {n}', { n: fragment.ordinal + 1 })}
                   </Link>
+                  <Button size="sm" variant="ghost" label={t('Save as note')}
+                    onClick={() => draftFrom(fragment.text, fragment.locator)} />
                 </div>
                 <p className="mp-fragment__text"><FamilyText text={fragment.text} scope={card.scope} /></p>
               </li>

@@ -1,6 +1,9 @@
 /* eslint-disable */
 /** Spanish. Keys are the English source strings used in the UI. */
 export const es: Record<string, string> = {
+  'Save as note': 'Guardar como nota',
+  'Note from this source': 'Nota a partir de esta fuente',
+  'Open cited source': 'Abrir la fuente citada',
   'Saved searches': 'Búsquedas guardadas',
   'Save search': 'Guardar búsqueda',
   'Search saved.': 'Búsqueda guardada.',

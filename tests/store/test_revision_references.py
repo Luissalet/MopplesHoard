@@ -142,3 +142,16 @@ def test_send_reference_creates_project_link_with_locator(tmp_path, monkeypatch)
         assert first.status_code == 200 and first.json()["project_uri"] == "hoard://atlas/project/test-project"
         assert client.post("/api/store/send_reference", json=args).json() == first.json()
         assert len(saved) == 1
+
+
+def test_capture_keeps_citation_when_note_and_source_have_different_scopes(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        uri = "hoard://mopple/note/excerpt"
+        citation = {"kind": "citation", **SOURCE, "scope": SCOPE}
+        added = client.post("/api/store/put_item", json={
+            "uri": uri, "kind": "note", "title": "Synthetic extract", "text": "Selected text",
+            "source": citation,
+        })
+        assert added.status_code == 200
+        page = client.get("/api/store/item_page", params={"uri": uri}).json()
+        assert page["item"]["source"] == citation and page["item"]["text"] == "Selected text"

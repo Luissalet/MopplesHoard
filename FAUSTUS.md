@@ -27,3 +27,7 @@ La ficha muestra y permite registrar estas relaciones. Los enlaces conservan la 
 ## Búsquedas guardadas
 
 `mopple_saved_searches` y `POST /api/store/saved_searches` permiten listar (`list`), guardar (`save` con `name` y `search`) y quitar (`remove` con `id`) consultas de la Biblioteca. `search` conserva los argumentos de recall y puede reutilizarse con `mopple_recall`. El mismo nombre y los mismos argumentos conservan la misma entrada. La Biblioteca guarda los parámetros de la búsqueda actual en su dirección.
+
+## Notas con cita
+
+Una ficha o un pasaje puede convertirse en una nota editable desde «Guardar como nota». Su campo `source` contiene `kind: "citation"`, `uri`, `locator`, `revision` y `scope` de la fuente. `mopple_remember` y `POST /api/store/put_item` aceptan la misma forma para notas enviadas desde otras aplicaciones. La ficha de la nota enlaza a la cita en la memoria y al destino nativo cuando existe.
