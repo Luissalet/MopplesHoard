@@ -16,7 +16,8 @@ from . import _project_references
 from ._preview import PreviewRequest, preview
 from ._reading_lists import ReadingList, SendReadingList, reading_lists
 from ._saved_searches import SavedSearch, saved_searches
-from ._revision_contract import DerivativeFields, ProcedureExampleFields, ProcedureSearchFields, RefStatusFields, RevisionLinkFields
+from ._revisions import revision_impact
+from ._revision_contract import DerivativeFields, ImpactFields, ProcedureExampleFields, ProcedureSearchFields, RefStatusFields, RevisionLinkFields
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 Sphere = Literal["personal", "work", "freelance"]
@@ -97,6 +98,10 @@ class RefStatus(Scoped, RefStatusFields):
 
 
 class RevisionLink(Scoped, RevisionLinkFields):
+    pass
+
+
+class RevisionImpact(Scoped, ImpactFields):
     pass
 
 
@@ -295,6 +300,11 @@ def ref_status(payload: RefStatus, store: StoreDependency):
 @router.post("/link_revision")
 def link_revision(payload: RevisionLink, store: StoreDependency):
     return _call(store.link_revision, payload)
+
+
+@router.post("/revision_impact")
+def impact(payload: RevisionImpact, store: StoreDependency):
+    return _call(lambda **fields: revision_impact(store, **fields), payload)
 
 
 @router.post("/derivatives")

@@ -66,3 +66,7 @@ a.hoard-uri { color: var(--hoard-accent); text-decoration: underline dotted; tex
 .mp-item__project > summary { cursor: pointer; min-block-size: 32px; width: fit-content; }
 .mp-item__project .mp-filters { margin-block-start: 8px; }
 .mp-item__project select { max-inline-size: 100%; }
+
+.mp-revision-impact { margin-block: 8px; }
+.mp-revision-impact > summary { cursor: pointer; min-block-size: 32px; width: fit-content; }
+.mp-revision-impact li { overflow-wrap: anywhere; }

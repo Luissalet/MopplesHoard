@@ -45,3 +45,7 @@ En búsquedas paginadas de documentos, `mopple_recall` y `POST /api/store/recall
 ## Vista previa
 
 `mopple_preview` y `POST /api/store/preview` devuelven un extracto indexado por dirección, ámbito y localizador. La respuesta incluye su revisión e indica si el fragmento solicitado está ausente o si el texto se ha recortado. La Biblioteca usa este extracto para consultar una fuente, añadirla a una lista o abrir la ficha exacta.
+
+## Impacto entre revisiones
+
+`mopple_revision_impact` y `POST /api/store/revision_impact` siguen las relaciones registradas desde una revisión en su ámbito. Enumeran sus dependientes directos e indirectos, la distancia más corta y el salto que lleva a cada referencia. La ficha abre las revisiones y localizadores que participaron en la cadena.

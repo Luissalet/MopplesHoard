@@ -45,6 +45,8 @@ TOOLS = (
      a.RefStatus, op.ref_status),
     ("mopple_link_revision", "Record a revision link / Registrar una derivación, cita o sustitución",
      a.RevisionLink, op.link_revision),
+    ("mopple_revision_impact", "Trace direct and indirect revision dependencies / Rastrear dependencias entre revisiones",
+     a.RevisionImpact, op.impact),
     ("mopple_derivatives", "Find derivatives and citations by revision / Buscar derivados y citas por revisión",
      a.Derivatives, op.derivatives),
     ("mopple_record_procedure_example", "Record a procedure run and its checks / Registrar una ejecución y sus comprobaciones",

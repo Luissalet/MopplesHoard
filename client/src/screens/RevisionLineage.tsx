@@ -5,6 +5,7 @@ import { Button, Skeleton } from '../components';
 import { t } from '../i18n';
 import { recordId } from '../lib/recordId';
 import { readableLocator } from '../lib/locator';
+import { RevisionImpact } from './RevisionImpact';
 
 const RELATIONS = {
   derived_from: 'Derived from',
@@ -112,6 +113,8 @@ export function RevisionLineage({ uri, locator, revision, currentRevision, scope
   return (
     <section className="mp-item__links" id="revision-links" tabIndex={-1} data-testid="revision-lineage">
       <h2>{t('Revision links')}</h2>
+      {(revision || currentRevision) && <RevisionImpact uri={uri} locator={locator}
+        revision={revision || currentRevision} scope={scope} refresh={retry} />}
       {!results && !error && <Skeleton label={t('Loading revision links')} height="36px" />}
       {error && <p role="status">{t('Revision links could not be loaded.')} <button type="button" onClick={() => setRetry(retry + 1)}>{t('Retry')}</button></p>}
       {results && !results.items.length && <p className="fs-muted">{t('No revision links recorded.')}</p>}

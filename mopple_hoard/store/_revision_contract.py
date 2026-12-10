@@ -58,3 +58,7 @@ class ProcedureSearchFields(BaseModel):
 
 class RefStatusFields(BaseModel):
     refs: list[ReferenceQuery]
+
+
+class ImpactFields(BaseModel):
+    source: RevisionRef

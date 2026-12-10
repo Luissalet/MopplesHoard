@@ -1,6 +1,12 @@
 /* eslint-disable */
 /** Spanish. Keys are the English source strings used in the UI. */
 export const es: Record<string, string> = {
+  'Revision impact': 'Impacto de la revisión',
+  'Tracing revision impact…': 'Rastreando el impacto de la revisión…',
+  'Revision impact could not be loaded.': 'No se ha podido calcular el impacto de la revisión.',
+  'No dependent references were recorded for this revision.': 'No hay referencias dependientes registradas para esta revisión.',
+  'Direct dependency': 'Dependencia directa',
+  '{count} links via': '{count} enlaces a través de',
   'Preview': 'Vista previa',
   'Hide preview': 'Ocultar vista previa',
   'Loading preview…': 'Cargando vista previa…',

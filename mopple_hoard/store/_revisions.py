@@ -155,3 +155,42 @@ def ref_status(store, *, scope, refs):
                 state = "superseded"
         items.append({"ref": ref, "state": state, **({"current": current} if current else {})})
     return {"items": items}
+
+
+def revision_impact(store, *, source, scope=None):
+    """Walk recorded dependencies breadth-first within one scope and one snapshot."""
+    root = normalized_ref(source)
+    scope_key, now = scope_values(scope), instant()
+    level, frontier, visited, items = 1, [root], {tuple(root.values())}, []
+    with store._transaction() as conn:
+        while frontier:
+            rows = conn.execute("""
+                SELECT e.*, i.title AS title, parent.title AS parent_title
+                FROM json_each(?) AS step
+                JOIN revision_edges e ON e.source_uri = step.value ->> '$.uri'
+                    AND e.source_revision = step.value ->> '$.revision'
+                    AND (step.value ->> '$.locator' IS NULL OR e.source_locator IS NULL
+                         OR e.source_locator = step.value ->> '$.locator')
+                    AND e.sphere = ? AND e.project = ? AND e.world = ?
+                LEFT JOIN items i ON i.uri = e.result_uri AND i.sphere = e.sphere AND i.project = e.project
+                    AND i.world = e.world AND i.silenced_at IS NULL
+                    AND i.valid_from <= ? AND (i.valid_to IS NULL OR ? < i.valid_to)
+                LEFT JOIN items parent ON parent.uri = e.source_uri AND parent.sphere = e.sphere
+                    AND parent.project = e.project AND parent.world = e.world AND parent.silenced_at IS NULL
+                    AND parent.valid_from <= ? AND (parent.valid_to IS NULL OR ? < parent.valid_to)
+                ORDER BY e.sequence
+            """, (dump(frontier), *scope_key, now, now, now, now))
+            frontier = []
+            for row in rows:
+                result = {key: row[f"result_{key}"] for key in root}
+                identity = tuple(result.values())
+                if identity in visited:
+                    continue
+                visited.add(identity)
+                frontier.append(result)
+                items.append({
+                    "reference": result, "title": row["title"], "depth": level, "relation": row["relation"],
+                    "via": {key: row[f"source_{key}"] for key in root}, "via_title": row["parent_title"],
+                })
+            level += 1
+    return {"source": root, "items": items}

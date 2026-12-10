@@ -155,3 +155,24 @@ def test_capture_keeps_citation_when_note_and_source_have_different_scopes(tmp_p
         assert added.status_code == 200
         page = client.get("/api/store/item_page", params={"uri": uri}).json()
         assert page["item"]["source"] == citation and page["item"]["text"] == "Selected text"
+
+
+def test_revision_impact_traces_shortest_chain_and_skips_cycles(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        brief = {"uri": "hoard://demo/note/brief", "revision": "two"}
+        other = {"uri": "hoard://demo/note/other", "revision": "one"}
+        for n, (scope, source, result) in enumerate((
+            (SCOPE, SOURCE, RESULT),
+            (SCOPE, RESULT, brief),
+            (SCOPE, brief, SOURCE),
+            (SCOPE, {**SOURCE, "locator": "row:99"}, other),
+            ({**SCOPE, "project": "another"}, SOURCE, other),
+        )):
+            client.post("/api/store/link_revision", json={
+                "request_id": f"impact-{n}", "scope": scope, "source": source, "result": result, "relation": "cites",
+            }).raise_for_status()
+        report = client.post("/api/store/revision_impact", json={"source": SOURCE, "scope": SCOPE})
+        assert report.status_code == 200 and report.json()["source"] == SOURCE
+        assert [(hit["reference"]["uri"], hit["depth"], hit["via"]["uri"]) for hit in report.json()["items"]] == [
+            (RESULT["uri"], 1, SOURCE["uri"]), (brief["uri"], 2, RESULT["uri"]),
+        ]

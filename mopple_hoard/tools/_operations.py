@@ -8,6 +8,7 @@ from urllib.parse import unquote
 from mopple_hoard import embed
 from ..store import _project_references
 from ..store._preview import preview
+from ..store._revisions import revision_impact
 from ..store._reading_lists import reading_lists
 from ..store._saved_searches import saved_searches
 
@@ -156,6 +157,10 @@ def link_revision(context, args):
         return {"ok": True, **context.store.link_revision(**args.model_dump(), by_app=caller.get() or None)}
     except IdempotencyConflict as exc:
         return {"ok": False, "kind": "request_mismatch", "error": str(exc)}
+
+
+def impact(context, args):
+    return {"ok": True, **revision_impact(context.store, **args.model_dump())}
 
 
 def derivatives(context, args):
