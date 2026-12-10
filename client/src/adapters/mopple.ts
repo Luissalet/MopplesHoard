@@ -583,10 +583,11 @@ export function itemPageFrom(raw: unknown): ItemPage {
 }
 
 /** `GET /api/store/item_page`: the item in that scope, or null when it is not visible there (404). */
-export async function loadItemPage(uri: string, scope: Scope | null, signal?: AbortSignal, mode?: ScopeMode, locator?: string): Promise<ItemPage | null> {
+export async function loadItemPage(uri: string, scope: Scope | null, signal?: AbortSignal, mode?: ScopeMode, locator?: string, asOf?: string): Promise<ItemPage | null> {
   const params = scopeParams(scope, new URLSearchParams({ uri }));
   if (mode) params.set('scope_mode', mode);
   if (locator) params.set('locator', locator);
+  if (asOf) params.set('as_of', asOf);
   try {
     return itemPageFrom(await getJson<unknown>(`/api/store/item_page?${params.toString()}`, signal));
   } catch (err) {

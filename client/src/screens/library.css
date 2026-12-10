@@ -112,3 +112,13 @@
 .mp-saved-searches__list { list-style: none; margin: 0; padding: 0; }
 .mp-saved-searches__list li { display: flex; align-items: center; gap: 12px; }
 .mp-saved-searches__list a { color: var(--hoard-accent); overflow-wrap: anywhere; }
+
+.mp-result-preview { border-block-start: 1px solid var(--hoard-border); display: grid; gap: 8px; padding-block-start: 8px; }
+.mp-result-preview p { margin: 0; }
+.mp-result-preview__links { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.mp-result-preview__links a { color: var(--hoard-accent); }
+.mp-hit > .fs-btn { justify-self: start; }
+
+@media (max-width: 760px) {
+  .mp-hit > .fs-btn { min-block-size: 40px; }
+}

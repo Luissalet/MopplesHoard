@@ -10,6 +10,7 @@ from inspect import iscoroutinefunction
 
 from starlette.concurrency import run_in_threadpool
 
+from ..store._preview import PreviewRequest
 from ..store._reading_lists import ReadingList, SendReadingList
 from ..store._saved_searches import SavedSearch
 from . import _brain as brain
@@ -25,6 +26,8 @@ TOOLS = (
      op.recall),
     ("mopple_send_reading_list", "Send reading list references to a project / Enviar referencias de una lista de lectura a un proyecto",
      SendReadingList, op.send_reading_list),
+    ("mopple_preview", "Read a lightweight item or passage preview / Leer una vista previa de un elemento o pasaje",
+     PreviewRequest, op.item_preview),
     ("mopple_reading_lists", "Manage reading lists of family references / Gestionar listas de lectura con referencias",
      ReadingList, op.reading_list),
     ("mopple_saved_searches", "Save and reuse library searches / Guardar y reutilizar búsquedas de la biblioteca",

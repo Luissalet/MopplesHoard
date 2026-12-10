@@ -161,6 +161,7 @@ export function ItemScreen() {
   const [params, setParams] = useSearchParams();
   const uri = params.get('uri') ?? '';
   const locator = params.get('locator') ?? '';
+  const asOf = params.get('as_of') ?? '';
   const revision = params.get('revision') ?? '';
   const scopeKey = `${params.get('sphere') ?? ''}|${params.get('project') ?? ''}|${params.get('world') ?? ''}`;
   const scope = scopeOfParams(params);
@@ -187,7 +188,7 @@ export function ItemScreen() {
     setState('loading');
     setRelatedCount(0);
     setDraft(null);
-    loadItemPage(uri, scopeMode === 'all' ? null : scope, abort.signal, scopeMode, locator)
+    loadItemPage(uri, scopeMode === 'all' ? null : scope, abort.signal, scopeMode, locator, asOf)
       .then((found) => {
         if (abort.signal.aborted) return;
         setPage(found);
@@ -200,7 +201,7 @@ export function ItemScreen() {
       });
     return () => abort.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uri, scopeKey, scopeMode, locator, retry]);
+  }, [uri, scopeKey, scopeMode, locator, asOf, retry]);
 
   const current = page?.fragments.find((f) => f.locator === locator) ?? null;
   const pageRevision = metaText(page?.meta.revision) || page?.revision || page?.card.recordedFrom;

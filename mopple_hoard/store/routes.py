@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import IdempotencyConflict, Store, SubstringIndexNotReady, open_store
 
 from . import _project_references
+from ._preview import PreviewRequest, preview
 from ._reading_lists import ReadingList, SendReadingList, reading_lists
 from ._saved_searches import SavedSearch, saved_searches
 from ._revision_contract import DerivativeFields, ProcedureExampleFields, ProcedureSearchFields, RefStatusFields, RevisionLinkFields
@@ -379,6 +380,11 @@ def send_reading_list(payload: SendReadingList, store: StoreDependency):
     if result is None:
         raise HTTPException(404, "Reading list not found")
     return result
+
+
+@router.post("/preview")
+def item_preview(payload: PreviewRequest, store: StoreDependency):
+    return _call(lambda **fields: preview(store, **fields), payload)
 
 
 @router.post("/reading_lists")

@@ -31,6 +31,7 @@ import { FamilyLink, useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, parseStamp, relativeTime } from '../lib/time';
 import './item.css';
 import { metadataInput, searchFromParams, searchParams } from '../lib/librarySearch';
+import { ResultPreview } from './ResultPreview';
 import { SavedSearches } from './SavedSearches';
 import { CaptureNote } from './CaptureNote';
 import { t, tn } from '../i18n';
@@ -199,7 +200,10 @@ export function HitDate({ hit }: { hit: RecallHit }) {
   );
 }
 
-function Hit({ hit, passages }: { hit: RecallHit; passages: boolean }) {
+function Hit({ hit, passages, preview, onPreview, asOf }: {
+  hit: RecallHit; passages: boolean; preview: boolean; onPreview: () => void; asOf: string;
+}) {
+  const previewId = useId();
   const locator = readableLocator(hit.locator);
   const location = useLocation();
   const why = whyText(hit.why);
@@ -244,6 +248,10 @@ function Hit({ hit, passages }: { hit: RecallHit; passages: boolean }) {
           </p>
         </>
       )}
+      <Button size="sm" variant="ghost" label={t(preview ? 'Hide preview' : 'Preview')} onClick={onPreview}
+        aria-controls={previewId} aria-expanded={preview} />
+      {preview && <ResultPreview id={previewId} uri={hit.uri} locator={hit.locator} scope={hit.scope} asOf={asOf}
+        returnTo={location.pathname + location.search} />}
     </li>
   );
 }
@@ -409,6 +417,7 @@ export function LibraryScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<RecallResult | null>(null);
+  const [previewKey, setPreviewKey] = useState('');
   const [mobileFilters, setMobileFilters] = useState(false);
   const [asked, setAsked] = useState<RecallQuery | null>(null);
   const [seenKinds, setSeenKinds] = useState<string[]>([]);
@@ -428,6 +437,7 @@ export function LibraryScreen() {
   async function run(q: RecallQuery) {
     const ticket = ++latest.current;
     setAsked(q);
+    setPreviewKey('');
     setBusy(true);
     setError('');
     setWaiting(null);
@@ -886,9 +896,11 @@ export function LibraryScreen() {
             />
           ) : (
             <ul className="mp-list">
-              {result.hits.map((hit) => (
-                <Hit key={`${hit.uri} ${hit.chunkUri}`} hit={hit} passages={passages} />
-              ))}
+              {result.hits.map(hit => {
+                const key = `${hit.uri} ${hit.chunkUri}`;
+                return <Hit key={key} hit={hit} passages={passages} asOf={asked?.asOf ?? ''}
+                  preview={previewKey === key} onPreview={() => setPreviewKey(previewKey === key ? '' : key)} />;
+              })}
             </ul>
           )}
           {pager}

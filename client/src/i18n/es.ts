@@ -1,6 +1,14 @@
 /* eslint-disable */
 /** Spanish. Keys are the English source strings used in the UI. */
 export const es: Record<string, string> = {
+  'Preview': 'Vista previa',
+  'Hide preview': 'Ocultar vista previa',
+  'Loading preview…': 'Cargando vista previa…',
+  'The preview could not be loaded.': 'No se ha podido cargar la vista previa.',
+  'This source is unavailable in memory.': 'Esta fuente no está disponible en la memoria.',
+  'The cited passage is unavailable.': 'El pasaje citado no está disponible.',
+  'No excerpt is available.': 'No hay extracto disponible.',
+  'Open item': 'Abrir ficha',
   'Send list to a project': 'Enviar lista a un proyecto',
   'The reading list could not be sent.': 'No se ha podido enviar la lista de lectura.',
   'Retry pending sources': 'Reenviar fuentes pendientes',

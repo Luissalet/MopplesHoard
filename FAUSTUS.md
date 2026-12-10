@@ -41,3 +41,7 @@ En búsquedas paginadas de documentos, `mopple_recall` y `POST /api/store/recall
 `mopple_reading_lists` y `POST /api/store/reading_lists` permiten listar (`list`), leer (`get`), crear (`create`), añadir una referencia (`add`), quitarla (`remove`) y eliminar la lista (`delete`). Cada entrada conserva su dirección, título, localizador, revisión y ámbito de origen. Se puede añadir desde la ficha o desde otra aplicación. La dirección `hoard://mopple/reading-list/{id}` abre la lista.
 
 `mopple_send_reading_list` y `POST /api/store/send_reading_list` envían las referencias de una lista a un proyecto con `list_id` y `project_id`. La respuesta devuelve las referencias enviadas y pendientes. `entry_ids` permite reintentar solo las pendientes. El proyecto guarda la dirección y el localizador. Las revisiones se conservan en la lista de origen.
+
+## Vista previa
+
+`mopple_preview` y `POST /api/store/preview` devuelven un extracto indexado por dirección, ámbito y localizador. La respuesta incluye su revisión e indica si el fragmento solicitado está ausente o si el texto se ha recortado. La Biblioteca usa este extracto para consultar una fuente, añadirla a una lista o abrir la ficha exacta.

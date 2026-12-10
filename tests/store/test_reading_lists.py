@@ -56,3 +56,19 @@ def test_send_list_retries_only_pending_addresses(tmp_path, monkeypatch):
         retry = client.post(path, json={**payload, "entry_ids": [sent["pending"][0]["id"]]}).json()
         assert len(retry["sent"]) == 1 and not retry["pending"]
         assert calls[-1] == ("hoard://demo/note/guide", "") and len(calls) == 3
+
+
+def test_preview_reads_exact_passage_only_and_keeps_scope(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        uri = SOURCE["uri"]
+        client.post("/api/store/add_document", json={
+            "uri": uri, "title": "Synthetic beacons", "origin": "demo", "scope": WORK,
+            "chunks": [{"locator": "page:1", "text": "Other page"}, {"locator": "page:3", "text": "Beacon " * 300}],
+        }).raise_for_status()
+        path = "/api/store/preview"
+        found = client.post(path, json={"uri": uri, "locator": "page:3", "scope": WORK}).json()["item"]
+        assert found["locator"] == "page:3" and found["revision"].startswith("sha256:")
+        assert found["excerpt"].startswith("Beacon") and len(found["excerpt"]) == 1800 and found["truncated"]
+        absent = client.post(path, json={"uri": uri, "locator": "page:5", "scope": WORK}).json()["item"]
+        assert absent["missing_locator"] and not absent["excerpt"]
+        assert client.post(path, json={"uri": uri, "scope": {"sphere": "personal"}}).json() == {"item": None}
