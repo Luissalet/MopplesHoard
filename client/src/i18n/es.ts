@@ -1,6 +1,11 @@
 /* eslint-disable */
 /** Spanish. Keys are the English source strings used in the UI. */
 export const es: Record<string, string> = {
+  'Send list to a project': 'Enviar lista a un proyecto',
+  'The reading list could not be sent.': 'No se ha podido enviar la lista de lectura.',
+  'Retry pending sources': 'Reenviar fuentes pendientes',
+  'Send sources': 'Enviar fuentes',
+  '{sent} sent, {pending} pending': '{sent} enviadas, {pending} pendientes',
   'Reading lists': 'Listas de lectura',
   'Reading list': 'Lista de lectura',
   'Reading lists could not be loaded.': 'No se han podido cargar las listas de lectura.',

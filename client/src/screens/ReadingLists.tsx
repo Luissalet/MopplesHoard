@@ -6,6 +6,7 @@ import { Button, EmptyState } from '../components';
 import { FamilyLink } from '../components/FamilyLinks';
 import { t } from '../i18n';
 import { readableLocator } from '../lib/locator';
+import { ProjectReference } from './ProjectReference';
 import './reading-lists.css';
 
 export function ReadingLists() {
@@ -80,6 +81,7 @@ export function ReadingLists() {
       {!loading && !error && !list && id && <p role="status">{t('Reading list not found.')}</p>}
       {!loading && list && list.id === id && <section data-testid="reading-list-detail">
         <h2>{list.name}</h2>
+        {!!list.entries.length && <ProjectReference key={list.entries.map(entry => entry.id).join('-')} listId={list.id} />}
         {!list.entries.length && <p className="fs-muted">{t('This list has no sources yet.')}</p>}
         <ul className="mp-list">
           {list.entries.map(entry => <li className="mp-reading-lists__entry" key={entry.id}>

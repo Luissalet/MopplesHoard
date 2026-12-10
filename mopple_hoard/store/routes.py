@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import IdempotencyConflict, Store, SubstringIndexNotReady, open_store
 
 from . import _project_references
-from ._reading_lists import ReadingList, reading_lists
+from ._reading_lists import ReadingList, SendReadingList, reading_lists
 from ._saved_searches import SavedSearch, saved_searches
 from ._revision_contract import DerivativeFields, ProcedureExampleFields, ProcedureSearchFields, RefStatusFields, RevisionLinkFields
 
@@ -371,6 +371,14 @@ def facts_query(entity_uri: str, store: StoreDependency, sphere: Sphere = "perso
 @router.post("/add_document")
 def add_document(payload: DocumentWrite, store: StoreDependency, key: IdempotencyKey = None):
     return _call(store.add_document, payload, key)
+
+
+@router.post("/send_reading_list")
+def send_reading_list(payload: SendReadingList, store: StoreDependency):
+    result = _call(lambda **fields: _project_references.send_reading_list(store, **fields), payload)
+    if result is None:
+        raise HTTPException(404, "Reading list not found")
+    return result
 
 
 @router.post("/reading_lists")

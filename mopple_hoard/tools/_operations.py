@@ -80,6 +80,11 @@ def _scope(args):
     return args.scope.model_dump() if args.scope is not None else None
 
 
+def send_reading_list(context, args):
+    result = _project_references.send_reading_list(context.store, **args.model_dump())
+    return {"ok": True, **result} if result is not None else _missing("Reading list not found.")
+
+
 def reading_list(context, args):
     return {"ok": True, **reading_lists(context.store, **args.model_dump())}
 

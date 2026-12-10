@@ -26,6 +26,12 @@ class ReadingList(BaseModel):
     entry_id: str = ""
 
 
+class SendReadingList(BaseModel):
+    list_id: str
+    project_id: str
+    entry_ids: list[str] | None = None
+
+
 def _digest(value):
     return sha256(dump(value).encode()).hexdigest()
 
