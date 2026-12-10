@@ -643,7 +643,7 @@ export function LibraryScreen() {
       <header className="mp-screen__head">
         <h1 className="hoard-display">{t('Library')}</h1>
       </header>
-      <div className="mp-library-tools"><CaptureNote /><SavedSearches current={result ? asked : null} /></div>
+      <div className="mp-library-tools"><CaptureNote /><SavedSearches current={result ? asked : null} /><Link to="/reading-lists">{t('Reading lists')}</Link></div>
       <form className="mp-filters" onSubmit={submit} role="search">
         <label className="mp-filters__query">
           <span className="mp-sr">{t('Search')}</span>

@@ -13,6 +13,7 @@
       "port_env": "MOPPLE_PORT"
     },
     "open": [
+      {"uri": "hoard://mopple/reading-list/{id}", "path": "/reading-lists?list={id}"},
       {"uri": "hoard://mopple/{kind}/{rest*}", "path": "/item?uri={uri}&locator={locator}"},
       {"uri": "hoard://mopple/{kind}/{rest*}", "path": "/item?uri={uri}"}
     ],

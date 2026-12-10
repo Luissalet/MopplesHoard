@@ -35,3 +35,7 @@ Una ficha o un pasaje puede convertirse en una nota editable desde «Guardar com
 ## Recuento de documentos
 
 En búsquedas paginadas de documentos, `mopple_recall` y `POST /api/store/recall` devuelven `total_text` y `total_similar` como parte del total. El segundo grupo contiene las incorporaciones por significado o relación sin coincidencia textual.
+
+## Listas de lectura
+
+`mopple_reading_lists` y `POST /api/store/reading_lists` permiten listar (`list`), leer (`get`), crear (`create`), añadir una referencia (`add`), quitarla (`remove`) y eliminar la lista (`delete`). Cada entrada conserva su dirección, título, localizador, revisión y ámbito de origen. Se puede añadir desde la ficha o desde otra aplicación. La dirección `hoard://mopple/reading-list/{id}` abre la lista.

@@ -7,6 +7,7 @@ from urllib.parse import unquote
 
 from mopple_hoard import embed
 from ..store import _project_references
+from ..store._reading_lists import reading_lists
 from ..store._saved_searches import saved_searches
 
 
@@ -77,6 +78,10 @@ def unavailable(reason: str):
 
 def _scope(args):
     return args.scope.model_dump() if args.scope is not None else None
+
+
+def reading_list(context, args):
+    return {"ok": True, **reading_lists(context.store, **args.model_dump())}
 
 
 def search_shelves(context, args):

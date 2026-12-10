@@ -18,6 +18,7 @@ import {
 import { readableLocator } from '../lib/locator';
 import { FamilyLink, FamilyText, useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, relativeTime } from '../lib/time';
+import { AddToReadingList } from './AddToReadingList';
 import { CaptureNote, type Citation, type NoteDraft } from './CaptureNote';
 import { ProjectReference } from './ProjectReference';
 import { RelatedItems } from './RelatedItems';
@@ -330,6 +331,9 @@ export function ItemScreen() {
             focusSection('related-in-family');
           }}>{t('Related ({n})', { n: relatedCount })}</a>}
         </div>
+        <AddToReadingList key={`${card.uri}|${locator}|${revision}`} entry={{
+          uri: card.uri, title: card.title, scope: card.scope, locator, revision: revision || currentRevision,
+        }} />
         {!viewingOldRevision && <ProjectReference key={`${card.uri}|${locator}|${scopeKey}`}
           uri={card.uri} locator={locator} scope={card.scope} />}
       </header>

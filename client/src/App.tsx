@@ -5,6 +5,7 @@ import { EntitiesScreen } from './screens/Entities';
 import { ItemScreen } from './screens/Item';
 import { LibraryScreen } from './screens/Library';
 import { OntologyScreen } from './screens/Ontology';
+import { ReadingLists } from './screens/ReadingLists';
 import { RecentScreen } from './screens/Recent';
 import { ReviewScreen } from './screens/Review';
 import { SkillsScreen } from './screens/Skills';
@@ -51,6 +52,7 @@ export function Shell() {
         <Routes>
           <Route path="/" element={<Navigate to="/library" replace />} />
           <Route path="/library" element={<LibraryScreen />} />
+          <Route path="/reading-lists" element={<ReadingLists />} />
           <Route path="/recent" element={<RecentScreen />} />
           <Route path="/item" element={<ItemScreen />} />
           <Route path="/brain" element={<div className="mp-brain"><BrainScreen /></div>} />
