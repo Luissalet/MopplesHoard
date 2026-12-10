@@ -5,4 +5,11 @@
 .mp-list-add > summary { cursor: pointer; min-block-size: 32px; width: fit-content; }
 .mp-list-add .mp-filters { margin-block: 8px; }
 
+.mp-reading-lists__import { margin-block: 0 16px; }
+.mp-reading-lists__import > summary { cursor: pointer; min-block-size: 32px; width: fit-content; }
+.mp-reading-lists__import-form { display: grid; gap: 8px; max-inline-size: 36rem; justify-items: start; }
+.mp-reading-lists__import-form label { display: grid; gap: 4px; inline-size: 100%; }
+.mp-reading-lists__import-form textarea { resize: vertical; }
+.mp-reading-lists__copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-block-end: 8px; }
+
 .mp-reading-lists__nav a[aria-current='page'] { font-weight: 600; }

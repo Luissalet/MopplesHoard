@@ -19,11 +19,12 @@ class Entry(ReferenceQuery):
 
 
 class ReadingList(BaseModel):
-    action: Literal["list", "get", "create", "add", "remove", "delete"] = "list"
+    action: Literal["list", "get", "create", "add", "import", "remove", "delete"] = "list"
     id: str = ""
     name: str = ""
     entry: Entry | None = None
     entry_id: str = ""
+    entries: list[Entry] | None = None
 
 
 class SendReadingList(BaseModel):
@@ -52,7 +53,7 @@ def _entry(entry):
     return {"id": _digest([ref, scope]), **ref, "scope": scope, "title": entry["title"] or ref["uri"]}
 
 
-def reading_lists(store, *, action="list", id="", name="", entry=None, entry_id=""):
+def reading_lists(store, *, action="list", id="", name="", entry=None, entry_id="", entries=None):
     if action == "list":
         with store._transaction() as conn:
             return {"lists": [_summary(row) for row in conn.execute("""
@@ -60,10 +61,14 @@ def reading_lists(store, *, action="list", id="", name="", entry=None, entry_id=
                 WHERE uri GLOB ? ORDER BY name COLLATE NOCASE, uri
             """, (PREFIX + "*",))]}
 
-    new_entry = _entry(entry) if action == "add" and entry is not None else None
-    if action == "add" and new_entry is None:
-        raise ValueError("An entry is needed to add a reference")
-    create = action == "create" or (action == "add" and not id)
+    incoming = []
+    if action == "add":
+        if entry is None:
+            raise ValueError("An entry is needed to add a reference")
+        incoming = [_entry(entry)]
+    elif action == "import":
+        incoming = [_entry(reference) for reference in entries or []]
+    create = action == "create" or (action in ("add", "import") and not id)
     if create:
         name = string(name.strip(), "name")
         id = _digest(name)
@@ -87,11 +92,11 @@ def reading_lists(store, *, action="list", id="", name="", entry=None, entry_id=
             return {"deleted": True}
 
         items = {item["id"]: item for item in loads(row["items"])}
-        if action == "add":
-            items[new_entry["id"]] = new_entry
+        for reference in incoming:
+            items[reference["id"]] = reference
         if action == "remove":
             items.pop(entry_id, None)
         entries = list(items.values())
-        if action in ("add", "remove"):
+        if action in ("add", "import", "remove"):
             conn.execute("UPDATE shelves SET items = ?, recorded_from = ? WHERE uri = ?", (dump(entries), now, uri))
         return {"list": {**_summary(row), "count": len(entries), "entries": entries}}

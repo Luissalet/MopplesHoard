@@ -52,8 +52,10 @@ export function ReadingLists() {
       if (result.deleted) setParams({});
       else if (result.list && result.list.id !== id) setParams({list: result.list.id});
       else setReload(value => value + 1);
+      return Boolean(result.list);
     } catch {
       setError(t('The reading list could not be updated.'));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -75,6 +77,7 @@ export function ReadingLists() {
         <label>{t('List name')} <input name="name" required /></label>
         <Button type="submit" size="sm" label={t('Create reading list')} loading={saving} />
       </form>
+      {(!id || list?.id === id) && <ReferenceImport key={id} list={id ? list : null} saving={saving} change={change} />}
       {loading && <p role="status">{t('Loading reading lists…')}</p>}
       {error && <p role="alert">{error} <button type="button" onClick={() => setReload(value => value + 1)}>{t('Retry')}</button></p>}
       {!!lists.length && <nav aria-label={t('Reading lists')} className="mp-reading-lists__nav">
@@ -87,6 +90,7 @@ export function ReadingLists() {
       {!loading && !error && !list && id && <p role="status">{t('Reading list not found.')}</p>}
       {!loading && list && list.id === id && <section data-testid="reading-list-detail">
         <h2>{list.name}</h2>
+        {!!list.entries.length && <ReferenceCopy list={list} />}
         {!!list.entries.length && <ProjectReference key={list.entries.map(entry => entry.id).join('-')} listId={list.id} />}
         {!list.entries.length && <p className="fs-muted">{t('This list has no sources yet.')}</p>}
         <ul className="mp-list">
@@ -108,4 +112,73 @@ export function ReadingLists() {
       </section>}
     </section>
   );
+}
+
+function ReferenceImport({ list, saving, change }: {
+  list: ReadingList | null;
+  saving: boolean;
+  change: (fields: Record<string, unknown>) => Promise<boolean>;
+}) {
+  const [error, setError] = useState('');
+  const [imported, setImported] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    setError('');
+    setImported(false);
+    let entries;
+    let bundleName;
+    try {
+      const bundle = JSON.parse(String(values.get('bundle')));
+      entries = Array.isArray(bundle) ? bundle : bundle?.entries;
+      bundleName = typeof bundle?.name === 'string' ? bundle.name : '';
+      if (!Array.isArray(entries)) throw new Error();
+    } catch {
+      setError(t('Paste a list of references in JSON format.'));
+      return;
+    }
+    const name = String(values.get('name') ?? '').trim() || bundleName;
+    if (!list && !name.trim()) {
+      setError(t('Enter a name for the imported list.'));
+      return;
+    }
+    if (await change({action: 'import', id: list?.id, name, entries})) {
+      form.reset();
+      setImported(true);
+    }
+  }
+
+  return <details className="mp-reading-lists__import">
+    <summary>{t('Import references')}</summary>
+    <form className="mp-reading-lists__import-form" onSubmit={submit}>
+      {list
+        ? <p>{t('Add references to {name}', {name: list.name})}</p>
+        : <label>{t('List name (optional if included in the references)')} <input name="name" /></label>}
+      <label>{t('References in JSON format')} <textarea name="bundle" rows={4} required /></label>
+      <Button type="submit" size="sm" label={t('Import')} loading={saving} />
+      {error && <p role="alert">{error}</p>}
+      {imported && <p role="status">{t('References imported.')}</p>}
+    </form>
+  </details>;
+}
+
+function ReferenceCopy({ list }: { list: ReadingList }) {
+  const [feedback, setFeedback] = useState('');
+
+  async function copy() {
+    try {
+      const entries = list.entries.map(({uri, title, locator, revision, scope}) => ({uri, title, locator, revision, scope}));
+      await navigator.clipboard.writeText(JSON.stringify({name: list.name, entries}, null, 2));
+      setFeedback(t('References copied.'));
+    } catch {
+      setFeedback(t('The references could not be copied.'));
+    }
+  }
+
+  return <div className="mp-reading-lists__copy">
+    <Button size="sm" variant="ghost" label={t('Copy references')} onClick={() => void copy()} />
+    {feedback && <span role="status">{feedback}</span>}
+  </div>;
 }

@@ -72,3 +72,19 @@ def test_preview_reads_exact_passage_only_and_keeps_scope(tmp_path):
         absent = client.post(path, json={"uri": uri, "locator": "page:5", "scope": WORK}).json()["item"]
         assert absent["missing_locator"] and not absent["excerpt"]
         assert client.post(path, json={"uri": uri, "scope": {"sphere": "personal"}}).json() == {"item": None}
+
+
+def test_import_reading_list_merges_references_and_keeps_scope(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        path = "/api/store/reading_lists"
+        personal = {**SOURCE, "scope": {"sphere": "personal"}, "title": "Synthetic beacons"}
+        imported = client.post(path, json={
+            "action": "import", "name": "Coast", "entries": [SOURCE, personal],
+        }).raise_for_status().json()["list"]
+        result = client.post(path, json={
+            "action": "import", "id": imported["id"], "entries": [personal],
+        }).raise_for_status().json()["list"]
+        assert result == imported
+        assert [(entry["scope"]["sphere"], entry["locator"], entry["revision"]) for entry in result["entries"]] == [
+            ("work", "page:3", "r1"), ("personal", "page:3", "r1"),
+        ]
