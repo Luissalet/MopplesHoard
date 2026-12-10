@@ -105,3 +105,10 @@
 .mp-capture[open] { border-block-end: 1px solid var(--hoard-border); padding-bottom: 8px; }
 .mp-capture > summary { cursor: pointer; min-block-size: 32px; width: fit-content; }
 .mp-capture__text { grid-column: 1 / -1; }
+
+.mp-library-tools { display: grid; gap: 4px; }
+.mp-saved-searches > summary { cursor: pointer; min-block-size: 32px; width: fit-content; }
+.mp-saved-searches .mp-filters { margin-block: 8px; }
+.mp-saved-searches__list { list-style: none; margin: 0; padding: 0; }
+.mp-saved-searches__list li { display: flex; align-items: center; gap: 12px; }
+.mp-saved-searches__list a { color: var(--hoard-accent); overflow-wrap: anywhere; }

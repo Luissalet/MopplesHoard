@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import IdempotencyConflict, Store, SubstringIndexNotReady, open_store
 
 from . import _project_references
+from ._saved_searches import SavedSearch, saved_searches
 from ._revision_contract import DerivativeFields, ProcedureExampleFields, ProcedureSearchFields, RefStatusFields, RevisionLinkFields
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -369,6 +370,11 @@ def facts_query(entity_uri: str, store: StoreDependency, sphere: Sphere = "perso
 @router.post("/add_document")
 def add_document(payload: DocumentWrite, store: StoreDependency, key: IdempotencyKey = None):
     return _call(store.add_document, payload, key)
+
+
+@router.post("/saved_searches")
+def search_shelves(payload: SavedSearch, store: StoreDependency):
+    return _call(lambda **fields: saved_searches(store, **fields), payload)
 
 
 @router.post("/recall")

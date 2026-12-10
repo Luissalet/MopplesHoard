@@ -1,6 +1,13 @@
 /* eslint-disable */
 /** Spanish. Keys are the English source strings used in the UI. */
 export const es: Record<string, string> = {
+  'Saved searches': 'Búsquedas guardadas',
+  'Save search': 'Guardar búsqueda',
+  'Search saved.': 'Búsqueda guardada.',
+  'Updating saved searches…': 'Actualizando búsquedas guardadas…',
+  'Saved searches could not be updated.': 'No se han podido actualizar las búsquedas guardadas.',
+  'No saved searches yet.': 'Aún no hay búsquedas guardadas.',
+  'Remove {name}': 'Quitar {name}',
   'Save reference in a project': 'Guardar referencia en un proyecto',
   'The project list could not be loaded.': 'No se ha podido cargar la lista de proyectos.',
   'The reference could not be saved in the project.': 'No se ha podido guardar la referencia en el proyecto.',

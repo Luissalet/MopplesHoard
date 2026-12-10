@@ -23,3 +23,7 @@ La ficha muestra y permite registrar estas relaciones. Los enlaces conservan la 
 ## Guardar una referencia en un proyecto
 
 `mopple_reference_projects` y `GET /api/store/reference_projects` muestran los proyectos activos que Atlas ofrece a Mopple. `mopple_send_reference` y `POST /api/store/send_reference` guardan la dirección, el título y el localizador de un elemento en el proyecto elegido. El destino devuelve la referencia guardada y la dirección que abre el proyecto. El archivo o documento de origen sigue en su aplicación.
+
+## Búsquedas guardadas
+
+`mopple_saved_searches` y `POST /api/store/saved_searches` permiten listar (`list`), guardar (`save` con `name` y `search`) y quitar (`remove` con `id`) consultas de la Biblioteca. `search` conserva los argumentos de recall y puede reutilizarse con `mopple_recall`. El mismo nombre y los mismos argumentos conservan la misma entrada. La Biblioteca guarda los parámetros de la búsqueda actual en su dirección.

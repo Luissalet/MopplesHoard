@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { ALL_SCOPES, ScopeSelect, scopeLabel, scopeRequest } from './ScopeSelect';
 import { Button, EmptyState, Skeleton } from '../components';
 import {
@@ -11,6 +11,7 @@ import {
   parseMetaFilter,
   parsePrefixes,
   recall,
+  recallBody,
   PREFIX_MATCHES,
   SubstringIndexNotReady,
   WITH_TITLE_MATCHES,
@@ -29,6 +30,8 @@ import { readableLocator } from '../lib/locator';
 import { FamilyLink, useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, parseStamp, relativeTime } from '../lib/time';
 import './item.css';
+import { metadataInput, searchFromParams, searchParams } from '../lib/librarySearch';
+import { SavedSearches } from './SavedSearches';
 import { CaptureNote } from './CaptureNote';
 import { t, tn } from '../i18n';
 import './library.css';
@@ -198,11 +201,12 @@ export function HitDate({ hit }: { hit: RecallHit }) {
 
 function Hit({ hit, passages }: { hit: RecallHit; passages: boolean }) {
   const locator = readableLocator(hit.locator);
+  const location = useLocation();
   const why = whyText(hit.why);
   return (
     <li className="mp-hit hoard-card" data-testid="library-hit" data-granularity={passages ? 'passage' : 'document'}>
       <div className="mp-hit__head">
-        <Link to={itemHref(hit.uri, hit.scope, hit.locator)} className="mp-hit__title" data-testid="library-hit-link">
+        <Link to={itemHref(hit.uri, hit.scope, hit.locator)} state={{ library: location.pathname + location.search }} className="mp-hit__title" data-testid="library-hit-link">
           {hit.title}
         </Link>
         <span className="fs-chip">{t(hit.kind)}</span>
@@ -381,6 +385,9 @@ function SubstringPanel({
  * runs the search when it is ready. Backed by `POST /api/store/recall`.
  */
 export function LibraryScreen() {
+  const [params, setParams] = useSearchParams();
+  const address = params.toString();
+  const submitted = useRef<string | null>(null);
   const linksRef = useFamilyLinks({ describe: false });
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('');
@@ -446,6 +453,53 @@ export function LibraryScreen() {
       if (ticket === latest.current) setBusy(false);
     }
   }
+
+
+  function search(q: RecallQuery) {
+    const next = searchParams(recallBody(q));
+    if (next.toString() !== address) {
+      submitted.current = next.toString();
+      queueMicrotask(() => setParams(next));
+    }
+    void run(q);
+  }
+
+  useEffect(() => {
+    if (submitted.current === address) {
+      submitted.current = null;
+      return;
+    }
+    const restored = searchFromParams(new URLSearchParams(address), PAGE_SIZE);
+    setQuery(restored?.query ?? '');
+    setKind(restored?.kinds[0] ?? '');
+    setApp(restored?.sourceApp ?? '');
+    setAsOf(restored?.asOf ?? '');
+    setScope(restored?.scope ? {
+      sphere: restored.scope.sphere, project: restored.scope.project ?? '', world: restored.scope.world ?? '',
+    } : ALL_SCOPES);
+    setMatch(restored?.match ?? 'any');
+    setGranularity(restored?.granularity ?? 'document');
+    setOrder(restored?.order ?? 'relevance');
+    setOrderBy(restored?.orderBy ?? 'valid_from');
+    setPerDocument(restored?.perDocument ?? 2);
+    setPrefix(restored?.prefix ?? false);
+    setWithTitle(restored?.withTitle ?? false);
+    setMetaText(metadataInput(restored?.meta));
+    setLocatorIn(restored?.locatorPrefix?.join(', ') ?? '');
+    setLocatorOut(restored?.locatorPrefixNot?.join(', ') ?? '');
+    if (restored) {
+      void run(restored);
+    } else {
+      latest.current += 1;
+      setAsked(null);
+      setResult(null);
+      setWaiting(null);
+      setError('');
+      setBusy(false);
+    }
+    // A visited address submits its own form snapshot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address]);
 
   // "Inside words" chosen: say whether its index is there, without blocking anything.
   useEffect(() => {
@@ -530,7 +584,7 @@ export function LibraryScreen() {
     event.preventDefault();
     if (!query.trim()) return;
     const q = fromForm();
-    if (q) void run(q);
+    if (q) search(q);
   }
 
   /** A view option changed after a search: ask again from the first page. */
@@ -538,13 +592,13 @@ export function LibraryScreen() {
     if (!asked) return;
     const next = { ...asked, ...patch, offset: 0 };
     if (next.granularity !== 'passage') next.perDocument = undefined;
-    void run(next);
+    search(next);
   }
 
   function page(step: 1 | -1) {
     if (!asked || !result) return;
     focusSummary.current = true;
-    void run({ ...asked, offset: Math.max(0, result.offset + step * PAGE_SIZE) });
+    search({ ...asked, offset: Math.max(0, result.offset + step * (asked.limit ?? PAGE_SIZE)) });
   }
 
   useEffect(() => {
@@ -589,7 +643,7 @@ export function LibraryScreen() {
       <header className="mp-screen__head">
         <h1 className="hoard-display">{t('Library')}</h1>
       </header>
-      <CaptureNote />
+      <div className="mp-library-tools"><CaptureNote /><SavedSearches current={result ? asked : null} /></div>
       <form className="mp-filters" onSubmit={submit} role="search">
         <label className="mp-filters__query">
           <span className="mp-sr">{t('Search')}</span>

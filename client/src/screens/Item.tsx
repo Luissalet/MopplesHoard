@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Copy, ExternalLink, Link2 } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { ALL_SCOPES, ScopeSelect, scopeLabel, scopeRequest, type ScopeFields } from './ScopeSelect';
 import { Button, EmptyState, Skeleton } from '../components';
 import {
@@ -155,6 +155,7 @@ function ScopePicker({ initial, onPick }: { initial: ScopeFields; onPick: (value
  * memory holds has this address, so the family can open here what its own app cannot.
  */
 export function ItemScreen() {
+  const returnToLibrary = useLocation().state?.library ?? '/library';
   const [params, setParams] = useSearchParams();
   const uri = params.get('uri') ?? '';
   const locator = params.get('locator') ?? '';
@@ -258,7 +259,7 @@ export function ItemScreen() {
         />
         {uri && <code className="mp-item__uri" data-testid="item-uri">{uri}</code>}
         {uri && picker}
-        <Link to="/library">{t('Back to Library')}</Link>
+        <Link to={returnToLibrary}>{t('Back to Library')}</Link>
       </section>
     );
   }
@@ -271,7 +272,7 @@ export function ItemScreen() {
       <header className="mp-item__head" tabIndex={-1} ref={headerRef}>
         <p className="mp-sr" role="status">{t('Opened from the family: {title}', { title: card.title })}</p>
         <p className="mp-item__crumbs fs-muted">
-          <Link to="/library">{t('Library')}</Link> / <Link to="/recent">{t('News')}</Link>
+          <Link to={returnToLibrary}>{t('Library')}</Link> / <Link to="/recent">{t('News')}</Link>
         </p>
         <h1 className="hoard-display" data-testid="item-title">{card.title}</h1>
         <p className="mp-item__chips">

@@ -10,6 +10,7 @@ from inspect import iscoroutinefunction
 
 from starlette.concurrency import run_in_threadpool
 
+from ..store._saved_searches import SavedSearch
 from . import _brain as brain
 from . import _operations as op
 from . import _refresh as refresh
@@ -21,6 +22,8 @@ __all__ = ["install_agent_routes"]
 TOOLS = (
     ("mopple_recall", "Search knowledge and citations; pages, facets, dates / Buscar conocimiento y citas; páginas, facetas, fechas", a.Recall,
      op.recall),
+    ("mopple_saved_searches", "Save and reuse library searches / Guardar y reutilizar búsquedas de la biblioteca",
+     SavedSearch, op.search_shelves),
     ("mopple_scopes", "List spheres and projects with visible items / Listar esferas y proyectos con elementos visibles",
      a.Arguments, op.scopes),
     ("mopple_recent", "What was recorded last, by day, app or kind / Lo último registrado, por día, app o tipo",

@@ -7,6 +7,7 @@ from urllib.parse import unquote
 
 from mopple_hoard import embed
 from ..store import _project_references
+from ..store._saved_searches import saved_searches
 
 
 class Unavailable(RuntimeError):
@@ -76,6 +77,10 @@ def unavailable(reason: str):
 
 def _scope(args):
     return args.scope.model_dump() if args.scope is not None else None
+
+
+def search_shelves(context, args):
+    return {"ok": True, **saved_searches(context.store, **args.model_dump())}
 
 
 def recall(context, args):
