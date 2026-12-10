@@ -26,6 +26,7 @@ import {
   type SubstringIndex,
   type Terms,
 } from '../adapters/mopple';
+import { familyAddressHref } from '../lib/familyAddress';
 import { readableLocator } from '../lib/locator';
 import { FamilyLink, useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, parseStamp, relativeTime } from '../lib/time';
@@ -395,9 +396,11 @@ function SubstringPanel({
 export function LibraryScreen() {
   const [params, setParams] = useSearchParams();
   const address = params.toString();
+  const location = useLocation();
   const submitted = useRef<string | null>(null);
   const linksRef = useFamilyLinks({ describe: false });
   const [query, setQuery] = useState('');
+  const directHref = familyAddressHref(query);
   const [kind, setKind] = useState('');
   const [scope, setScope] = useState(ALL_SCOPES);
   const [app, setApp] = useState('');
@@ -659,6 +662,8 @@ export function LibraryScreen() {
           <span className="mp-sr">{t('Search')}</span>
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search notes, documents and facts')} data-testid="library-query" />
         </label>
+        {directHref && <Link className="fs-btn mp-library-open-address" to={directHref}
+          state={{library: location.pathname + location.search}}>{t('Open address')}</Link>}
         <button type="button" className="fs-btn mp-library-filter-toggle" aria-expanded={mobileFilters}
           aria-controls={`${filterId} ${viewId}`} onClick={() => setMobileFilters(!mobileFilters)}
           data-testid="library-filters-toggle">

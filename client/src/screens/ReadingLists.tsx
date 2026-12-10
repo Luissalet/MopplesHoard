@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { itemHref } from '../adapters/mopple';
 import { listHref, listRequest, type ListSummary, type ReadingList } from '../adapters/readingLists';
 import { Button, EmptyState } from '../components';
@@ -17,6 +17,7 @@ function revisionLabel(value: string) {
 
 export function ReadingLists() {
   const [params, setParams] = useSearchParams();
+  const returnToLibrary = useLocation().state?.library ?? '/library';
   const id = params.get('list') ?? '';
   const [lists, setLists] = useState<ListSummary[]>([]);
   const [list, setList] = useState<ReadingList | null>(null);
@@ -71,7 +72,7 @@ export function ReadingLists() {
     <section className="mp-screen mp-reading-lists" data-testid="reading-lists">
       <header className="mp-screen__head">
         <h1 className="hoard-display">{t('Reading lists')}</h1>
-        <Link to="/library">{t('Library')}</Link>
+        <Link to={returnToLibrary}>{t('Library')}</Link>
       </header>
       <form className="mp-filters" onSubmit={create}>
         <label>{t('List name')} <input name="name" required /></label>

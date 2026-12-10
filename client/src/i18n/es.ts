@@ -31,6 +31,7 @@ export const es: Record<string, string> = {
   'Copy references': 'Copiar referencias',
   'References copied.': 'Referencias copiadas.',
   'The references could not be copied.': 'No se han podido copiar las referencias.',
+  'Open address': 'Abrir dirección',
   'Reading lists': 'Listas de lectura',
   'Reading list': 'Lista de lectura',
   'Reading lists could not be loaded.': 'No se han podido cargar las listas de lectura.',

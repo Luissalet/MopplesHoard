@@ -92,11 +92,12 @@
 
 .mp-library-fields { display: contents; }
 .mp-filters .mp-library-filter-toggle { display: none; }
+.mp-library-open-address { align-self: end; }
 
 @media (max-width: 760px) {
   .mp-filters .mp-library-filter-toggle { display: inline-flex; order: -1; min-block-size: 44px; }
   [data-testid='library'] .mp-filters__query { order: -3; flex-basis: 100%; }
-  [data-testid='library'] [data-testid='library-submit'] { order: -2; min-block-size: 44px; }
+  [data-testid='library'] :is([data-testid='library-submit'], .mp-library-open-address) { order: -2; min-block-size: 44px; }
   [data-testid='library'] .mp-filters__query input { min-block-size: 44px; font-size: 1rem; }
   [data-testid='library']:not([data-mobile-filters]) :is(.mp-library-fields, .mp-library-advanced, .mp-library-options) { display: none; }
   .mp-library-fields > label { flex: 1 1 140px; min-inline-size: 0; }

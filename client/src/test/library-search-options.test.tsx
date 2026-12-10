@@ -2,6 +2,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { INDEX_POLL_MS, LibraryScreen, STALE_DAYS, freshnessOf } from '../screens/Library';
 import { parseMetaFilter, parsePrefixes, recallBody, recallFrom, type RecallQuery } from '../adapters/mopple';
+import { familyAddressHref } from '../lib/familyAddress';
 import { setLang } from '../i18n';
 import { mockFetch, mount, settle, setInput, type Mounted } from './render';
 
@@ -44,6 +45,15 @@ async function searchFor(text: string) {
 }
 
 const base: RecallQuery = { query: 'x', scope: { sphere: 'personal', project: null, world: null }, kinds: [], sourceApp: '', asOf: '' };
+
+it('opens pasted family addresses at their exact passage or reading list', () => {
+  const passage = new URL(familyAddressHref(' hoard://writer/document/d1#page%3A3 ')!, 'https://example.test');
+  expect(passage.pathname).toBe('/item');
+  expect(passage.searchParams.get('uri')).toBe('hoard://writer/document/d1');
+  expect(passage.searchParams.get('locator')).toBe('page:3');
+  expect(familyAddressHref('hoard://mopple/reading-list/list-one')).toBe('/reading-lists?list=list-one');
+  expect(familyAddressHref('search for hoard://writer/document/d1')).toBeNull();
+});
 
 describe('recall body for the search options', () => {
   it('sends prefix and with_title only where the store takes them', () => {
