@@ -41,6 +41,6 @@ export function searchFromParams(params: URLSearchParams, pageSize: number): Rec
 export function metadataInput(meta: RecallQuery['meta']): string {
   return Object.entries(meta ?? {}).map(([key, value]) => {
     const values = Array.isArray(value) ? value : [value];
-    return `${key}=${values.map(value => JSON.stringify(value)).join('|')}`;
+    return `${key}=${values.map(value => typeof value === 'string' ? '"' + value + '"' : String(value)).join('|')}`;
   }).join('; ');
 }

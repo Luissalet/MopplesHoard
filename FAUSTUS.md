@@ -32,4 +32,6 @@ La ficha muestra y permite registrar estas relaciones. Los enlaces conservan la 
 
 Una ficha o un pasaje puede convertirse en una nota editable desde «Guardar como nota». Su campo `source` contiene `kind: "citation"`, `uri`, `locator`, `revision` y `scope` de la fuente. `mopple_remember` y `POST /api/store/put_item` aceptan la misma forma para notas enviadas desde otras aplicaciones. La ficha de la nota enlaza a la cita en la memoria y al destino nativo cuando existe.
 
+## Recuento de documentos
+
 En búsquedas paginadas de documentos, `mopple_recall` y `POST /api/store/recall` devuelven `total_text` y `total_similar` como parte del total. El segundo grupo contiene las incorporaciones por significado o relación sin coincidencia textual.
