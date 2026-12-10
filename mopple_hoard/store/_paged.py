@@ -500,7 +500,7 @@ def search_documents(conn, query, scope, kinds, valid, limit, offset, source_app
     terms = text.terms()
     if not query.strip() or kinds == ():
         return _answer([], 0, offset, match, order, "text",
-                       "available" if query_vector is not None else status, 0, terms=terms)
+                       "available" if query_vector is not None else status, 0, terms=terms, total_text=0, total_similar=0)
     where, params = _filters(scope, kinds, valid, source_app)
     where, params = _with_meta(where, params, options.meta)
     lk = _Lookup(conn, text, where, params, options)
@@ -555,7 +555,8 @@ def search_documents(conn, query, scope, kinds, valid, limit, offset, source_app
                          lk.snippet_expr, rows, trust, weights, mode, status, query_vector)
     _document_snippets(lk, hits, page, lexical, lexical_chunks, shown)
     extra_facets = {"facets": _annotate.facet_counts(conn, dict.fromkeys([*matches, *extra], 1), facets)} if facets else {}
-    return _answer(hits, total, offset, match, order, mode, status, pruned, terms=terms, **extra_facets)
+    return _answer(hits, total, offset, match, order, mode, status, pruned, terms=terms,
+                   total_text=len(matches), total_similar=len(extra), **extra_facets)
 
 
 # ---- passages ----------------------------------------------------------------------------------------------------

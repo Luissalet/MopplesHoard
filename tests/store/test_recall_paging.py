@@ -171,6 +171,7 @@ def test_any_keeps_every_text_match_and_adds_hits_by_meaning_or_links(corpus):
             found = _everything(store, query, match="any", **kw)
             uris = {hit["uri"] for hit in found["hits"]}
             assert texted <= uris, (query, name)
+            assert (found['total_text'], found['total_similar']) == (len(texted), len(uris - texted))
             for hit in found["hits"]:
                 if hit["uri"] not in texted:
                     assert {s["signal"] for s in hit["why"]["signals"]} & {"vector", "graph"}

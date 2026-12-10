@@ -867,6 +867,10 @@ export function LibraryScreen() {
               ? rangeText(result.offset, result.hits.length, result.total)
               : tn(result.hits.length, '{n} result', '{n} results')}
             {` · ${passages ? t('passages') : t('documents')}`}
+            {result.totalText !== null && result.totalSimilar !== null && result.totalSimilar > 0
+              && ` · ${t('{text} text matches, {similar} by meaning or relation', {
+                text: result.totalText, similar: result.totalSimilar,
+              })}`}
             {result.mode && ` · ${t('mode')}: ${t(result.mode)}`}
             {result.vectorStatus && ` · ${t('vectors')}: ${t(VECTOR_LABELS[result.vectorStatus] ?? result.vectorStatus)}`}
           </p>

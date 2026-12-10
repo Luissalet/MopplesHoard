@@ -134,6 +134,8 @@ export interface RecallResult {
   /** True when the server answered the paged form (it then reports `total`). */
   paged: boolean;
   total: number | null;
+  totalText: number | null;
+  totalSimilar: number | null;
   hasMore: boolean;
   offset: number;
   /** Paged answers only; null otherwise. */
@@ -208,6 +210,8 @@ export function recallFrom(raw: unknown): RecallResult {
     granularity: r.granularity === 'passage' ? 'passage' : 'document',
     paged: total !== null,
     total,
+    totalText: typeof r.total_text === 'number' ? r.total_text : null,
+    totalSimilar: typeof r.total_similar === 'number' ? r.total_similar : null,
     hasMore: r.has_more === true,
     offset: typeof r.offset === 'number' ? r.offset : 0,
     terms: termsFrom(r.terms),
