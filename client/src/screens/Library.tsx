@@ -220,7 +220,7 @@ function Hit({ hit, passages, preview, onPreview, asOf }: {
       </div>
       {passages ? (
         <>
-          {hit.snippet && <blockquote className="mp-hit__passage" data-testid="library-passage">{hit.snippet}</blockquote>}
+          {!preview && hit.snippet && <blockquote className="mp-hit__passage" data-testid="library-passage">{hit.snippet}</blockquote>}
           <p className="mp-hit__meta fs-muted">
             {locator && (
               <span className="mp-hit__locator" title={hit.locator} data-testid="library-locator">
@@ -235,7 +235,7 @@ function Hit({ hit, passages, preview, onPreview, asOf }: {
         </>
       ) : (
         <>
-          {hit.snippet && <p className="mp-hit__snippet">{hit.snippet}</p>}
+          {!preview && hit.snippet && <p className="mp-hit__snippet">{hit.snippet}</p>}
           <p className="mp-hit__meta fs-muted">
             <FamilyLink uri={hit.uri} locator={hit.locator} scope={hit.scope} testId="library-hit-uri">{`${hit.byApp || appOf(hit.uri)} \u00b7 ${hit.title}`}</FamilyLink>
             {locator && (

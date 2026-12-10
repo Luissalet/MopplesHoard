@@ -122,3 +122,5 @@
 @media (max-width: 760px) {
   .mp-hit > .fs-btn { min-block-size: 40px; }
 }
+
+.mp-library-tools > a { color: var(--hoard-accent); width: fit-content; }

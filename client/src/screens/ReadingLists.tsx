@@ -6,8 +6,14 @@ import { Button, EmptyState } from '../components';
 import { FamilyLink } from '../components/FamilyLinks';
 import { t } from '../i18n';
 import { readableLocator } from '../lib/locator';
+import { absoluteTime } from '../lib/time';
 import { ProjectReference } from './ProjectReference';
 import './reading-lists.css';
+
+function revisionLabel(value: string) {
+  if (value.startsWith('sha256:')) return `${value.slice(0, 19)}…`;
+  return /^\d{4}-\d{2}-\d{2}T/.test(value) ? absoluteTime(value) || value : value;
+}
 
 export function ReadingLists() {
   const [params, setParams] = useSearchParams();
@@ -76,7 +82,7 @@ export function ReadingLists() {
           {option.name} <span className="fs-muted">({option.count})</span>
         </Link>)}
       </nav>}
-      {!loading && !error && !list && !lists.length && <EmptyState
+      {!loading && !error && !list && !lists.length && !id && <EmptyState
         title={t('No reading lists yet.')} body={t('Create a list or add a source from its item page.')} />}
       {!loading && !error && !list && id && <p role="status">{t('Reading list not found.')}</p>}
       {!loading && list && list.id === id && <section data-testid="reading-list-detail">
@@ -85,9 +91,12 @@ export function ReadingLists() {
         {!list.entries.length && <p className="fs-muted">{t('This list has no sources yet.')}</p>}
         <ul className="mp-list">
           {list.entries.map(entry => <li className="mp-reading-lists__entry" key={entry.id}>
-            <Link to={itemHref(entry.uri, entry.scope, entry.locator, entry.revision ?? undefined)}>{entry.title}</Link>
+            <Link to={itemHref(entry.uri, entry.scope, entry.locator, entry.revision ?? undefined)}
+              state={{readingList: listHref(id), readingListName: list.name}}>{entry.title}</Link>
             {entry.locator && <span className="fs-muted">{readableLocator(entry.locator)}</span>}
-            {entry.revision && <span className="fs-muted mp-reading-lists__revision">{t('Revision {revision}', {revision: entry.revision})}</span>}
+            {entry.revision && <span className="fs-muted mp-reading-lists__revision" title={entry.revision}>
+              {t('Revision {revision}', {revision: revisionLabel(entry.revision)})}
+            </span>}
             <FamilyLink uri={entry.uri} scope={entry.scope} locator={entry.locator}>{t('Open in its app')}</FamilyLink>
             <Button size="sm" variant="ghost" label={t('Remove')} disabled={saving}
               aria-label={t('Remove {name}', {name: entry.title})}

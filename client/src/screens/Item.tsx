@@ -157,7 +157,8 @@ function ScopePicker({ initial, onPick }: { initial: ScopeFields; onPick: (value
  * memory holds has this address, so the family can open here what its own app cannot.
  */
 export function ItemScreen() {
-  const returnToLibrary = useLocation().state?.library ?? '/library';
+  const origin = useLocation().state;
+  const returnToLibrary = origin?.library ?? '/library';
   const [params, setParams] = useSearchParams();
   const uri = params.get('uri') ?? '';
   const locator = params.get('locator') ?? '';
@@ -296,6 +297,7 @@ export function ItemScreen() {
         <p className="mp-sr" role="status">{t('Opened from the family: {title}', { title: card.title })}</p>
         <p className="mp-item__crumbs fs-muted">
           <Link to={returnToLibrary}>{t('Library')}</Link> / <Link to="/recent">{t('News')}</Link>
+          {origin?.readingList && <> / <Link to={origin.readingList}>{origin.readingListName || t('Reading list')}</Link></>}
         </p>
         <h1 className="hoard-display" data-testid="item-title">{card.title}</h1>
         <p className="mp-item__chips">
