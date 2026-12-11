@@ -88,3 +88,57 @@ def test_import_reading_list_merges_references_and_keeps_scope(tmp_path):
         assert [(entry["scope"]["sphere"], entry["locator"], entry["revision"]) for entry in result["entries"]] == [
             ("work", "page:3", "r1"), ("personal", "page:3", "r1"),
         ]
+
+
+def test_evidence_keeps_exact_passages_and_never_falls_back(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        path = "/api/store/reading_lists"
+        assert client.post(path, json={"action": "evidence", "id": "missing"}).status_code == 422
+        uri = SOURCE["uri"]
+        quote = "  " + "Beacon\n" * 400
+        document = {"uri": uri, "title": "Synthetic beacons", "origin": "demo", "scope": WORK,
+                    "chunks": [{"locator": loc, "text": quote} for loc in ("page:1", "page:3")]}
+        client.post("/api/store/add_document", json=document).raise_for_status()
+        revision = client.post("/api/store/preview", json={"uri": uri, "scope": WORK}).json()["item"]["revision"]
+        entry = {**SOURCE, "revision": revision}
+        entries = [entry, {**entry, "locator": "page:1"}, SOURCE, {**entry, "scope": None},
+                   {**entry, "scope": {**WORK, "world": "other"}}, {**entry, "locator": "page:5"},
+                   {**entry, "locator": None}]
+        saved = client.post(path, json={"action": "import", "name": "Coast", "entries": entries}).json()["list"]
+        request = {"action": "evidence", "id": saved["id"]}
+        result = client.post(path, json=request).raise_for_status().json()
+        assert client.post(path, json=request).json() == result
+        assert [s["reason"] for s in result["skipped"]] == [
+            "revision", "unavailable", "unavailable", "locator", "select_passage",
+        ]
+        pack = result["pack"]
+        assert pack["ref"] == saved["uri"] and pack["title"] == "Coast"
+        source, = pack["sources"]
+        assert source["uri"] == uri and source["revision"] == revision and source["title"] == document["title"]
+        assert [claim["id"] for claim in pack["claims"]] == [e["id"] for e in saved["entries"][:2]]
+        assert [claim["locator"] for claim in pack["claims"]] == ["page:3", "page:1"]
+        for claim in pack["claims"]:
+            assert claim["sourceId"] == source["id"] and claim["kind"] == "attribution" and claim["quote"] == quote
+
+        client.post("/api/store/silence", json={"uri": uri, "scope": WORK}).raise_for_status()
+        hidden = client.post(path, json=request).json()
+        assert not hidden["pack"]["sources"] and not hidden["pack"]["claims"]
+        assert all(s["reason"] == "unavailable" for s in hidden["skipped"])
+
+
+def test_evidence_excludes_oversized_and_empty_quotes_without_truncation(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        path = "/api/store/reading_lists"
+        uri = SOURCE["uri"]
+        quote = "🌊" * 25_000
+        chunks = {"a": quote, "b": quote + " ", "c": "  ", "x" * 2001: "Long locator"}
+        client.post("/api/store/add_document", json={
+            "uri": uri, "title": "Coast", "origin": "demo",
+            "chunks": [{"locator": loc, "text": text} for loc, text in chunks.items()],
+        }).raise_for_status()
+        saved = client.post(path, json={
+            "action": "import", "name": "Coast", "entries": [{"uri": uri, "locator": loc} for loc in chunks],
+        }).json()["list"]
+        result = client.post(path, json={"action": "evidence", "id": saved["id"]}).json()
+        assert [c["quote"] for c in result["pack"]["claims"]] == [quote]
+        assert [s["reason"] for s in result["skipped"]] == ["too_long", "empty", "locator_too_long"]

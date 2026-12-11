@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { itemHref } from '../adapters/mopple';
 import { listHref, listRequest, type ListSummary, type ReadingList } from '../adapters/readingLists';
 import { Button, EmptyState } from '../components';
 import { FamilyLink } from '../components/FamilyLinks';
-import { t } from '../i18n';
+import { t, tn } from '../i18n';
 import { readableLocator } from '../lib/locator';
 import { absoluteTime } from '../lib/time';
 import { ProjectReference } from './ProjectReference';
@@ -91,7 +91,7 @@ export function ReadingLists() {
       {!loading && !error && !list && id && <p role="status">{t('Reading list not found.')}</p>}
       {!loading && list && list.id === id && <section data-testid="reading-list-detail">
         <h2>{list.name}</h2>
-        {!!list.entries.length && <ReferenceCopy list={list} />}
+        {!!list.entries.length && <ReferenceCopy key={list.id} list={list} />}
         {!!list.entries.length && <ProjectReference key={list.entries.map(entry => entry.id).join('-')} listId={list.id} />}
         {!list.entries.length && <p className="fs-muted">{t('This list has no sources yet.')}</p>}
         <ul className="mp-list">
@@ -165,10 +165,67 @@ function ReferenceImport({ list, saving, change }: {
   </details>;
 }
 
+interface Skipped {id: string; title: string; reason: string}
+
+function omission(reason: string) {
+  switch (reason) {
+    case 'revision': return t('The saved revision is unavailable.');
+    case 'locator': return t('The saved passage was not found.');
+    case 'select_passage': return t('Add a specific passage from this document.');
+    case 'empty': return t('There is no text to quote.');
+    case 'too_long': return t('The passage is too long to quote in full.');
+    case 'locator_too_long': return t('The locator is too long.');
+    case 'uri_too_long': return t('The address is too long.');
+    case 'pack_limit': return t('Split the list to fit more passages.');
+    default: return t('The source is unavailable in this scope.');
+  }
+}
+
 function ReferenceCopy({ list }: { list: ReadingList }) {
   const [feedback, setFeedback] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [skipped, setSkipped] = useState<Skipped[]>([]);
+  const [manual, setManual] = useState('');
+  const entries = new Map(list.entries.map(entry => [entry.id, entry]));
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function copyEvidence() {
+    setFeedback('');
+    setManual('');
+    setSkipped([]);
+    setBusy(true);
+    const abort = new AbortController();
+    pending.current = abort;
+    try {
+      const result = await listRequest<{pack: {claims: unknown[]}; skipped: Skipped[]}>(
+        {action: 'evidence', id: list.id}, abort.signal,
+      );
+      if (abort.signal.aborted) return;
+      setSkipped(result.skipped);
+      const count = result.pack.claims.length;
+      if (!count) {
+        setFeedback(t('No passages could be copied.'));
+        return;
+      }
+      const text = JSON.stringify(result.pack, null, 2);
+      try {
+        await navigator.clipboard.writeText(text);
+        setFeedback(tn(count, 'Copied one passage for Writer.', 'Copied {n} passages for Writer.'));
+      } catch {
+        setManual(text);
+        setFeedback(t('Select and copy the evidence pack below.'));
+      }
+    } catch {
+      setFeedback(t('The evidence pack could not be prepared.'));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function copy() {
+    setManual('');
+    setSkipped([]);
     try {
       const entries = list.entries.map(({uri, title, locator, revision, scope}) => ({uri, title, locator, revision, scope}));
       await navigator.clipboard.writeText(JSON.stringify({name: list.name, entries}, null, 2));
@@ -179,7 +236,21 @@ function ReferenceCopy({ list }: { list: ReadingList }) {
   }
 
   return <div className="mp-reading-lists__copy">
-    <Button size="sm" variant="ghost" label={t('Copy references')} onClick={() => void copy()} />
+    <Button size="sm" variant="ghost" label={t('Copy references')} disabled={busy} onClick={() => void copy()} />
+    <Button size="sm" label={t('Copy passages for Writer')} loading={busy} onClick={() => void copyEvidence()} />
     {feedback && <span role="status">{feedback}</span>}
+    {manual && <textarea readOnly value={manual} aria-label={t('Evidence pack')} rows={4} onFocus={e => e.target.select()} />}
+    {!!skipped.length && <details className="mp-reading-lists__omitted">
+      <summary>{tn(skipped.length, 'One reference omitted', '{n} references omitted')}</summary>
+      <ul>{skipped.map(({id, title, reason}) => {
+        const entry = entries.get(id);
+        return <li key={id}>
+          {entry ? <Link to={itemHref(entry.uri, entry.scope, entry.locator, entry.revision ?? undefined)}
+            state={{readingList: listHref(list.id), readingListName: list.name}}>
+            {title}{entry.locator && ' · ' + readableLocator(entry.locator)}
+          </Link> : title} — {omission(reason)}
+        </li>;
+      })}</ul>
+    </details>}
   </div>;
 }

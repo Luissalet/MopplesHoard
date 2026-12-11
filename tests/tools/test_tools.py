@@ -26,7 +26,7 @@ def _app(data_dir, store=None):
     return app
 
 
-def _call(client, name, **args):
+def _call(client, name, /, **args):
     response = client.post(f"/api/agent/mopple_{name}", json=args)
     assert response.status_code == 200, response.text
     return response.json()
@@ -196,3 +196,20 @@ def test_family_discovers_and_calls_same_tool_routes(tmp_path, monkeypatch):
     call = client.post("/api/agent/call", json=body, headers={"Authorization": f"Bearer {token}"})
     assert call.status_code == 200
     assert call.json()["kind"] == "not_available"
+
+
+def test_reading_list_exports_current_note_with_its_recorded_locator(store_client):
+    def remember(revision, text):
+        _call(store_client, "remember", item={"uri": MEMORY, "kind": "memory", "title": "Beacons",
+                                             "meta": {"locator": "chapter:3", "revision": revision}, "text": text})
+
+    remember("r1", "On the coast")
+    saved = _call(store_client, "reading_lists", action="add", name="Beacons", entry={"uri": MEMORY})["list"]
+    result = _call(store_client, "reading_lists", action="evidence", id=saved["id"])
+    assert result["ok"] and not result["skipped"]
+    source, = result["pack"]["sources"]
+    claim, = result["pack"]["claims"]
+    assert source["revision"] == "r1" and claim["locator"] == "chapter:3" and claim["quote"] == "On the coast"
+    remember("r2", "On the pier")
+    current = _call(store_client, "reading_lists", action="evidence", id=saved["id"])["pack"]
+    assert current["sources"][0]["id"] != source["id"] and current["claims"][0]["quote"] == "On the pier"

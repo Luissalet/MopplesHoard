@@ -13,3 +13,6 @@
 .mp-reading-lists__copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-block-end: 8px; }
 
 .mp-reading-lists__nav a[aria-current='page'] { font-weight: 600; }
+
+.mp-reading-lists__copy textarea, .mp-reading-lists__omitted { inline-size: 100%; min-inline-size: 0; overflow-wrap: anywhere; }
+.mp-reading-lists__omitted > summary { cursor: pointer; }

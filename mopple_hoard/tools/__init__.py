@@ -28,7 +28,7 @@ TOOLS = (
      SendReadingList, op.send_reading_list),
     ("mopple_preview", "Read a lightweight item or passage preview / Leer una vista previa de un elemento o pasaje",
      PreviewRequest, op.item_preview),
-    ("mopple_reading_lists", "Manage reading lists of family references / Gestionar listas de lectura con referencias",
+    ("mopple_reading_lists", "Manage reading lists, export evidence by id / Gestionar listas de lectura y exportar citas",
      ReadingList, op.reading_list),
     ("mopple_saved_searches", "Save and reuse library searches / Guardar y reutilizar búsquedas de la biblioteca",
      SavedSearch, op.search_shelves),
