@@ -58,3 +58,8 @@ button.mp-app[aria-current='true'] { outline: 2px solid var(--hoard-accent); }
 .mp-onto__table table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
 .mp-onto__table th, .mp-onto__table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--hoard-border); white-space: nowrap; }
 .mp-onto__table th { position: sticky; top: 0; background: var(--hoard-surface); }
+.mp-join { flex-wrap: wrap; align-items: flex-start; }
+.mp-join__evidence { flex: 1 1 380px; min-width: 0; overflow-wrap: anywhere; }
+.mp-join__evidence code { display: block; margin-block: 6px; white-space: normal; }
+.mp-join__evidence time { display: block; margin-top: 6px; font-size: .8rem; }
+.mp-join .mp-source__actions { flex-wrap: wrap; align-items: center; max-width: 100%; }

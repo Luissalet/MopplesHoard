@@ -89,6 +89,31 @@ function Terms({ onChanged }: { onChanged: () => void }) {
   );
 }
 
+function JoinEvidence({ join }: { join: Join }) {
+  const { evidence } = join;
+  const labels = {
+    declared: 'Declared by the database', ambiguous: 'Several possible targets',
+    limited: 'Limited evidence', sample: 'All sampled keys matched',
+    multiplying: 'Multiple matches per key',
+  };
+  const sample = evidence?.sample;
+  const fallback = join.kind === 'declared' ? 'Declared by the database' : 'Suggested by the names';
+  return (
+    <div className="mp-join__evidence">
+      <strong>{t(evidence ? labels[evidence.basis] : fallback)}</strong>
+      <code>{join.on}</code>
+      {sample ? (
+        <p>{t('Distinct keys matched')} {sample.matched_keys}/{sample.distinct_keys} · {t('Rows matched')} {join.matched_rows}/{sample.rows}</p>
+      ) : <p className="fs-muted">{evidence ? t('No current sample') : tn(join.matched_rows, '{n} matching row', '{n} matching rows')}</p>}
+      {sample && <p className="fs-muted">{t('Null values')} {sample.null_rows} · {t('Unmatched rows')} {sample.unmatched_rows} · {t('Extra rows after joining')} {sample.extra_rows}</p>}
+      {!!evidence?.alternatives.length && <p>{t('Other targets')} · {evidence.alternatives.join(', ')}</p>}
+      {join.state === 'proposed' && evidence && ['limited', 'ambiguous', 'multiplying'].includes(evidence.basis) &&
+        <p>{t('Excluded from query suggestions until reviewed.')}</p>}
+      {evidence && <time className="fs-muted" dateTime={evidence.checked_at}>{t('Last checked')} · {new Date(evidence.checked_at).toLocaleString()}</time>}
+    </div>
+  );
+}
+
 function Joins({ onChanged }: { onChanged: () => void }) {
   const [joins, setJoins] = useState<Join[] | null>(null);
   const [error, setError] = useState('');
@@ -99,11 +124,8 @@ function Joins({ onChanged }: { onChanged: () => void }) {
   return (
     <ul className="mp-list" data-testid="join-list">
       {joins.map((join) => (
-        <li key={join.id} className="mp-source hoard-card" data-testid="join-row">
-          <div>
-            <code>{join.on}</code>
-            <p className="fs-muted">{t(join.kind === 'declared' ? 'Declared by the database' : 'Suggested by the names')} · {tn(join.matched_rows, '{n} matching row', '{n} matching rows')}</p>
-          </div>
+        <li key={join.id} className="mp-source mp-join hoard-card" data-testid="join-row">
+          <JoinEvidence join={join} />
           <Verdict state={join.state} onSet={(next) => api.review('join', join.id, next).then(() => { load(); onChanged(); }).catch((err: unknown) => setError(reason(err)))} />
         </li>
       ))}

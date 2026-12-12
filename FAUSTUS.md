@@ -1,5 +1,7 @@
 # Mopple y Faustus
 
+En **Ontología → Uniones**, `GET /api/ontology/joins` y `mopple_ontology` con `action="joins"`, cada relación incluye `evidence` con fecha de comprobación, muestra agregada y destinos alternativos. Antes de generar una consulta, Mopple aparta las sugerencias con una única clave coincidente, coincidencias parciales, destinos ambiguos o multiplicación de filas. Quedan disponibles para revisión. Una ratificación se conserva al volver a compilar.
+
 Mopple expone su memoria central por la API de almacenamiento y el catálogo MCP. Faustus puede buscar con `mopple_recall`, leer fichas con `mopple_get` y publicar con `mopple_remember` y `mopple_ingest`. La Biblioteca puede guardar una nota en el mismo almacén mediante `POST /api/store/put_item`; la ficha abre su dirección de origen cuando lleva una referencia de familia.
 
 ## Enlaces entre revisiones

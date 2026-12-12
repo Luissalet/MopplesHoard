@@ -17,7 +17,10 @@ const join = { id: 'j1', kind: 'inferred', state: 'proposed', matched_rows: 2, o
 const routes = {
   '/api/ontology/stats': { sources: 2, terms: 5, ratified_terms: 0, joins: 1, declared_joins: 0, sql: 1, ratified_sql: 0, meaning_search: true },
   '/api/ontology/terms': { terms: [term] },
-  '/api/ontology/joins': { joins: [join] },
+  '/api/ontology/joins': { joins: [join, { ...join, id: 'j2', evidence: {
+    basis: 'ambiguous', checked_at: '2026-01-01T10:00:00Z', alternatives: ['archive.orders.id'],
+    sample: { rows: 4, matched_keys: 1, distinct_keys: 2, null_rows: 1, unmatched_rows: 1, extra_rows: 2 },
+  } }] },
   '/api/ontology/sql': { sql: [{ id: 's1', question: 'how many', sql: 'SELECT 1', state: 'proposed', origin: 'model', uses: 2 }] },
   '/api/ontology/review': { state: 'ratified' },
   '/api/ontology/compile': { sources: 2, terms: 5, new_terms: 1, joins: 1, described: 1 },
@@ -54,6 +57,11 @@ describe('Ontology', () => {
     await click(q('[data-testid="onto-tab-joins"]'));
     await settle();
     expect(q('[data-testid="join-row"]').textContent).toContain('2 matching rows');
+    const evidence = all('[data-testid="join-row"]')[1].textContent;
+    expect(evidence).toContain('Several possible targets');
+    expect(evidence).toContain('Distinct keys matched 1/2');
+    expect(evidence).toContain('archive.orders.id');
+    expect(evidence).toContain('Extra rows after joining 2');
     await click(q('[data-testid="onto-tab-sql"]'));
     await settle();
     expect(q('[data-testid="sql-row"]').textContent).toContain('used 2 times');

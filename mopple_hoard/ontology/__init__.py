@@ -105,7 +105,9 @@ class Ontology:
                         if column_term(column["name"]) == name and (source["source_id"], table["name"]) in tables:
                             where.add((source["source_id"], table["name"], column["name"], _role(column, table)))
         _families(terms, places)
-        joins = self._find_joins(sources)
+        with self._tx() as conn:
+            retained = {r["id"] for r in conn.execute("SELECT id FROM term_joins WHERE state = 'ratified'")}
+        joins = self._find_joins(sources, retained)
         with self._tx(write=True) as conn:
             kept = {r["id"]: r for r in conn.execute("SELECT * FROM terms")}
             fresh = [t for tid, t in terms.items() if tid not in kept]
@@ -125,10 +127,15 @@ class Ontology:
                                  "VALUES (?, ?, ?, ?, ?)", [(tid, *place) for place in sorted(where)])
             known = {r["id"]: r["state"] for r in conn.execute("SELECT id, state FROM term_joins")}
             conn.execute("DELETE FROM term_joins WHERE state = 'proposed'")
+            conn.execute("DELETE FROM term_join_samples")
             for join in joins:
+                if join["sample"] is not None:
+                    sampled, non_null, distinct_keys, _, matched_keys, joined_rows = join["sample"]
+                    conn.execute("INSERT INTO term_join_samples VALUES (?, ?, ?, ?, ?, ?)",
+                                 (join["id"], sampled, non_null, distinct_keys, matched_keys, joined_rows))
                 if known.get(join["id"], "proposed") != "proposed":
-                    conn.execute("UPDATE term_joins SET matched_rows = ?, checked_at = ? WHERE id = ?",
-                                 (join["matched_rows"], now, join["id"]))
+                    conn.execute("UPDATE term_joins SET matched_rows = ?, checked_at = ?, kind = ? WHERE id = ?",
+                                 (join["matched_rows"], now, join["kind"], join["id"]))
                     continue
                 conn.execute("""INSERT INTO term_joins(id, left_source, left_table, left_column, right_source, right_table,
                                 right_column, kind, matched_rows, state, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?)""",
@@ -140,7 +147,7 @@ class Ontology:
         return {"sources": len(sources), "terms": len(terms), "new_terms": len(fresh), "removed_terms": len(gone),
                 "joins": len(joins), "described": described}
 
-    def _find_joins(self, sources: list[dict]) -> list[dict]:
+    def _find_joins(self, sources: list[dict], retained: set[str]) -> list[dict]:
         """Joins the databases declare, plus the ones a column's name suggests. A suggested join is kept only when
         the two columns share values in the data."""
         tables = {(s["source_id"], t["name"]): t for s in sources for t in s["tables"]}
@@ -149,17 +156,22 @@ class Ontology:
             by_name.setdefault(singular("_".join(words(key[1]))), []).append(key)
         found: dict[str, dict] = {}
 
-        def add(left, right, kind, matched):
+        def add(left, right, kind):
             jid = hashlib.sha1("|".join([*left, *right]).encode()).hexdigest()[:16]
-            if jid not in found or kind == "declared":
-                found[jid] = {"id": jid, "left": left, "right": right, "kind": kind, "matched_rows": matched}
+            if jid in found:
+                return
+            sample = self._join_sample(sources, left, right)
+            matched = sample[3] if sample else 0
+            if kind == "declared" or matched or jid in retained:
+                found[jid] = {"id": jid, "left": left, "right": right, "kind": kind, "matched_rows": matched,
+                              "sample": sample}
 
         for (source_id, name), table in tables.items():
             for key in table["foreign_keys"]:
                 columns, target, target_columns = key.get("columns") or [], key.get("target_table") or "", key.get("target_columns") or []
                 if len(columns) == 1 and len(target_columns) == 1 and (source_id, target) in tables:
                     left, right = (source_id, name, columns[0]), (source_id, target, target_columns[0])
-                    add(left, right, "declared", self._matched(sources, left, right))
+                    add(left, right, "declared")
             for column in table["columns"]:
                 wanted = reference_target(column["name"])
                 for other in by_name.get(wanted, []) if wanted else []:
@@ -169,20 +181,20 @@ class Ontology:
                     if key_column is None:
                         continue
                     left, right = (source_id, name, column["name"]), (*other, key_column)
-                    matched = self._matched(sources, left, right)
-                    if matched > 0:                      # the rule that keeps invented joins out
-                        add(left, right, "inferred", matched)
+                    add(left, right, "inferred")
         return list(found.values())
 
-    def _matched(self, sources: list[dict], left: tuple, right: tuple) -> int:
-        """How many rows of the left column find their value in the right one (over a sample). 0 when it cannot be run."""
+    def _join_sample(self, sources: list[dict], left: tuple, right: tuple) -> tuple | None:
+        """One bounded sample. Only aggregate counts leave the read-only connection."""
         try:
-            sql = (f'SELECT COUNT(*) FROM (SELECT "{left[2]}" AS v FROM {alias(left[0])}."{left[1]}" '
-                   f'WHERE "{left[2]}" IS NOT NULL LIMIT {MATCH_SAMPLE}) AS l '
-                   f'WHERE EXISTS (SELECT 1 FROM {alias(right[0])}."{right[1]}" AS r WHERE r."{right[2]}" = l.v)')
-            return int(federation.run(sources, sql, time_limit_s=4.0)["rows"][0][0])
+            sql = (f'WITH sample AS (SELECT "{left[2]}" AS v FROM {alias(left[0])}."{left[1]}" LIMIT {MATCH_SAMPLE}), '
+                   f'hits AS MATERIALIZED (SELECT v, (SELECT COUNT(*) FROM {alias(right[0])}."{right[1]}" AS r '
+                   f'WHERE r."{right[2]}" = l.v) AS n FROM sample AS l) '
+                   'SELECT COUNT(*), COUNT(v), COUNT(DISTINCT v), COUNT(CASE WHEN n > 0 THEN 1 END), '
+                   'COUNT(DISTINCT CASE WHEN n > 0 THEN v END), COALESCE(SUM(n), 0) FROM hits')
+            return tuple(int(n) for n in federation.run(sources, sql, time_limit_s=4.0)["rows"][0])
         except (QueryError, IndexError, TypeError, ValueError):
-            return 0
+            return None
 
     def _describe(self, fresh: list[dict], describe) -> int:
         try:
@@ -267,7 +279,12 @@ class Ontology:
 
     def joins(self, *, tables: set[tuple[str, str]] | None = None, state: str = "") -> list[dict]:
         with self._tx() as conn:
-            rows = conn.execute("SELECT * FROM term_joins WHERE state != 'rejected' ORDER BY kind, left_source, left_table").fetchall()
+            rows = conn.execute("""SELECT j.*, s.sampled, s.non_null, s.distinct_keys, s.matched_keys, s.joined_rows
+                                   FROM term_joins j LEFT JOIN term_join_samples s ON s.join_id = j.id
+                                   WHERE j.state != 'rejected' ORDER BY j.kind, j.left_source, j.left_table""").fetchall()
+        targets = {}
+        for r in rows:
+            targets.setdefault((r["left_source"], r["left_table"], r["left_column"]), []).append(r)
         out = []
         for r in rows:
             left, right = (r["left_source"], r["left_table"]), (r["right_source"], r["right_table"])
@@ -275,7 +292,25 @@ class Ontology:
                 continue
             if tables is not None and not (left in tables or right in tables):
                 continue
+            others = [f'{t["right_source"]}.{t["right_table"]}.{t["right_column"]}'
+                      for t in targets[(*left, r["left_column"])] if t["id"] != r["id"]]
+            sample = None
+            if r["sampled"] is not None:
+                sample = {"rows": r["sampled"], "null_rows": r["sampled"] - r["non_null"],
+                          "unmatched_rows": r["non_null"] - r["matched_rows"], "distinct_keys": r["distinct_keys"],
+                          "matched_keys": r["matched_keys"], "extra_rows": r["joined_rows"] - r["matched_rows"]}
+            if sample and sample["extra_rows"]:
+                basis = "multiplying"
+            elif r["kind"] == "declared":
+                basis = "declared"
+            elif others:
+                basis = "ambiguous"
+            elif not sample or sample["matched_keys"] < 2 or sample["unmatched_rows"]:
+                basis = "limited"
+            else:
+                basis = "sample"
             out.append({"id": r["id"], "kind": r["kind"], "state": r["state"], "matched_rows": r["matched_rows"],
+                        "evidence": {"basis": basis, "sample": sample, "alternatives": others, "checked_at": r["checked_at"]},
                         "left": {"source": left[0], "table": left[1], "column": r["left_column"]},
                         "right": {"source": right[0], "table": right[1], "column": r["right_column"]},
                         "on": f'{alias(left[0])}."{left[1]}"."{r["left_column"]}" = {alias(right[0])}."{right[1]}"."{r["right_column"]}"'})
@@ -377,8 +412,16 @@ class Ontology:
                                         "date_format": c["date_format"]} for c in table["columns"]]})
         shown = {(t["source"], t["table"]) for t in tables}
         reviewed = self.term(question, limit)["sql"]
+        joins = self.joins(tables=shown) if shown else []
+        usable, review = [], []
+        for join in joins:
+            if join["state"] == "ratified" or join["evidence"]["basis"] in ("declared", "sample"):
+                usable.append(join)
+            else:
+                review.append(join)
         return {"question": question, "terms": [{k: t[k] for k in ("id", "name", "name_es", "description", "kind", "state")} for t in found],
-                "tables": tables, "joins": self.joins(tables=shown) if shown else [], "sql": reviewed,
+                "tables": tables, "joins": usable, "sql": reviewed,
+                "joins_needing_review": review,
                 "rules": f"One SELECT over these tables only, by their sql_name. At most {federation.ROW_LIMIT} rows come back."}
 
     def run(self, sql: str, *, question: str = "", tables: list[dict] | None = None, origin: str = "agent") -> dict:

@@ -10,6 +10,11 @@ export interface Term {
 }
 export interface Join {
   id: string; kind: 'declared' | 'inferred'; state: State; matched_rows: number; on: string;
+  evidence?: {
+    basis: 'declared' | 'limited' | 'ambiguous' | 'multiplying' | 'sample'; checked_at: string; alternatives: string[];
+    sample: { rows: number; null_rows: number; unmatched_rows: number; distinct_keys: number;
+              matched_keys: number; extra_rows: number } | null;
+  };
   left: { source: string; table: string; column: string }; right: { source: string; table: string; column: string };
 }
 export interface Statement { id: string; question: string; sql: string; state: State; origin: string; uses: number }

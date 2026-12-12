@@ -28,6 +28,22 @@ Apps do not have to call anything: `mopple_ontology {action: "sync"}` reads the 
 installed app's manifest through the hub, profiles the declared tables again and recompiles. The background growth
 cycle does the same every `rescan_hours`. A database that is not on this computer is reported and skipped.
 
+## Checking a suggested join
+
+Open **Ontology → Joins** after compiling. Each card shows the last check, the two columns, matching rows and
+distinct keys, nulls, unmatched non-null rows and extra rows a join would produce. The profile uses up to 2,000
+left-hand rows and stores aggregate counts. A missing sample means there is no current measurement.
+
+The same evidence is available from `GET /api/ontology/joins` and `mopple_ontology` with `action="joins"`.
+The `evidence.basis` field identifies declared links, multiple possible destinations, row multiplication,
+limited overlap or full sample coverage. A repeated key counts once towards distinct key coverage.
+
+For generated queries, an inferred link needs at least two distinct matching keys, coverage of all non-null
+sample values, a single candidate destination and no extra rows. Proposed links that would multiply rows are
+also withheld when declared. The retrieval response keeps these candidates in `joins_needing_review` and
+excludes them from the model's list of joins. Ratified links retain their status across recompilation.
+Even complete coverage of a sample does not establish that the identifiers mean the same thing.
+
 ## States
 
 Terms, joins and statements are `proposed`, `ratified` or `rejected`. Rejected ones are not offered. Ratified ones
