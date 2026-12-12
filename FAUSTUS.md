@@ -53,3 +53,5 @@ La acción `evidence` con `id` devuelve `pack` para `wh_import_evidence` y `skip
 ## Impacto entre revisiones
 
 `mopple_revision_impact` y `POST /api/store/revision_impact` siguen las relaciones registradas desde una revisión en su ámbito. Enumeran sus dependientes directos e indirectos, la distancia más corta y el salto que lleva a cada referencia. La ficha abre las revisiones y localizadores que participaron en la cadena.
+
+`family_delivery_get` (13-12-2026, #5061) devuelve el recibo de un `mopple_link_revision` o `mopple_record_procedure_example` anterior por su `request_id`: `status: done` con la misma respuesta que dio la llamada, o `status: missing` si no se escribió. Un encargo reanudable del Hub cortado tras la escritura lo pregunta antes de reenviar y no duplica. Prueba: `tests/tools/test_family_delivery.py`.

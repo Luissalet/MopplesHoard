@@ -261,6 +261,10 @@ class ProcedureExample(Scoped, ProcedureExampleFields):
     pass
 
 
+class DeliveryGet(Arguments):
+    request_id: str = Field(min_length=1, max_length=200)
+
+
 class SendReference(Scoped):
     uri: str
     project_id: str

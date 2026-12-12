@@ -51,6 +51,8 @@ TOOLS = (
      a.Derivatives, op.derivatives),
     ("mopple_record_procedure_example", "Record a procedure run and its checks / Registrar una ejecución y sus comprobaciones",
      a.ProcedureExample, op.record_procedure_example),
+    ("family_delivery_get", "Receipt of an earlier revision link or procedure example by request id / Recibo de una entrega",
+     a.DeliveryGet, op.family_delivery_get),
     ("mopple_procedure_examples", "Find checked procedure examples / Buscar ejemplos de procedimientos comprobados",
      a.ProcedureSearch, op.procedure_examples),
     ("mopple_reference_projects", "List destinations for saved references / Listar proyectos para guardar referencias",

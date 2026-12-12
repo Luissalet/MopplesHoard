@@ -177,6 +177,28 @@ def record_procedure_example(context, args):
         return {"ok": False, "kind": "request_mismatch", "error": str(exc)}
 
 
+#: The receipt keys of the deliveries other apps send here, by the request_id of the family contract.
+DELIVERY_KEYS = ("revision:", "procedure-example:")
+
+
+def family_delivery_get(context, args):
+    """The confirmed answer of an earlier ``mopple_link_revision`` or ``mopple_record_procedure_example`` with this
+    ``request_id`` (``status: done``, the same result the call gave), or ``status: missing`` when none was written, so
+    a resumed errand never records it twice."""
+    from ._caller import caller
+
+    found = context.store.delivery_receipt(args.request_id, keys=[k + args.request_id for k in DELIVERY_KEYS],
+                                           writer=caller.get() or None)
+    if found is None:
+        return {"v": 1, "request_id": args.request_id, "status": "missing"}
+    result = found["result"]
+    if found["operation"] == "put_item":             # a procedure example: the answer the tool gave, from its item
+        meta = result.get("meta") or {}
+        result = {"uri": result["uri"], "verified": bool(meta.get("verified")),
+                  **{k: meta.get(k) for k in ("procedure", "run", "output", "checks")}}
+    return {"v": 1, "request_id": args.request_id, "status": "done", "result": {"ok": True, **result}}
+
+
 def procedure_examples(context, args):
     return {"ok": True, **context.store.procedure_examples(**args.model_dump())}
 

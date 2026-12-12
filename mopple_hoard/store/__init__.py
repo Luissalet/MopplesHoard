@@ -263,6 +263,20 @@ class Store:
         return _revisions.link_revision(self, request_id=request_id, scope=scope, source=source,
                                         result=result, relation=relation, by_app=by_app)
 
+    def delivery_receipt(self, request_id, *, keys, writer=None) -> dict | None:
+        """The receipt a family delivery left under one of ``keys`` (``{operation, by_app, result}``), the writer's own
+        first; ``None`` when nothing was written for that request."""
+        string(request_id, "request_id")
+        marks = ",".join("?" for _ in keys)
+        with self._transaction() as conn:
+            rows = conn.execute(f"SELECT * FROM outbox_seen WHERE key IN ({marks}) ORDER BY created_at",
+                                tuple(keys)).fetchall()
+            if not rows:
+                return None
+            row = next((r for r in rows if writer and r["by_app"] == writer), rows[0])
+            result = record(conn, row, ("result",))["result"]
+        return {"operation": row["operation"], "by_app": row["by_app"], "result": result}
+
     def derivatives(self, *, scope, source, relation=None, cursor=None, limit=30, direction="outgoing") -> dict:
         return _revisions.derivatives(self, scope=scope, source=source, relation=relation,
                                       cursor=cursor, limit=limit, direction=direction)

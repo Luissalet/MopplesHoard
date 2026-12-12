@@ -18,6 +18,7 @@ PLAN_NAMES = """
     link_revision derivatives revision_impact ref_status record_procedure_example procedure_examples
     related reference_projects send_reference saved_searches reading_lists send_reading_list preview
 """.split()
+FAMILY_NAMES = {"family_delivery_get"}
 
 
 def _app(data_dir, store=None):
@@ -110,7 +111,7 @@ def test_ingest_indexes_chunks_and_citations(store_client, tmp_path):
 def test_catalogue_contains_plan_tools_and_embed_tools(tmp_path):
     app = _app(tmp_path)
     paths = app.openapi()["paths"]
-    expected = {f"mopple_{name}" for name in PLAN_NAMES} | {"embed_status", "embed_query", "embed_texts"}
+    expected = {f"mopple_{name}" for name in PLAN_NAMES} | {"embed_status", "embed_query", "embed_texts"} | FAMILY_NAMES
     assert set(paths) == {f"/api/agent/{name}" for name in expected}
     for path in paths.values():
         description = path["post"]["description"].splitlines()[0]
@@ -186,7 +187,7 @@ def test_family_discovers_and_calls_same_tool_routes(tmp_path, monkeypatch):
     catalogue = client.get("/api/agent/tools").json()
     assert {tool["name"] for tool in catalogue["tools"]} == {
         f"mopple_{name}" for name in PLAN_NAMES
-    } | {"embed_status", "embed_texts", "embed_query"}
+    } | {"embed_status", "embed_texts", "embed_query"} | FAMILY_NAMES
     endpoint = next(tool for tool in catalogue["tools"] if tool["name"] == "mopple_recall")
     assert endpoint["inputSchema"]["required"] == ["query"]
     assert "Buscar" in endpoint["description"]
