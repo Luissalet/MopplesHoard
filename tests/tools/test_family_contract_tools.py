@@ -155,3 +155,30 @@ def test_an_app_declares_its_tables_and_the_catalog_lists_them(client, tmp_path,
     missing = _call(client, "declare", catalog={**declaration, "path": "{DATA_DIR}/none.db"}, app="kafka",
                     data_dir=str(tmp_path / "kafka-data"))
     assert missing["ok"] is False
+
+
+def test_delete_removes_a_silenced_item_and_what_hangs_from_it(client, tmp_path):
+    _call(client, "remember", item={"uri": NOTE, "kind": "note", "title": "Prueba de borrado", "text": "Factura de lavanda."})
+    _call(client, "remember", item={"uri": OTHER, "kind": "note", "title": "Vecina", "text": "Factura de lavanda."})
+    assert _call(client, "relate", from_uri=NOTE, to_uri=OTHER, rel="mentions")["ok"]
+    _call(client, "feedback", uri=NOTE, outcome="helpful")
+    # A visible item is refused: silence first (or force).
+    refused = _call(client, "delete", uri=NOTE)
+    assert refused["ok"] is False and refused["kind"] == "invalid_arguments" and "silence it first" in refused["error"]
+    assert _hits(client) == [NOTE, OTHER] or sorted(_hits(client)) == sorted([NOTE, OTHER])
+    assert _call(client, "silence", uri=NOTE)["ok"]
+    gone = _call(client, "delete", uri=NOTE, idempotency_key="del-1")
+    assert gone["ok"] and gone["deleted"] and gone["was_silenced"] and gone["uri"] == NOTE
+    assert gone["removed"]["edges"] == 1 and gone["removed"]["usage"] == 1
+    assert _call(client, "delete", uri=NOTE, idempotency_key="del-1") == gone          # same key, same answer
+    assert _call(client, "delete", uri=NOTE)["kind"] == "not_found"                    # it is really gone
+    assert _call(client, "restore", uri=NOTE)["kind"] == "not_found"
+    assert _hits(client) == [OTHER]
+    with closing(sqlite3.connect(next((tmp_path / "mopple").glob("*.db")))) as db:
+        assert db.execute("SELECT count(*) FROM items WHERE uri = ?", (NOTE,)).fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM items_fts WHERE title = 'Prueba de borrado'").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM edges WHERE from_uri = ? OR to_uri = ?", (NOTE, NOTE)).fetchone()[0] == 0
+    # A visible item is refused through the hub as well; force deletes it.
+    assert _hub(client, "delete", caller="kafka", uri=OTHER)["kind"] == "invalid_arguments"
+    assert _call(client, "delete", uri=OTHER, force=True)["deleted"]
+    assert _hits(client) == []

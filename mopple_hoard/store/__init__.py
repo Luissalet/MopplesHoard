@@ -219,6 +219,42 @@ class Store:
         """Show a silenced item again; ``owner_app`` as in :meth:`silence`."""
         return self._visibility("restore", uri, scope, by_app, idempotency_key, owner_app)
 
+    def delete_item(self, uri, *, scope=None, by_app=None, idempotency_key=None, owner_app=None,
+                    force=False) -> dict | None:
+        """Remove an item for good, with what hangs only from it: its vectors, its document and chunks, its facts,
+        its links and its usage marks. Revision links stay: they are the record of what was derived from what.
+
+        Meant for the owner and for clearing test data. An item still visible in recall is refused unless ``force``:
+        silence it first, so a delete never surprises a reader. Scope and ``owner_app`` work as in :meth:`silence`;
+        None means no item matches."""
+        ref = reference(uri)
+        uri, requested = ref.uri, scope_values(scope)
+        writer = ref.app if by_app is None else string(by_app, "by_app")
+        owner = string(owner_app, "owner_app").strip().lower() if owner_app and scope is None else ""
+        args = (uri, requested, bool(force)) if not owner else (uri, requested, bool(force), owner)
+
+        def save(conn, now, _):
+            row = raw_item(conn, uri)
+            if row is None or (row_scope(row) != requested and (not owner or row["origin_app"] != owner)):
+                return None
+            if row["silenced_at"] is None and not force:
+                raise ValueError("The item is still visible: silence it first, or pass force to delete it anyway.")
+            removed = {}
+            facts = [r["uri"] for r in conn.execute("SELECT uri FROM facts WHERE entity_uri = ?", (uri,))]
+            if facts:
+                marks = ",".join("?" * len(facts))
+                conn.execute(f"UPDATE facts SET supersedes = NULL WHERE supersedes IN ({marks})", facts)
+            removed["facts"] = conn.execute("DELETE FROM facts WHERE entity_uri = ?", (uri,)).rowcount
+            removed["edges"] = conn.execute("DELETE FROM edges WHERE from_uri = ? OR to_uri = ?", (uri, uri)).rowcount
+            removed["usage"] = conn.execute("DELETE FROM usage WHERE item_uri = ?", (uri,)).rowcount
+            removed["chunks"] = conn.execute("DELETE FROM chunks WHERE document_uri = ?", (uri,)).rowcount
+            removed["documents"] = conn.execute("DELETE FROM documents WHERE uri = ?", (uri,)).rowcount
+            conn.execute("DELETE FROM items WHERE uri = ?", (uri,))
+            return {"uri": uri, "deleted": True, "was_silenced": row["silenced_at"] is not None,
+                    "origin_app": row["origin_app"], "removed": removed, "deleted_at": now}
+
+        return self._write("delete", writer, idempotency_key, args, save)
+
     def link(self, from_uri, to_uri, rel, from_label="", to_label="", by_app="",
              *, scope=None, source=None, valid_from=None, valid_to=None, idempotency_key=None) -> dict:
         ref = reference(from_uri)

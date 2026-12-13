@@ -69,6 +69,8 @@ TOOLS = (
      op.feedback),
     ("mopple_silence", "Hide an item from recall without deleting it / Ocultar un ítem sin borrarlo", a.Visibility, op.silence),
     ("mopple_restore", "Show a silenced item again / Volver a mostrar un ítem oculto", a.Visibility, op.restore),
+    ("mopple_delete", "Delete a silenced item for good (owner, test cleanup) / Borrar del todo un ítem oculto",
+     a.Delete, op.delete),
     ("mopple_declare", "Declare an app's knowledge tables for the catalog / Declarar las tablas de conocimiento de una app",
      a.Declare, op.declare),
     ("mopple_entity", "Read an entity and its facts / Consultar una entidad y sus hechos", a.Entity, op.entity),

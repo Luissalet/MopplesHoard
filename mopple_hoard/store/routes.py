@@ -287,6 +287,19 @@ def restore(payload: VisibilityWrite, store: StoreDependency, key: IdempotencyKe
     return _call(store.restore, payload, key)
 
 
+class DeleteWrite(VisibilityWrite):
+    force: bool = False
+
+
+@router.post("/delete")
+def delete(payload: DeleteWrite, store: StoreDependency, key: IdempotencyKey = None):
+    """Remove an item for good (owner and test cleanup); a visible item needs ``force``. 404 when none matches."""
+    result = _call(store.delete_item, payload, key)
+    if result is None:
+        raise HTTPException(404, "No item matches that URI in the requested scope.")
+    return result
+
+
 @router.post("/link")
 def link(payload: EdgeWrite, store: StoreDependency, key: IdempotencyKey = None):
     return _call(store.link, payload, key)

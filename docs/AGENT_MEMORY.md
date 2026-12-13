@@ -49,6 +49,11 @@ silenced in the scope they have.
 `mopple_restore` brings it back. Do not silence `hoard://agents/...` items: change the Markdown source instead, the
 next refresh follows it.
 
+`mopple_delete` (same `uri` and `scope`) removes a silenced item for good, with its vectors, document and chunks,
+facts, links and usage marks; revision links stay. It is for the owner and for clearing test data, never for
+ordinary forgetting: silence first, and only `force: true` deletes an item that is still visible. The store route is
+`POST /api/store/delete`.
+
 ## Scope
 
 - Knowledge about one project (an app, a repo, a client task): `{"sphere": "<sphere>", "project": "<project>"}`,

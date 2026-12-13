@@ -67,6 +67,11 @@ s.log_usage(actor, uri, action, context=None, *, source=None, by_app=None, idemp
   no caller, still needs the item's scope, and the answer is the same as for a URI that does not exist. A URI
   names one row, so it cannot be ambiguous between scopes. Rewriting the item or its document
   preserves silence and retains the current scope when scope is omitted. `around` returns `{nodes, edges}`, and includes the visible anchor at depth 0.
+  `delete_item` (`POST /api/store/delete`, tool `mopple_delete`) removes an item for good, with the same scope and
+  `owner_app` rules as `silence`: its vectors, document, chunks, facts, edges and usage rows go with it, and the
+  full-text rows follow through their triggers; revision links stay as the record of derivations. A visible item is
+  refused unless `force` is true. It answers `{uri, deleted, was_silenced, origin_app, removed, deleted_at}`, or
+  404 / `not_found` when no item matches. It exists for the owner and for clearing test data.
 - Valid and recorded intervals are half-open. Dates and ISO 8601 timestamps normalize to UTC. A date denotes
   midnight, and timestamps with no offset use UTC. Omitted read times mean the current valid time and current
   recorded view. Item, link and document updates retain their original valid start when omitted.

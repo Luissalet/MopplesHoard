@@ -328,6 +328,17 @@ def restore(context, args):
     return _visibility(context, args, False)
 
 
+def delete(context, args):
+    """Remove an item for good. Meant for the owner and for clearing test data; a visible item needs force."""
+    from ._caller import caller
+    result = context.store.delete_item(args.uri, scope=_scope(args), by_app=args.by_app,
+                                       idempotency_key=args.idempotency_key, owner_app=caller.get() or None,
+                                       force=args.force)
+    if result is None:
+        return _missing("No item matches that URI in the requested scope.")
+    return {"ok": True, **result}
+
+
 def _family_data_dir(app: str) -> str:
     """Where a family app keeps its data, asked of the hub. Empty when the hub does not know."""
     from mopple_hoard.hoard_link import family

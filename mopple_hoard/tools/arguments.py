@@ -65,6 +65,10 @@ class Visibility(Scoped):
     idempotency_key: str | None = None
 
 
+class Delete(Visibility):
+    force: StrictBool = Field(False, description="Delete even if the item is still visible in recall.")
+
+
 class Declare(Arguments):
     catalog: dict[str, Any]
     app: str = ""
