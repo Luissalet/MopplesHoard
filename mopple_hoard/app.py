@@ -90,6 +90,9 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
         from .tools._caller import CallerMiddleware
         app.add_middleware(CallerMiddleware)
         modules["tools"] = True
+        more = _optional_module(f"{__package__}.tools._more")
+        if more is not None:
+            more.install_more(app)          # the recall quality bench and skill drafts from saved sources
 
     def health() -> dict:
         return {

@@ -165,3 +165,38 @@ export const syncApps = () => send<{ apps: number; with_skills: number; stopped:
 export const loadApp = (id: string, signal?: AbortSignal) => getJson<AppView>(`${BASE}/apps/${encodeURIComponent(id)}`, signal);
 export const assignSkill = (app: string, slug: string, on: boolean, exportFirst = false) =>
   send<AppView>('POST', `${BASE}/apps/${encodeURIComponent(app)}/assign`, { slug, on, export: exportFirst });
+
+/** Skill drafts written from a saved source (book, notes, video digest, article, podcast). */
+export interface DraftSource { uri: string; title?: string; kind?: string; app?: string; origin_app?: string; snippet?: string }
+export interface DraftSummary {
+  id: string;
+  name: string;
+  description: string;
+  state: 'draft' | 'published' | 'discarded';
+  source: { kind: 'item' | 'path'; ref: string; title: string; app: string; item_kind: string };
+  slug?: string;
+  model: string | null;
+  warnings: string[];
+  updated_at: number;
+}
+export interface Draft extends DraftSummary {
+  body: string;
+  tags: string[];
+  focus: string;
+  read: { passages: number; of: number; chars: number; total: number };
+  history: { at: number; name: string; body: string }[];
+  linked?: boolean;
+}
+
+export const draftSources = (q: string, signal?: AbortSignal) =>
+  getJson<{ sources: DraftSource[] }>(`${BASE}/draft-sources?${new URLSearchParams({ q, limit: '20' })}`, signal);
+export const loadDrafts = (signal?: AbortSignal) => getJson<{ drafts: DraftSummary[] }>(`${BASE}/drafts`, signal);
+export const loadDraft = (id: string, signal?: AbortSignal) => getJson<Draft>(`${BASE}/drafts/${encodeURIComponent(id)}`, signal);
+export const createDraft = (from: { uri?: string; path?: string; focus?: string }) => send<Draft>('POST', `${BASE}/drafts`, from);
+export const editDraft = (id: string, change: { name?: string; description?: string; body?: string; tags?: string[] }) =>
+  send<Draft>('PATCH', `${BASE}/drafts/${encodeURIComponent(id)}`, change);
+export const checkDraft = (id: string) => getJson<{ stale: boolean | null; error?: string }>(`${BASE}/drafts/${encodeURIComponent(id)}/check`);
+export const regenerateDraft = (id: string, focus?: string) =>
+  send<Draft>('POST', `${BASE}/drafts/${encodeURIComponent(id)}/regenerate`, { focus: focus ?? null });
+export const publishDraft = (id: string) => send<{ draft: Draft; skill: Skill }>('POST', `${BASE}/drafts/${encodeURIComponent(id)}/publish`, {});
+export const discardDraft = (id: string) => send<Draft>('DELETE', `${BASE}/drafts/${encodeURIComponent(id)}`);

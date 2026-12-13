@@ -6,9 +6,10 @@ import type { AppView, FamilyApp, Filters, Gap, Skill, SkillSummary, Source, Sta
 import { NoteMarkdown } from './brain/NoteMarkdown';
 import { t, tn, useLang } from '../i18n';
 import { ProcedureExamples } from './ProcedureExamples';
+import { SkillDrafts } from './SkillDrafts';
 import './skills.css';
 
-type Tab = 'find' | 'examples' | 'apps' | 'sources' | 'gaps';
+type Tab = 'find' | 'drafts' | 'examples' | 'apps' | 'sources' | 'gaps';
 const NO_INDEX = new Map<string, { path: string; title: string }>();
 const FACET_ORDER = ['domain', 'task', 'tech', 'output', 'app', 'other'];
 const FACET_LABEL: Record<string, string> = { domain: 'Field', task: 'Kind of job', tech: 'Technology', output: 'Result', app: 'App', other: 'Other tags' };
@@ -529,7 +530,7 @@ export function SkillsScreen() {
   const [stats, setStats] = useState<Stats | null>(null);
   const refresh = useCallback(() => { api.loadStats().then(setStats).catch(noop); }, []);
   useEffect(refresh, [refresh]);
-  const tabs: [Tab, string, number | null][] = [['find', 'Find', null], ['examples', 'Run examples', null], ['apps', 'Apps', stats?.apps ?? null], ['sources', 'Sources', stats?.sources ?? null], ['gaps', 'Gaps', stats?.open_gaps ?? null]];
+  const tabs: [Tab, string, number | null][] = [['find', 'Find', null], ['drafts', 'Drafts', null], ['examples', 'Run examples', null], ['apps', 'Apps', stats?.apps ?? null], ['sources', 'Sources', stats?.sources ?? null], ['gaps', 'Gaps', stats?.open_gaps ?? null]];
 
   return (
     <section className="mp-screen mp-skillscreen" data-testid="skills">
@@ -551,6 +552,7 @@ export function SkillsScreen() {
         </div>
       </header>
       {tab === 'find' && <Find stats={stats} onChanged={refresh} />}
+      {tab === 'drafts' && <SkillDrafts onChanged={refresh} />}
       {tab === 'examples' && <ProcedureExamples />}
       {tab === 'apps' && <Apps onChanged={refresh} />}
       {tab === 'sources' && <Sources stats={stats} onChanged={refresh} />}

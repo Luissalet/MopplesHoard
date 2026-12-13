@@ -1,4 +1,4 @@
-import { BookOpen, Brain, ClipboardCheck, Clock, Database, GraduationCap, Network, Users } from 'lucide-react';
+import { BookOpen, Brain, ClipboardCheck, Clock, Database, Gauge, GraduationCap, Network, Users } from 'lucide-react';
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router';
 import { BrainScreen } from './screens/Brain';
 import { EntitiesScreen } from './screens/Entities';
@@ -6,6 +6,7 @@ import { ItemScreen } from './screens/Item';
 import { LibraryScreen } from './screens/Library';
 import { OntologyScreen } from './screens/Ontology';
 import { ReadingLists } from './screens/ReadingLists';
+import { RecallQualityScreen } from './screens/RecallQuality';
 import { RecentScreen } from './screens/Recent';
 import { ReviewScreen } from './screens/Review';
 import { SkillsScreen } from './screens/Skills';
@@ -21,6 +22,7 @@ const NAV = [
   { to: '/review', label: 'Review', icon: ClipboardCheck },
   { to: '/sources', label: 'Sources', icon: Database },
   { to: '/ontology', label: 'Ontology', icon: Network },
+  { to: '/quality', label: 'Recall quality', icon: Gauge },
 ];
 
 export function Shell() {
@@ -61,6 +63,7 @@ export function Shell() {
           <Route path="/review" element={<ReviewScreen />} />
           <Route path="/sources" element={<SourcesScreen />} />
           <Route path="/ontology" element={<OntologyScreen />} />
+          <Route path="/quality" element={<RecallQualityScreen />} />
           <Route path="*" element={<Navigate to="/library" replace />} />
         </Routes>
       </main>

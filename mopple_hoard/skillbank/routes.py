@@ -286,6 +286,88 @@ def review_candidates(request: Request, limit: int = Query(25, ge=1, le=200)) ->
     return review(_bank(request), limit=limit)
 
 
+def drafts_of(app):
+    """The skill drafts folder of this app instance (drafts written from saved sources)."""
+    from ._draft import Drafts
+    with _lock:
+        drafts = getattr(app.state, "skill_drafts", None)
+        if drafts is None:
+            drafts = app.state.skill_drafts = Drafts(
+                app.state.settings.data_dir, bank=lambda: bank_of(app), store=lambda: bank_of(app).store)
+        return drafts
+
+
+class DraftIn(Input):
+    uri: str = Field("", max_length=600)
+    path: str = Field("", max_length=600)
+    focus: str = Field("", max_length=600)
+    lang: Literal["es", "en"] = "es"
+
+
+class DraftEditIn(Input):
+    name: str | None = Field(None, max_length=200)
+    description: str | None = Field(None, max_length=1000)
+    body: str | None = Field(None, max_length=60000)
+    tags: list[str] | None = None
+
+
+class DraftPublishIn(Input):
+    category: str = ""
+    apps: list[str] = []
+    tags: list[str] | None = None
+
+
+class DraftAgainIn(Input):
+    focus: str | None = Field(None, max_length=600)
+
+
+@router.get("/draft-sources")
+def draft_sources(request: Request, q: str = "", limit: int = Query(20, ge=1, le=60)) -> dict:
+    """Saved sources a draft can start from: video digests, documents, links and notes of the family."""
+    return {"sources": _guard(drafts_of(request.app).sources, q, limit)}
+
+
+@router.get("/drafts")
+def drafts(request: Request, state: str = "") -> dict:
+    return {"drafts": drafts_of(request.app).list(state)}
+
+
+@router.post("/drafts")
+def draft_create(request: Request, body: DraftIn) -> dict:
+    return _guard(drafts_of(request.app).create, uri=body.uri.strip(), path=body.path.strip(), focus=body.focus,
+                  lang=body.lang)
+
+
+@router.get("/drafts/{draft_id}")
+def draft(request: Request, draft_id: str) -> dict:
+    return _guard(drafts_of(request.app).get, draft_id)
+
+
+@router.patch("/drafts/{draft_id}")
+def draft_edit(request: Request, draft_id: str, body: DraftEditIn) -> dict:
+    return _guard(drafts_of(request.app).update, draft_id, **body.model_dump())
+
+
+@router.get("/drafts/{draft_id}/check")
+def draft_check(request: Request, draft_id: str) -> dict:
+    return _guard(drafts_of(request.app).check, draft_id)
+
+
+@router.post("/drafts/{draft_id}/regenerate")
+def draft_again(request: Request, draft_id: str, body: DraftAgainIn) -> dict:
+    return _guard(drafts_of(request.app).regenerate, draft_id, focus=body.focus)
+
+
+@router.post("/drafts/{draft_id}/publish")
+def draft_publish(request: Request, draft_id: str, body: DraftPublishIn) -> dict:
+    return _guard(drafts_of(request.app).publish, draft_id, category=body.category, apps=body.apps, tags=body.tags)
+
+
+@router.delete("/drafts/{draft_id}")
+def draft_discard(request: Request, draft_id: str) -> dict:
+    return _guard(drafts_of(request.app).discard, draft_id)
+
+
 @router.put("/settings")
 def settings(request: Request, body: SettingsIn) -> dict:
     changes = {k: v for k, v in body.model_dump().items() if v is not None}

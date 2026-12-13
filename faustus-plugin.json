@@ -6,7 +6,8 @@
   "capabilities": ["module-health", "agent-catalog", "stdio-mcp", "isolated-instances", "skill-bank", "skill-recommendation",
                    "skill-tags", "skill-feedback", "skill-sources", "skill-gaps", "app-skill-shelves", "library", "knowledge-graph",
                    "local-embeddings", "family-knowledge-service", "ontology", "business-terms", "validated-sql", "cross-app-queries",
-                   "recall-feedback", "recent-feed", "item-page", "recall-facets"],
+                   "recall-feedback", "recent-feed", "item-page", "recall-facets", "recall-quality-bench",
+                   "skill-drafts-from-sources"],
   "x-family": {
     "isolated_instance": {
       "data_env": "MOPPLE_DATA_DIR",
