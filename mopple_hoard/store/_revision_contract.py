@@ -25,7 +25,8 @@ class RevisionLinkFields(BaseModel):
 
 
 class ImpactSearch(BaseModel):
-    """``uri``: a hoard:// address, the path or name of a file, or a title."""
+    """``uri``: a hoard:// address, the path or name of a file, or a title. Without it, the sources that changed after
+    something was made from them."""
     uri: str
     revision: str | None = None
     locator: str | None = None

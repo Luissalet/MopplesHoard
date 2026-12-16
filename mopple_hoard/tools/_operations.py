@@ -164,6 +164,8 @@ def impact(context, args):
 
 
 def source_impact(context, args):
+    if not args.uri.strip():
+        return {"ok": True, **context.store.stale_sources()}
     return {"ok": True, **context.store.impact(**args.model_dump())}
 
 

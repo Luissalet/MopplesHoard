@@ -378,6 +378,10 @@ class Store:
         """The works made from a source in every project and what each needs when it changes (see ``_impact``)."""
         return _impact.impact(self, uri=uri, **options)
 
+    def stale_sources(self, *, limit=20) -> dict:
+        """The sources that changed after something was made from them."""
+        return _impact.stale(self, limit=limit)
+
     def mark_updated(self, *, work_uri, source_uri, request_id=None) -> dict:
         """Record that a work was brought up to date with what its source is now."""
         return _impact.mark_updated(self, work_uri=work_uri, source_uri=source_uri, request_id=request_id)

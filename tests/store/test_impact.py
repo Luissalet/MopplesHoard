@@ -49,9 +49,10 @@ def test_the_chart_that_still_uses_the_first_revision_of_a_table(tmp_path):
     assert answer["projects"][0]["name"] == "Coast survey"
     assert store.impact(TABLE, revision="r1")["source"]["state"] == "replaced"
     assert set(works(store.impact(TABLE, only_pending=True))) == {CHART, REPORT}
+    assert [(row["uri"], row["works"], row["sure"]) for row in store.stale_sources()["sources"]] == [(TABLE, 1, 1)]
 
     store.mark_updated(work_uri=CHART, source_uri=TABLE)
-    assert works(store.impact(TABLE))[CHART]["state"] == "current"
+    assert works(store.impact(TABLE))[CHART]["state"] == "current" and store.stale_sources()["total"] == 0
     assert works(store.impact(TABLE, assume_changed=True))[CHART]["state"] == "update"
 
 

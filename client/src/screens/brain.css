@@ -28,6 +28,7 @@
   font-size: var(--fs-label-size);
   color: var(--fs-text-2);
 }
+[data-platform='mobile'] .fs-brain__syncbar { flex-wrap: wrap; }
 .fs-brain__syncbar-warn {
   display: inline-flex;
   align-items: center;
@@ -69,10 +70,14 @@
 
 .fs-brain__mobile-tabs {
   display: flex;
+  flex-wrap: wrap;
+  box-sizing: border-box;
   width: 100%;
+  min-width: 0;
 }
 .fs-brain__mobile-tabs button {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;

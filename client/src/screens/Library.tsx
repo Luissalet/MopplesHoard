@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { AlertTriangle, ChevronLeft, ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { ALL_SCOPES, ScopeSelect, scopeLabel, scopeRequest } from './ScopeSelect';
+import { ApiError } from '../adapters/api';
 import { Button, EmptyState, Skeleton } from '../components';
+import { MemoryWait, useFailure } from '../components/MemoryPulse';
 import {
   appOf,
   buildSubstringIndex,
@@ -419,6 +421,8 @@ export function LibraryScreen() {
   const [metaError, setMetaError] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [failed, setFailed] = useState<unknown>(null);
+  const failure = useFailure(failed);
   const [result, setResult] = useState<RecallResult | null>(null);
   const [previewKey, setPreviewKey] = useState('');
   const [mobileFilters, setMobileFilters] = useState(false);
@@ -443,6 +447,7 @@ export function LibraryScreen() {
     setPreviewKey('');
     setBusy(true);
     setError('');
+    setFailed(null);
     setWaiting(null);
     try {
       const answer = await recall(q);
@@ -460,6 +465,7 @@ export function LibraryScreen() {
         setIndex(err.index);
         setWaiting(q);
       } else {
+        setFailed(err);
         setError(err instanceof Error ? err.message : String(err));
       }
     } finally {
@@ -864,13 +870,14 @@ export function LibraryScreen() {
         <div data-testid="library-error">
           <EmptyState
             tone="error"
-            title={t('The search failed')}
-            body={error}
+            title={failed && !(failed instanceof ApiError) ? failure.title : t('The search failed')}
+            body={failed ? failure.body : error}
             primaryAction={asked ? { label: t('Try again'), onClick: () => void run(asked) } : undefined}
           />
         </div>
       )}
 
+      <MemoryWait busy={busy} />
       {!result && !error && busy && <Skeleton label={t('Searching the library')} height="72px" radius="panel" count={4} />}
 
       {!result && !error && !busy && !waiting && <EmptyState title={t('Nothing searched yet')} body={t('Write a query and press Search.')} />}

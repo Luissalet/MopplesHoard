@@ -50,6 +50,16 @@ La acción `evidence` con `id` devuelve `pack` para `wh_import_evidence` y `skip
 
 `mopple_preview` y `POST /api/store/preview` devuelven un extracto indexado por dirección, ámbito y localizador. La respuesta incluye su revisión e indica si el fragmento solicitado está ausente o si el texto se ha recortado. La Biblioteca usa este extracto para consultar una fuente, añadirla a una lista o abrir la ficha exacta.
 
+## Qué hay que actualizar cuando cambia una fuente
+
+`mopple_impact` y `POST /api/store/impact` reciben en `uri` una dirección `hoard://`, la ruta o el nombre de un archivo, o un título, y devuelven los trabajos hechos a partir de él en todos los proyectos. Si el nombre es dudoso, devuelven `candidates`. La cadena se sigue por los enlaces entre revisiones, los enlaces de procedencia (`derived_from`, `digest_of`, `uses_dataset`, `source_of`…), la fuente que declara cada elemento y las listas de lectura. `projects` agrupa los trabajos por proyecto. Cada trabajo trae su estado, la fuente por la que entra (`via`), la revisión que usó y la actual, `memory_url` y `open_url`.
+
+Estados: `update` (usó una revisión anterior), `after` (antes hay que actualizar algo de lo que parte), `check` (la fuente cambió después y no consta qué revisión usó), `unknown`, `current` y `replaced`. `source.versions` enumera las revisiones conocidas y señala las sustituidas. `revision` limita la respuesta a los trabajos que usaron esa revisión, `assume_changed` supone que la fuente cambia ahora y `only_pending` deja lo pendiente. Sin `uri`, la herramienta enumera las fuentes que han cambiado después de usarse (`GET /api/store/impact/stale`). `mopple_mark_updated` y `POST /api/store/impact/updated` anotan que un trabajo ya sigue la revisión actual de su fuente. La pantalla «Impacto» ofrece lo mismo y se abre también desde cada ficha.
+
+## Memoria lenta o parada
+
+`GET /api/store/pulse` responde al momento, sin leer la base, aunque haya una búsqueda en curso. `state` vale `ready`, `warming` (leyendo el modelo y los vectores al arrancar), `slow` o `failing`, y `running` indica qué búsquedas siguen en marcha y cuánto llevan. Si no responde, la aplicación está parada. `/api/health` y `mopple_status` incluyen el mismo bloque en `memory`, y cada recall trae `pace` con sus milisegundos.
+
 ## Impacto entre revisiones
 
 `mopple_revision_impact` y `POST /api/store/revision_impact` siguen las relaciones registradas desde una revisión en su ámbito. Enumeran sus dependientes directos e indirectos, la distancia más corta y el salto que lleva a cada referencia. La ficha abre las revisiones y localizadores que participaron en la cadena.

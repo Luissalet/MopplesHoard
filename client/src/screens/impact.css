@@ -1,0 +1,27 @@
+.mp-impact { max-inline-size: 980px; }
+.mp-impact a { color: var(--hoard-accent); overflow-wrap: anywhere; }
+.mp-impact a.fs-btn { display: inline-flex; align-items: center; gap: 6px; color: var(--hoard-text); text-decoration: none; }
+.mp-impact a.fs-btn:focus-visible { outline: none; box-shadow: var(--hoard-focus); }
+.mp-impact__source { padding: 12px 16px; display: grid; gap: 8px; min-inline-size: 0; }
+.mp-impact__source h2 { margin: 0; font-size: 1.15rem; color: var(--hoard-text); overflow-wrap: anywhere; }
+.mp-impact__source p { margin: 0; overflow-wrap: anywhere; }
+.mp-impact__total { font-weight: 600; }
+.mp-impact__options, .mp-impact__versions { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.mp-impact__options label { display: inline-flex; align-items: center; gap: 6px; min-block-size: 28px; }
+.mp-impact__versions { list-style: none; margin: 0; padding: 0; gap: 6px; }
+.mp-impact__versions button { cursor: pointer; font: inherit; font-size: 0.8rem; }
+.mp-impact__versions button[aria-pressed='true'] { border-color: var(--hoard-accent); color: var(--hoard-accent); }
+.mp-impact__versions button[data-state='replaced'] { text-decoration: line-through; text-decoration-thickness: 1px; }
+.mp-impact__works { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.mp-impact__work { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: 4px 14px; padding: 10px 14px; align-items: start; }
+.mp-impact__state { font-size: 0.8rem; font-weight: 600; padding-inline-start: 10px; border-inline-start: 3px solid var(--hoard-border); color: var(--hoard-text-muted); }
+.mp-impact__state[data-state='update'] { border-color: var(--hoard-danger, var(--hoard-warning)); color: var(--hoard-text); }
+.mp-impact__state[data-state='after'], .mp-impact__state[data-state='check'] { border-color: var(--hoard-warning); color: var(--hoard-text); }
+.mp-impact__state[data-state='current'] { border-color: var(--hoard-success); }
+.mp-impact__what { display: grid; gap: 2px; min-inline-size: 0; overflow-wrap: anywhere; }
+.mp-impact__what p { margin: 0; font-size: 0.9rem; }
+.mp-impact__go { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+@media (max-width: 760px) {
+  .mp-impact__work { grid-template-columns: minmax(0, 1fr); }
+  .mp-impact__go { justify-content: flex-start; margin-block-start: 6px; }
+}

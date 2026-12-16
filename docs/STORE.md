@@ -467,6 +467,16 @@ whose path uses `{locator}` without a locator drops `&locator=`). The page asks 
 unless the address names one; an item of another scope shows a scope picker instead of its content, so the
 fallback never shows anything across scopes.
 
+## Impact: what was made from a source
+
+`store.impact(uri, revision=, locator=, scope=, depth=6, limit=300, assume_changed=, only_pending=)`, `POST /api/store/impact` and `mopple_impact` answer the works made from an address, a file (path or name) or a title, in every scope. A doubtful name answers `candidates`. `store/_impact.py` lists the relations that mean "made from" and their direction; `mentions`, `wikilink` or `member-of` do not count. `GET /api/store/impact/stale` lists the sources that changed after something was made from them. `POST /api/store/impact/updated {work_uri, source_uri}` records that a work follows the current revision of its source, as a `derived_from` revision link.
+
+A verdict with a recorded revision (`update`, `current`) compares revisions. Without one it compares dates and answers `check`, never `update`: an import may record an item again with no change a reader would notice.
+
+## Pulse: slow or down
+
+A live store (`open_store(data_dir, live=True)`) keeps up to six connections open between calls, times its searches and warms the model and the matrix of vectors when the app starts. `GET /api/store/pulse` answers from the event loop without touching the database: `state` (`ready`, `warming`, `slow`, `failing`), `running`, `last_ms`, `median_ms`, `p95_ms`. A recall adds `pace: {ms, state}`.
+
 ## HTTP API
 
 Mount `mopple_hoard.store.routes.router` in FastAPI. It uses `app.state.store` when supplied. Otherwise it

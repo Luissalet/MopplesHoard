@@ -329,6 +329,7 @@ export function ItemScreen() {
             event.preventDefault();
             focusSection('revision-links');
           }}>{t('Revision links')}</a>
+          <Link to={`/impact?uri=${encodeURIComponent(card.uri)}`} data-testid="item-impact">{t('What depends on this')}</Link>
           {relatedCount > 0 && <a href="#related-in-family" onClick={(event) => {
             event.preventDefault();
             focusSection('related-in-family');

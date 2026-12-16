@@ -258,7 +258,7 @@ class RevisionImpact(Scoped, ImpactFields):
 
 
 class Impact(Arguments, ImpactSearch):
-    pass
+    uri: str = ""
 
 
 class MarkUpdated(Arguments, UpdatedFields):

@@ -373,6 +373,56 @@ def _find(store, text):
     } for uri in uris if uri in cards]}
 
 
+#: Kinds of work a person makes again. The rest (captures, aliases, proposals...) follow their app on their own.
+_REDONE = ("chart", "deck", "digest", "document", "dossier", "figure", "memory", "model", "note", "post",
+           "presentation", "report", "video")
+#: Steps an app does by itself each time: they do not make a source stale.
+_AUTOMATIC = ("layers-of", "article-of", "transcript", "captured-source", "primary-source")
+
+
+def stale(store, *, limit=20) -> dict:
+    """The sources that changed after something was made from them, those with a recorded revision first."""
+    if type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError("limit must be an integer from 1 to 200")
+    pairs = {}                                           # {(source, work): whether a revision tells}
+    with store._transaction() as conn:
+        last = {}
+        for row in conn.execute("""SELECT source_uri, source_revision, result_uri FROM revision_edges
+                                   WHERE relation != 'supersedes' ORDER BY sequence"""):
+            last[row["source_uri"], row["result_uri"]] = row["source_revision"]
+        cards = _cards(conn, {uri for pair in last for uri in pair})
+        for (source, work), used in last.items():
+            card = cards.get(source)
+            newest = None if card is not None and card["named"] else _versions(conn, source, None)[1]
+            if _revision_now(used, card, newest) not in (None, used):
+                pairs[source, work] = True
+        kinds = _marks(_REDONE)
+        for near, far, relations in (("to", "from", MADE_FROM), ("from", "to", MAKES)):
+            for row in conn.execute(f"""
+                    SELECT s.uri AS source, w.uri AS work, s.recorded_from AS changed,
+                           max(e.recorded_from, w.recorded_from) AS made
+                    FROM edges AS e CROSS JOIN items AS s ON s.uri = e.{near}_uri CROSS JOIN items AS w ON w.uri = e.{far}_uri
+                    WHERE {_REL} IN ({_marks(name for name in relations if name not in _AUTOMATIC)})
+                      AND w.kind IN ({kinds}) AND e.valid_to IS NULL
+                      AND s.silenced_at IS NULL AND w.silenced_at IS NULL AND s.recorded_from > w.recorded_from
+                    """):
+                if (row["source"], row["work"]) not in last and _late(row["changed"], row["made"]):
+                    pairs.setdefault((row["source"], row["work"]), False)
+        cards.update(_cards(conn, {source for source, _ in pairs} - cards.keys()))
+    found = {}
+    for (source, _), sure in pairs.items():
+        entry = found.setdefault(source, {"works": 0, "sure": 0})
+        entry["works"] += 1
+        entry["sure"] += sure
+    rows = [{"uri": source, "title": cards[source]["title"] if source in cards else _name(source),
+             "kind": cards[source]["kind"] if source in cards else reference(source).kind, "app": reference(source).app,
+             "changed_at": cards[source]["recorded_from"] if source in cards else None, **entry}
+            for source, entry in found.items()]
+    rows.sort(key=lambda row: row["changed_at"] or "", reverse=True)
+    rows.sort(key=lambda row: -row["sure"])
+    return {"sources": rows[:limit], "total": len(rows)}
+
+
 def mark_updated(store, *, work_uri, source_uri, request_id=None) -> dict:
     """Record that a work was brought up to date with what its source is now."""
     work_uri, source_uri = reference(work_uri).uri, reference(source_uri).uri

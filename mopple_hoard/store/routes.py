@@ -341,6 +341,12 @@ def source_impact_query(uri: str, store: StoreDependency, revision: str | None =
                                     only_pending=only_pending), store)
 
 
+@router.get("/impact/stale")
+def stale_sources(store: StoreDependency, limit: Annotated[int, Query(ge=1, le=200)] = 20):
+    """The sources that changed after something was made from them."""
+    return store.stale_sources(limit=limit)
+
+
 @router.post("/impact/updated")
 def work_updated(payload: UpdatedWrite, store: StoreDependency):
     """Record that a work was brought up to date with what its source is now."""
