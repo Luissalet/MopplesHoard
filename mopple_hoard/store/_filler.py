@@ -23,7 +23,11 @@ class Filler:
 
     def step(self) -> dict:
         try:
-            result = self._store_of().embed_missing(self._batch)
+            store = self._store_of()
+            result = store.embed_missing(self._batch)
+            # What an import wrote since the last round is read here, so the next search does not wait for it.
+            if not result["embedded"] and result["status"] == "available" and hasattr(store, "warm"):
+                store.warm()
         except Exception as exc:  # noqa: BLE001 - the store may be busy or the model gone; the next round tries again
             self.state.update(status="error", error=f"{type(exc).__name__}: {exc}"[:200])
             return {"status": "error", "embedded": 0}

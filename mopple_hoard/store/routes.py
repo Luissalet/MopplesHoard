@@ -222,8 +222,8 @@ def _configured_store(data_dir: Path) -> Store:
     except ModuleNotFoundError as exc:
         if exc.name != "mopple_hoard.embed":
             raise
-        return open_store(data_dir)
-    return open_store(data_dir, embedder=provider())
+        return open_store(data_dir, live=True)
+    return open_store(data_dir, embedder=provider(), live=True)
 
 
 def get_store(request: Request) -> Store:
@@ -423,6 +423,13 @@ def search_shelves(payload: SavedSearch, store: StoreDependency):
 @router.post("/recall")
 def recall(payload: RecallRead, store: StoreDependency):
     return _call(store.recall_details, payload)
+
+
+@router.get("/pulse")
+async def pulse(request: Request):
+    """Whether the memory is ready, warming, slow or failing. Answered at once, without reading the database, so a
+    caller whose search timed out can tell a busy memory from one that is not running."""
+    return get_store(request).pace_pulse()
 
 
 @router.get("/scopes")

@@ -15,7 +15,9 @@ except ImportError:  # SQLite recall still works without NumPy.
 _TABLES = ("item_vecs", "chunk_vecs")
 _PAGE_SIZE = 256
 _MIN_SCORE = 1e-8
-_HEAD = 512
+#: Best scored rows checked against the filter before walking every item it lets through. A document with many
+#: fragments, or a filter that leaves out part of the store, takes the second step.
+_HEADS = (512, 4096)
 _ROWS = {
     "item_vecs": """SELECT v.item_uri, '', v.vector FROM item_vecs AS v NOT INDEXED
                     WHERE v.rowid BETWEEN ? AND ? AND v.model = ? AND v.dim = ?""",
@@ -141,13 +143,15 @@ def _scores(conn, path, query_vector):
     return keys, scores
 
 
-def _head(scores):
+def _head(scores, size):
+    """The best ``size`` rows in order, and whether they are every row with a score."""
     indices = np.flatnonzero(scores >= _MIN_SCORE)
-    if len(indices) > _HEAD:
+    whole = len(indices) <= size
+    if not whole:
         positive = scores[indices]
-        boundary = np.partition(positive, -_HEAD)[-_HEAD]
+        boundary = np.partition(positive, -size)[-size]
         indices = indices[positive >= boundary]
-    return indices[np.argsort(-scores[indices], kind="stable")][:_HEAD]
+    return indices[np.argsort(-scores[indices], kind="stable")][:size], whole
 
 
 def _eligible(conn, where, params, columns):
@@ -178,13 +182,16 @@ def _nearest(conn, path, query_vector, where, params, count, per_document=None):
     columns = "i.uri"
     if per_document is not None:
         columns += ", EXISTS (SELECT 1 FROM chunks AS own WHERE own.document_uri = i.uri)"
-    if scores is not None and 0 < count <= _HEAD:
-        top = _head(scores)
-        uris = {keys[i][0] for i in top}
-        found = {row[0]: row[-1] for row in keyed(conn, "items", uris, where, params, columns, "i")}
-        dense = _take(keys, scores, top, found, count, per_document)
-        if len(dense) == count:
-            return dense, True
+    if scores is not None and 0 < count <= _HEADS[0]:
+        found, checked = {}, set()
+        for size in _HEADS:
+            top, whole = _head(scores, size)
+            uris = {keys[i][0] for i in top} - checked
+            checked |= uris
+            found.update((row[0], row[-1]) for row in keyed(conn, "items", uris, where, params, columns, "i"))
+            dense = _take(keys, scores, top, found, count, per_document)
+            if len(dense) == count or (whole and dense):
+                return dense, True
 
     candidates = {row[0]: row[-1] for row in _eligible(conn, where, params, columns)}
     mask = np.fromiter((uri in candidates for uri, _ in keys), dtype=bool, count=len(keys))

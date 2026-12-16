@@ -52,7 +52,7 @@ class Context:
         with self._store_lock:
             if self._store is None:
                 module = component("store", "The Mopple store is not installed.")
-                self._store = module.open_store(self.data_dir, embedder=embed.provider())
+                self._store = module.open_store(self.data_dir, embedder=embed.provider(), live=True)
             return self._store
 
 

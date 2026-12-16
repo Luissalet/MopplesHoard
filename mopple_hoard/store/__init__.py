@@ -6,13 +6,14 @@ import hashlib
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
+from threading import Lock
 from time import monotonic, sleep
 
 from ._embeddings import _batches, embed_documents, embed_query, save_vector
 from ._facts import read_facts, write_fact
 from ._graph import Neighborhood, is_visible, raw_item
 from ._migrations import migrate
-from . import _annotate, _examples, _freshness, _recent, _related, _revisions, _substring
+from . import _annotate, _examples, _freshness, _pace, _recent, _related, _revisions, _substring, _vector_index
 from ._paged import MATCHES, ORDERS, Text
 from ._paged import options as paged_options
 from ._paged import search_documents as search_paged_documents
@@ -92,10 +93,19 @@ def _raw_kinds_clause(parent: str) -> str:
     return " AND p.kind NOT IN (" + ", ".join(f"'{kind}'" for kind in RAW_KINDS) + ")" if parent == "items" else ""
 
 
+#: Connections the store of a running app leaves open between calls; more calls at once open their own.
+_KEPT = 6
+
+
 class Store:
-    def __init__(self, path: Path, embedder=None):
+    def __init__(self, path: Path, embedder=None, *, live=False):
         self.path = path
         self.embedder = embedder
+        # Closing a connection unmaps the whole file and drops its pages: on a large store that is tens of
+        # milliseconds of every call. A running app keeps a few open; a script or a test closes each one.
+        self._idle: list | None = [] if live else None
+        self._idle_lock = Lock()
+        self.pace = _pace.of(path) if live else None
         with closing(self._connect()) as conn:
             deadline = monotonic() + 10
             while True:
@@ -111,7 +121,7 @@ class Store:
                 migrate(conn)
 
     def _connect(self):
-        conn = sqlite3.connect(self.path, timeout=10)
+        conn = sqlite3.connect(self.path, timeout=10, check_same_thread=self._idle is None)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA mmap_size = 2147483648")
@@ -119,9 +129,56 @@ class Store:
 
     @contextmanager
     def _transaction(self, *, write=False):
-        with closing(self._connect()) as conn, conn:
-            conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-            yield conn
+        begin = "BEGIN IMMEDIATE" if write else "BEGIN"
+        if self._idle is None:
+            with closing(self._connect()) as conn, conn:
+                conn.execute(begin)
+                yield conn
+            return
+        with self._idle_lock:
+            conn = self._idle.pop() if self._idle else None
+        conn = conn or self._connect()
+        done = False
+        try:
+            with conn:
+                conn.execute(begin)
+                yield conn
+            done = True
+        finally:
+            with self._idle_lock:
+                keep = done and len(self._idle) < _KEPT
+                if keep:
+                    self._idle.append(conn)
+            if not keep:
+                conn.close()
+
+    def pace_pulse(self) -> dict:
+        """How the searches of this store are going (see ``_pace``)."""
+        return (self.pace or _pace.of(self.path)).pulse()
+
+    def close(self):
+        """Close the connections kept between calls."""
+        if self._idle is not None:
+            with self._idle_lock:
+                idle, self._idle[:] = list(self._idle), []
+            for conn in idle:
+                conn.close()
+
+    def warm(self) -> dict:
+        """Read what the first search by meaning needs: the model and the matrix of its vectors. Answers the model,
+        how many vectors are ready and the seconds it took."""
+        started = monotonic()
+        backend = getattr(self.embedder, "_backend", None)
+        if hasattr(backend, "_load"):
+            backend._load()
+        vector, status = embed_query(self.embedder, "memory")
+        ready = 0
+        if vector is not None and _vector_index.available():
+            with self._transaction() as conn:
+                ready = len(_vector_index._space(conn, conn.execute("PRAGMA database_list").fetchone()[2],
+                                                 vector[0], vector[1]).keys)
+        return {"status": status, "model": vector[0] if vector else None, "vectors": ready,
+                "seconds": round(monotonic() - started, 2)}
 
     def _write(self, operation, writer, key, args, save, *, prepare=None):
         if key is not None:
@@ -506,7 +563,20 @@ class Store:
         _substring.start(self)
         return self.substring_index_status()
 
-    def recall_details(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
+    def recall_details(self, *args, **kwargs) -> dict:
+        """The answer of ``_recall_details``; the store of a running app adds ``pace`` (``ms`` and ``state``)."""
+        if self.pace is None:
+            return self._recall_details(*args, **kwargs)
+        try:
+            with self.pace.track("recall") as taken:
+                answer = self._recall_details(*args, **kwargs)
+        except ValueError:
+            self.pace.forgive()          # a wrong question says nothing about the memory
+            raise
+        answer["pace"] = taken
+        return answer
+
+    def _recall_details(self, query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None,
                        granularity="document", per_document=PER_DOCUMENT, match=None, order=None,
                        offset=None, prefix=None, with_title=None, meta=None, locator_prefix=None,
                        locator_prefix_not=None, order_by=None, freshness=None, dates=None, facets=None,
@@ -742,7 +812,9 @@ class Store:
         return self._write("log_usage", writer, idempotency_key, (actor, uri, action, context, source), save)
 
 
-def open_store(data_dir, *, embedder=None) -> Store:
+def open_store(data_dir, *, embedder=None, live=False) -> Store:
+    """The store of ``data_dir``. ``live`` is for a running app: it keeps a few connections open between calls and
+    times its searches (``pace``), and each recall says in ``pace`` how long it took."""
     directory = Path(data_dir).resolve()
     directory.mkdir(parents=True, exist_ok=True)
-    return Store(directory / "mopple.db", embedder)
+    return Store(directory / "mopple.db", embedder, live=live)

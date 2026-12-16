@@ -68,7 +68,7 @@ def test_eligible_vectors_keep_hybrid_mode_even_when_none_score(tmp_path):
 
 
 def test_top_partition_keeps_exact_ties_in_both_granularities(tmp_path, monkeypatch):
-    monkeypatch.setattr(_vector_index, "_HEAD", 3)
+    monkeypatch.setattr(_vector_index, "_HEADS", (3, 5))
     store = open_store(tmp_path, embedder=Embedder())
     for name in ("f", "e", "d", "c", "b", "a"):
         store.put_item(f"hoard://fixture/note/{name}", "note", name, "x=0.5")

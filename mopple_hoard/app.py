@@ -3,6 +3,7 @@
 from contextlib import asynccontextmanager
 from importlib import import_module
 from pathlib import Path
+from threading import Thread
 from types import ModuleType
 
 from fastapi import FastAPI, Request
@@ -38,6 +39,7 @@ async def _lifespan(app: FastAPI):
     bank_routes = _optional_module(f"{__package__}.skillbank.routes")
     if bank_routes is not None:
         bank_routes.start_keeper(app)
+    _warm_memory(bank_routes, app)
     filler = _start_filler(app, bank_routes)
     refresher = _start_refresher(app)
     yield
@@ -48,6 +50,22 @@ async def _lifespan(app: FastAPI):
     keeper = getattr(app.state, "skill_keeper", None)
     if keeper is not None:
         keeper.stop()
+
+
+def _warm_memory(bank_routes, app: FastAPI) -> None:
+    """Read the model and the matrix of vectors in the background, so the first search does not wait for them."""
+    store = bank_routes.bank_of(app).store if bank_routes is not None else None
+    if getattr(store, "pace", None) is None:
+        return
+
+    def run():
+        store.pace.warm = {"state": "warming"}
+        try:
+            store.pace.warm = {"state": "done", **store.warm()}
+        except Exception as exc:  # noqa: BLE001 - the searches go on by words and the next one tries again
+            store.pace.warm = {"state": "failed", "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+    Thread(target=run, name="mopple-warm", daemon=True).start()
 
 
 def _start_filler(app: FastAPI, bank_routes):
@@ -95,10 +113,12 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
             more.install_more(app)          # the recall quality bench and skill drafts from saved sources
 
     def health() -> dict:
+        store = getattr(getattr(app.state, "skillbank", None), "store", None)
         return {
             "service": SERVICE,
             "version": __version__,
             "modules": modules,
+            **({"memory": store.pace_pulse()} if hasattr(store, "pace_pulse") else {}),
             "hoard_link": family.health_block(),
         }
 

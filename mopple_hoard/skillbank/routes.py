@@ -28,7 +28,7 @@ def bank_of(app) -> SkillBank:
             if store is None:
                 try:
                     from ..store import open_store
-                    store = open_store(app.state.settings.data_dir, embedder=embed.provider())
+                    store = open_store(app.state.settings.data_dir, embedder=embed.provider(), live=True)
                 except Exception:  # noqa: BLE001 - the bank works without the general store
                     store = None
             bank = app.state.skillbank = open_bank(app.state.settings.data_dir, embedder=default_embedder(), store=store)

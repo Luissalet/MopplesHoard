@@ -190,6 +190,13 @@ def _locator_params(prefixes):
     return [value for prefix in prefixes for value in (len(prefix), prefix)]
 
 
+def _tuples(conn):
+    """A cursor that gives plain tuples: building a ``Row`` per match costs as much as reading it."""
+    cursor = conn.cursor()
+    cursor.row_factory = None
+    return cursor
+
+
 class _Lookup:
     """Where the words of one paged query are looked for, and what a hit must pass besides them."""
 
@@ -272,10 +279,10 @@ class _Lookup:
         the title of its document, under ``with_title``), any document; rank 0 unless ``ranked``."""
         index = self.chunks_index
         rank = f"bm25({index})" if ranked else "0"
-        rows = [tuple(row) for row in self.conn.execute(f"""
+        rows = _tuples(self.conn).execute(f"""
             SELECT c.document_uri, c.uri, {rank}, c.ordinal, {index}.rowid
             FROM {index} CROSS JOIN chunks AS c ON c.rowid = {index}.rowid
-            WHERE {index} MATCH ?{self.chunk_and}""", (self.expr, *self.chunk_params))]
+            WHERE {index} MATCH ?{self.chunk_and}""", (self.expr, *self.chunk_params)).fetchall()
         if self.with_title:
             known = {row[4] for row in rows}
             rows += [(document, chunk, rank_ if ranked else 0, ordinal, rowid)
@@ -377,6 +384,49 @@ def _document_matches(lk):
     documents = [uri for uri in lk.fragment_documents() if uri not in found]
     found.update(tuple(row) for row in keyed(conn, "items", documents, lk.where, lk.params, f"i.uri, {lk.sort}", "i"))
     return found
+
+
+def _scan_documents(lk, count):
+    """``(matches, lexical, best fragments, labels)`` of a ranked query, reading the text indexes once.
+
+    ``matches`` is what ``_document_matches`` answers and the next two what ``_lexical_documents`` answers for
+    ``count``; ``labels`` is ``{uri: (origin app, kind)}`` of every match, which the facets count. Asking for the
+    whole set and for its best rows separately reads every match of a common word twice."""
+    if lk.expr is None:
+        return {}, {}, {}, {}
+    conn, index = lk.conn, lk.items_index
+    matches, labels, own = {}, {}, {}
+    if lk.own:
+        for uri, day, rowid, rank, app, kind in _tuples(conn).execute(f"""
+                SELECT i.uri, {lk.sort}, {index}.rowid, bm25({index}, 4.0, 1.0), i.origin_app, i.kind
+                FROM {index} CROSS JOIN items AS i ON i.rowid = {index}.rowid
+                WHERE {index} MATCH ? AND {lk.where}""", (lk.expr, *lk.params)):
+            matches[uri], labels[uri], own[uri] = day, (app, kind), (rank, rowid)
+    best = {}
+    for document, chunk, rank, ordinal, rowid in lk.fragment_rows(True):
+        place = (rank, ordinal)
+        if document not in best or place < best[document][0]:
+            best[document] = (place, chunk, rowid)
+    for uri, day, app, kind in keyed(conn, "items", [uri for uri in best if uri not in matches], lk.where, lk.params,
+                                     f"i.uri, {lk.sort}, i.origin_app, i.kind", "i"):
+        matches[uri], labels[uri] = day, (app, kind)
+    items = {uri: {"uri": uri, "fts_rowid": own[uri][1], "rank": own[uri][0]}
+             for uri in heapq.nsmallest(count, own, key=lambda uri: (own[uri][0], uri))}
+    chunks = {uri: {"uri": uri, "chunk_uri": best[uri][1], "fts_rowid": best[uri][2], "rank": best[uri][0][0]}
+              for uri in heapq.nsmallest(count, (uri for uri in best if uri in matches),
+                                         key=lambda uri: (best[uri][0][0], uri))}
+    return (matches, *_merge_lexical(items, chunks, count), labels)
+
+
+def _label_counts(labels, names):
+    """``_annotate.facet_counts`` for labels already read."""
+    counts = {name: {} for name in names}
+    for label, count in Counter(labels).items():
+        if label[1] != "history":
+            for name, value in zip(_annotate.FACETS, label):
+                if name in counts:
+                    counts[name][value] = counts[name].get(value, 0) + count
+    return {name: dict(sorted(counts[name].items(), key=lambda pair: (-pair[1], pair[0]))) for name in names}
 
 
 def _newest(pairs, count):
@@ -508,10 +558,11 @@ def search_documents(conn, query, scope, kinds, valid, limit, offset, source_app
     rows, trust, weights = {}, {}, {}
     lexical, lexical_chunks, dense, graph, head, texted, mode, pruned = {}, {}, {}, {}, [], set(), "text", 0
     # Every item whose text matches: their number, their dates, and whether a candidate of the head has text.
-    matches = _document_matches(lk)
-    if order == "relevance" or match == "any":
-        if lk.expr is not None:
-            lexical, lexical_chunks = _lexical_documents(lk, DEPTH)
+    ranked, labels = order == "relevance" or match == "any", None
+    if not ranked:
+        matches = _document_matches(lk)
+    else:
+        matches, lexical, lexical_chunks, labels = _scan_documents(lk, DEPTH)
         dense, compatible = _recall._dense(conn, query_vector, where, params, DEPTH)
         dense = _dense_documents(lk, dense)
         if query_vector is not None and not compatible:
@@ -554,7 +605,12 @@ def search_documents(conn, query, scope, kinds, valid, limit, offset, source_app
     hits = _recall._hits(conn, [(uri, scores.get(uri, 0.0)) for uri in page], lexical, lexical_chunks, shown, graph,
                          lk.snippet_expr, rows, trust, weights, mode, status, query_vector)
     _document_snippets(lk, hits, page, lexical, lexical_chunks, shown)
-    extra_facets = {"facets": _annotate.facet_counts(conn, dict.fromkeys([*matches, *extra], 1), facets)} if facets else {}
+    extra_facets = {}
+    if facets and labels is not None:
+        extra_facets["facets"] = _label_counts(
+            [*labels.values(), *((rows[uri]["origin_app"], rows[uri]["kind"]) for uri in extra)], facets)
+    elif facets:
+        extra_facets["facets"] = _annotate.facet_counts(conn, dict.fromkeys([*matches, *extra], 1), facets)
     return _answer(hits, total, offset, match, order, mode, status, pruned, terms=terms,
                    total_text=len(matches), total_similar=len(extra), **extra_facets)
 
