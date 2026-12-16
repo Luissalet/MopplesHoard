@@ -1,7 +1,12 @@
-"""Prepare or import a frozen Hypatia study-library snapshot through the Store API."""
+"""Prepare or import a Hypatia study-library snapshot through the Store API.
+
+A run brings the store to the snapshot: what is already there as it should be is left alone (its vectors stay), what
+changed is written again, a source that stopped being indexed or was removed is hidden, and one indexed again shows.
+"""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from contextlib import closing, contextmanager
@@ -10,6 +15,7 @@ from urllib.parse import quote
 
 _APP = "hypatia"
 _OPERATIONS = ("documents", "chunks", "silences", "citation_items", "citations", "edges")
+_LATEST = "9999-12-31T00:00:00+00:00"
 _ARRAY = """
 CASE WHEN json_valid(payload) THEN
   CASE WHEN json_type(payload) = 'array' THEN payload ELSE '[]' END
@@ -132,9 +138,32 @@ def _scope(subject_id):
     return {"sphere": "personal", "project": f"{_APP}:{subject_id}", "world": None}
 
 
-def _key(operation, uri, target=""):
-    # Fixed identities deliberately reject changed inputs on a resumed frozen-snapshot run.
-    return f"{_APP}:study-v1:{operation}:{uri}:{target}"
+def _key(operation, uri, target="", state=None):
+    """The identity of a write: the same content over the same stored revision is the same write."""
+    digest = "" if state is None else ":" + hashlib.sha256(
+        json.dumps(state, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+    return f"{_APP}:study-v1:{operation}:{uri}:{target}{digest}"
+
+
+def _stored(store, uri, scope):
+    """The item kept at ``uri`` now, hidden or not."""
+    return store.get_item(uri, scope=scope, as_of=_LATEST, include_silenced=True)
+
+
+def _stored_chunks(store, uri):
+    with store._transaction() as conn:
+        return [(row["locator"], row["text"]) for row in conn.execute(
+            "SELECT locator, text FROM chunks WHERE document_uri = ? ORDER BY ordinal", (uri,))]
+
+
+def _removed(store, uris):
+    """The visible documents this import wrote whose source is no longer in the snapshot."""
+    with store._transaction() as conn:
+        rows = conn.execute("""SELECT uri, sphere, project, world FROM items
+                               WHERE origin_app = ? AND by_app = ? AND kind = 'document' AND silenced_at IS NULL""",
+                            (_APP, _APP)).fetchall()
+    return [(row["uri"], {"sphere": row["sphere"], "project": row["project"] or None, "world": row["world"] or None})
+            for row in rows if row["uri"] not in uris and row["project"].startswith(f"{_APP}:")]
 
 
 def _apply(db, citation_query, store, acknowledged, stage):
@@ -163,19 +192,39 @@ def _apply(db, citation_query, store, acknowledged, stage):
             if chunk["heading"] is not None:
                 headings[locator] = chunk["heading"]
         origin.update(uri=_uri("source", sid), headings=headings)
-        result = store.add_document(
-            uri, origin["title"] or origin["filename"], origin, chunks, scope=scope,
-            valid_from=origin["added_at"] or None, by_app=_APP, idempotency_key=_key("document", uri),
-        )
-        if result["uri"] != uri or result["chunk_count"] != len(chunks):
-            raise ValueError("Store receipt differs from the planned document")
+        title = origin["title"] or origin["filename"]
+        pairs = [(chunk["locator"], chunk["text"]) for chunk in chunks]
+        current = _stored(store, uri, scope)
+        if current is None or (current["title"], current["source"]) != (title, origin) \
+                or _stored_chunks(store, uri) != pairs:
+            result = store.add_document(
+                uri, title, origin, chunks, scope=scope, valid_from=origin["added_at"] or None, by_app=_APP,
+                idempotency_key=_key("document", uri, state=[title, origin, pairs, current and current["recorded_from"]]),
+            )
+            if result["uri"] != uri or result["chunk_count"] != len(chunks):
+                raise ValueError("Store receipt differs from the planned document")
         acknowledged["documents"] += 1
-        acknowledged["chunks"] += result["chunk_count"]
+        acknowledged["chunks"] += len(chunks)
+        hidden = current is not None and current["silenced_at"] is not None
         if origin["status"] != "indexed":
             stage[0] = "silence"
-            if store.silence(uri, scope=scope, by_app=_APP, idempotency_key=_key("silence", uri)) is None:
+            if not hidden and store.silence(uri, scope=scope, by_app=_APP, idempotency_key=_key(
+                    "silence", uri, state=[origin, current and current["recorded_from"]])) is None:
                 raise ValueError("Store did not acknowledge the visibility change")
             acknowledged["silences"] += 1
+        elif hidden and (current["source"] or {}).get("status") != "indexed":
+            # Hidden by this import while it was not indexed; one hidden by the person stays hidden.
+            stage[0] = "restore"
+            if store.restore(uri, scope=scope, by_app=_APP, idempotency_key=_key(
+                    "restore", uri, state=[origin, current["recorded_from"]])) is None:
+                raise ValueError("Store did not acknowledge the visibility change")
+
+    stage[0] = "silence"
+    for uri, scope in _removed(store, {_uri("document", sid) for sid in subjects}):
+        row = _stored(store, uri, scope)
+        store.silence(uri, scope=scope, by_app=_APP,
+                      idempotency_key=_key("removed", uri, state=row["recorded_from"]))
+        acknowledged["removed"] = acknowledged.get("removed", 0) + 1
 
     for row in db.execute(f"""
         SELECT kind, id, subject_id, created_at, payload FROM ({citation_query})
@@ -193,13 +242,15 @@ def _apply(db, citation_query, store, acknowledged, stage):
             uri_for_source = _uri("document", sid) if subjects.get(sid) == row["subject_id"] else None
             references.append({"citation": citation, "document_uri": uri_for_source})
         valid_from = row["created_at"] or None
-        result = store.put_item(
-            uri, "citation", "Notebook citations", scope=scope, source=source,
-            valid_from=valid_from, meta={"references": references}, by_app=_APP,
-            idempotency_key=_key("citation", uri),
-        )
-        if result["uri"] != uri:
-            raise ValueError("Store receipt differs from the planned citation item")
+        current = _stored(store, uri, scope)
+        if current is None or current["meta"] != {"references": references}:
+            result = store.put_item(
+                uri, "citation", "Notebook citations", scope=scope, source=source,
+                valid_from=valid_from, meta={"references": references}, by_app=_APP,
+                idempotency_key=_key("citation", uri, state=[references, current and current["recorded_from"]]),
+            )
+            if result["uri"] != uri:
+                raise ValueError("Store receipt differs from the planned citation item")
         acknowledged["citation_items"] += 1
         acknowledged["citations"] += len(references)
         for target in dict.fromkeys(ref["document_uri"] for ref in references if ref["document_uri"]):

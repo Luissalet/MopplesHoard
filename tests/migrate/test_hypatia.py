@@ -167,16 +167,33 @@ def test_resume_after_lost_link_response(source, tmp_path, monkeypatch):
     assert len(open_store(destination).around(MESSAGE, scope=SCOPE)["edges"]) == 1
 
 
-def test_changed_snapshot_is_reported_as_conflict(source, tmp_path):
+def test_a_changed_snapshot_brings_the_store_up_to_date(source, tmp_path):
     store = open_store(tmp_path / "destination")
     assert run(source, store, dry_run=False)["ok"]
     with closing(sqlite3.connect(source)) as db, db:
         db.execute("UPDATE chunks SET text = 'Changed revision' WHERE id = 31")
     report = run(source, store, dry_run=False)
-    assert not report["ok"]
-    assert report["error"] == {"operation": "add_document", "type": "IdempotencyConflict"}
-    assert report["differences"]["documents"] == 2
-    assert store.recall("Elliptic", scope=SCOPE)[0]["uri"] == DOC
+    assert report["ok"] and report["acknowledged"]["documents"] == 2
+    assert store.recall("Elliptic", scope=SCOPE, kinds=["document"]) == []
+    assert store.recall("Changed", scope=SCOPE)[0]["uri"] == DOC
+    recorded = store.get_item(DOC, scope=SCOPE)["recorded_from"]
+    assert run(source, store, dry_run=False)["ok"]
+    assert store.get_item(DOC, scope=SCOPE)["recorded_from"] == recorded     # nothing is written twice
+
+
+def test_visibility_follows_the_source_and_removed_sources_are_hidden(source, tmp_path):
+    store = open_store(tmp_path / "destination")
+    assert run(source, store, dry_run=False)["ok"]
+    with closing(sqlite3.connect(source)) as db, db:
+        db.execute("UPDATE sources SET status = 'indexed' WHERE id = 'src_pending'")
+        db.execute("UPDATE sources SET status = 'error' WHERE id = 'src_demo'")
+    assert run(source, store, dry_run=False)["ok"]
+    assert store.get_item(DOC, scope=SCOPE) is None
+    assert store.get_item(PENDING, scope=SCOPE)["source"]["status"] == "indexed"
+    with closing(sqlite3.connect(source)) as db, db:
+        db.execute("DELETE FROM sources WHERE id = 'src_pending'")
+    assert run(source, store, dry_run=False)["acknowledged"]["removed"] == 1
+    assert store.get_item(PENDING, scope=SCOPE) is None
 
 
 def test_preflight_reports_bad_citations_and_orphans(source, tmp_path):
