@@ -8,7 +8,7 @@ Text = Annotated[str, Field(min_length=1)]
 Limit = Annotated[int, Field(ge=1, le=100)]
 
 
-from ..store._revision_contract import DerivativeFields, ImpactFields, ProcedureExampleFields, ProcedureSearchFields, RefStatusFields, RevisionLinkFields
+from ..store._revision_contract import DerivativeFields, ImpactFields, ImpactSearch, ProcedureExampleFields, ProcedureSearchFields, RefStatusFields, RevisionLinkFields, UpdatedFields
 
 
 class Arguments(BaseModel):
@@ -254,6 +254,14 @@ class RevisionLink(Scoped, RevisionLinkFields):
 
 
 class RevisionImpact(Scoped, ImpactFields):
+    pass
+
+
+class Impact(Arguments, ImpactSearch):
+    pass
+
+
+class MarkUpdated(Arguments, UpdatedFields):
     pass
 
 

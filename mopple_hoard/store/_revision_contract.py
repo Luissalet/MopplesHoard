@@ -2,7 +2,7 @@
 
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 RevisionRelation = Literal["derived_from", "cites", "supersedes"]
 
@@ -22,6 +22,24 @@ class RevisionLinkFields(BaseModel):
     source: RevisionRef
     result: RevisionRef
     relation: RevisionRelation
+
+
+class ImpactSearch(BaseModel):
+    """``uri``: a hoard:// address, the path or name of a file, or a title."""
+    uri: str
+    revision: str | None = None
+    locator: str | None = None
+    scope: dict[str, str | None] | None = None
+    depth: int = Field(default=6, ge=1, le=12)
+    limit: int = Field(default=300, ge=1, le=1000)
+    assume_changed: bool = False
+    only_pending: bool = False
+
+
+class UpdatedFields(BaseModel):
+    work_uri: str
+    source_uri: str
+    request_id: str | None = None
 
 
 class DerivativeFields(BaseModel):

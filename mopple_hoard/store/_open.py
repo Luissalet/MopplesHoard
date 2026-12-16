@@ -36,3 +36,16 @@ def open_target(uri, locator=None, *, timeout_s: float = 1.5) -> dict:
         return {"ok": False, "reason": str(reason or f"hub_status_{status}")[:80]}
     except Exception as exc:  # noqa: BLE001 - the page only needs to know it cannot open
         return {"ok": False, "reason": "error", "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+def describe(uri, *, timeout_s: float = 3.5) -> str | None:
+    """The title the hub gives an address (``GET /api/open/describe``), or None."""
+    try:
+        from ..hoard_link import family
+        from ..hoard_link._hubclient import fetch
+        status, body = fetch(f"{family._hub()}/api/open/describe?uri={quote(str(uri), safe='')}", timeout=timeout_s,
+                             headers=family._headers())
+        title = body.get("title") if status == 200 and isinstance(body, dict) else None
+        return str(title)[:300] if title else None
+    except Exception:  # noqa: BLE001 - the address is shown instead
+        return None

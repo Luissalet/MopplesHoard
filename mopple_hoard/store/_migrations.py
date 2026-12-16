@@ -2,6 +2,7 @@
 
 from sqlite3 import Connection, complete_statement
 
+from . import _impact
 from ._revisions import SCHEMA as REVISION_EDGES
 
 from ._vector_index import _PAGE_SIZE
@@ -249,5 +250,6 @@ def migrate(conn: Connection) -> None:
         _run(sql, str(version), conn)
         conn.execute("INSERT INTO store_migrations(version) VALUES (?)", (version,))
     _run(ENSURED, "ensured", conn)
+    _run(_impact.INDEXES, "impact indexes", conn)
     if 2 in known and conn.execute("SELECT 1 FROM sqlite_schema WHERE name = ?", ("vector_index_pages",)).fetchone() is None:
         _run(_VECTOR_INDEX, "vector index", conn)

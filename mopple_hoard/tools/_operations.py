@@ -163,6 +163,14 @@ def impact(context, args):
     return {"ok": True, **revision_impact(context.store, **args.model_dump())}
 
 
+def source_impact(context, args):
+    return {"ok": True, **context.store.impact(**args.model_dump())}
+
+
+def mark_updated(context, args):
+    return {"ok": True, **context.store.mark_updated(**args.model_dump())}
+
+
 def derivatives(context, args):
     return {"ok": True, **context.store.derivatives(**args.model_dump())}
 

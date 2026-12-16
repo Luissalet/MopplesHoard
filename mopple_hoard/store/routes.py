@@ -17,7 +17,7 @@ from ._preview import PreviewRequest, preview
 from ._reading_lists import ReadingList, SendReadingList, reading_lists
 from ._saved_searches import SavedSearch, saved_searches
 from ._revisions import revision_impact
-from ._revision_contract import DerivativeFields, ImpactFields, ProcedureExampleFields, ProcedureSearchFields, RefStatusFields, RevisionLinkFields
+from ._revision_contract import DerivativeFields, ImpactFields, ImpactSearch, ProcedureExampleFields, ProcedureSearchFields, RefStatusFields, RevisionLinkFields, UpdatedFields
 
 router = APIRouter(prefix="/api/store", tags=["store"])
 Sphere = Literal["personal", "work", "freelance"]
@@ -318,6 +318,33 @@ def link_revision(payload: RevisionLink, store: StoreDependency):
 @router.post("/revision_impact")
 def impact(payload: RevisionImpact, store: StoreDependency):
     return _call(lambda **fields: revision_impact(store, **fields), payload)
+
+
+class ImpactRead(Input, ImpactSearch):
+    pass
+
+
+class UpdatedWrite(Input, UpdatedFields):
+    pass
+
+
+@router.post("/impact")
+def source_impact(payload: ImpactRead, store: StoreDependency):
+    """The works made from a source, by project: which have to be updated and where each one opens."""
+    return _call(store.impact, payload)
+
+
+@router.get("/impact")
+def source_impact_query(uri: str, store: StoreDependency, revision: str | None = None, locator: str | None = None,
+                        assume_changed: bool = False, only_pending: bool = False):
+    return source_impact(ImpactRead(uri=uri, revision=revision, locator=locator, assume_changed=assume_changed,
+                                    only_pending=only_pending), store)
+
+
+@router.post("/impact/updated")
+def work_updated(payload: UpdatedWrite, store: StoreDependency):
+    """Record that a work was brought up to date with what its source is now."""
+    return _call(store.mark_updated, payload)
 
 
 @router.post("/derivatives")

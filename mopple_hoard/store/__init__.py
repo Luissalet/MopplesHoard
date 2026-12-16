@@ -13,7 +13,7 @@ from ._embeddings import _batches, embed_documents, embed_query, save_vector
 from ._facts import read_facts, write_fact
 from ._graph import Neighborhood, is_visible, raw_item
 from ._migrations import migrate
-from . import _annotate, _examples, _freshness, _pace, _recent, _related, _revisions, _substring, _vector_index
+from . import _annotate, _examples, _freshness, _impact, _pace, _recent, _related, _revisions, _substring, _vector_index
 from ._paged import MATCHES, ORDERS, Text
 from ._paged import options as paged_options
 from ._paged import search_documents as search_paged_documents
@@ -373,6 +373,14 @@ class Store:
     def derivatives(self, *, scope, source, relation=None, cursor=None, limit=30, direction="outgoing") -> dict:
         return _revisions.derivatives(self, scope=scope, source=source, relation=relation,
                                       cursor=cursor, limit=limit, direction=direction)
+
+    def impact(self, uri, **options) -> dict:
+        """The works made from a source in every project and what each needs when it changes (see ``_impact``)."""
+        return _impact.impact(self, uri=uri, **options)
+
+    def mark_updated(self, *, work_uri, source_uri, request_id=None) -> dict:
+        """Record that a work was brought up to date with what its source is now."""
+        return _impact.mark_updated(self, work_uri=work_uri, source_uri=source_uri, request_id=request_id)
 
     def related(self, *, uri, scope=None, limit=6) -> dict:
         return _related.related(self, uri=uri, scope=scope, limit=limit)
