@@ -14,7 +14,7 @@ PLAN_NAMES = """
     note_write ingest shelf review ratify catalog term query ontology gaps
     skills_recommend skills_search skill_read skill_feedback skills_tags skill_save skill_curate
     skills_sources skills_gaps skills_grow skill_export skills_review
-    skills_for_app skill_assign sources_refresh
+    skills_for_app skill_assign sources_refresh library_search
     link_revision derivatives revision_impact impact mark_updated ref_status record_procedure_example procedure_examples
     related reference_projects send_reference saved_searches reading_lists send_reading_list preview
 """.split()

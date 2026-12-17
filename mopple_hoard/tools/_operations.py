@@ -99,6 +99,17 @@ def search_shelves(context, args):
     return {"ok": True, **saved_searches(context.store, **args.model_dump())}
 
 
+def library_search(context, args):
+    from ..store._writer_library import search
+
+    result = search(context.store, **args.model_dump())
+    if not result["ready"]:
+        from ..migrate import refresh
+
+        refresh.request_library_refresh(context.data_dir)
+    return {"ok": True, **result}
+
+
 def recall(context, args):
     from ..store import SubstringIndexNotReady
     try:

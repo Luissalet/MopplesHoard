@@ -45,6 +45,8 @@ The default data directory is `data/`. Set `MOPPLE_DATA_DIR` and `MOPPLE_PORT` t
 
 ## Agent connection
 
+Mopple serves shared embeddings through `embed_texts`, `embed_query` and `embed_status`. The `mopple_library_search` tool ranks imported Writer passages by words or meaning, with document and chunk identifiers for citations. [Source refresh](docs/REFRESH.md) keeps the library in sync.
+
 Clients such as Faustus can use the stdio MCP definition in `faustus-plugin.json`. Configure `python mcp_server.py` as the stdio command from the same Python environment. Start the Mopple instance before connecting. Set `MOPPLE_URL` for a custom address and `MOPPLE_DATA_DIR` or `MOPPLE_TOKEN_FILE` for the matching instance token.
 
 `GET /api/agent/tools` lists the live catalogue. `POST /api/agent/call` accepts a tool `name` and `arguments` with the bearer token from `<data-dir>/mcp-token`. The bridge calls the same API. The `mopple_status` tool returns service health and module availability. An agent that needs a procedure asks `mopple_skills_recommend` with the work it has to do, reads its pick with `mopple_skill_read` and reports the result with `mopple_skill_feedback`.

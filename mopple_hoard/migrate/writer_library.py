@@ -192,17 +192,71 @@ def _document_payload(db, row, collection_uri, source_kind):
     return origin, chunks
 
 
-def _write(store, report, bucket, method, uri, args, provenance, scope, **fields):
+def _managed(store):
+    """Distinguish import receipts from unrelated rows sharing a Writer URI, including expired ones."""
+    with store._transaction() as conn:
+        return {uri: (digest, expiry) for uri, digest, expiry in conn.execute("""
+            SELECT i.uri, CASE WHEN i.by_app='borges' AND i.sphere='personal' AND i.project='' AND i.world=''
+                AND json_extract(s.payload, '$.by_app')='borges' THEN json_extract(s.payload, '$.migration_digest') END,
+                i.valid_to
+            FROM items i JOIN sources s ON s.uri=i.source_uri
+            WHERE i.uri GLOB 'hoard://borges/document/*' OR i.uri GLOB 'hoard://borges/collection/*'
+        """)}
+
+
+def _memberships(store):
+    with store._transaction() as conn:
+        return set(map(tuple, conn.execute("""
+            SELECT from_uri, to_uri FROM edges WHERE rel='in_collection' AND by_app='borges'
+            AND sphere='personal' AND project='' AND world='' AND valid_to IS NULL
+            AND from_uri GLOB 'hoard://borges/document/*'
+        """)))
+
+
+def _retire(store, managed, seen, members, previous):
+    """End visibility of removed imports and old memberships. Keep originals, citations and manual silences."""
+    from ..store._records import instant
+
+    now = instant()
+    removed = [(now, uri, digest) for uri, (digest, expiry) in managed.items()
+               if digest and expiry is None and uri not in seen]
+    with store._transaction(write=True) as conn:
+        conn.executemany("""
+            UPDATE items SET valid_to=? WHERE uri=? AND valid_to IS NULL AND by_app='borges'
+            AND (SELECT json_extract(payload,'$.migration_digest') FROM sources WHERE uri=items.source_uri)=?
+        """, removed)
+        conn.executemany("""
+            UPDATE edges SET valid_to=? WHERE from_uri=? AND rel='in_collection'
+            AND by_app='borges' AND valid_to IS NULL AND to_uri=?
+            AND sphere='personal' AND project='' AND world=''
+        """, [(now, doc, target) for doc, target in previous
+              if doc in managed and managed[doc][0] and members.get(doc) != target])
+    return len(removed)
+
+
+def _write(store, report, bucket, method, uri, args, provenance, scope, *, managed=None, **fields):
     # The receipt covers the content, including chunks which are not in get_item().
     fingerprint = _digest([uri, args, provenance, scope, fields])
     provenance["migration_digest"] = fingerprint
-    existing = store.get_item(uri, scope=scope, include_silenced=True)
-    if existing is not None:
-        source = existing.get("source")
-        if not isinstance(source, dict) or source.get("migration_digest") != fingerprint:
+    key = f"library-migration:v1:{fingerprint}"
+    if managed is None:
+        existing = store.get_item(uri, scope=scope, include_silenced=True)
+        if existing is not None:
+            source = existing.get("source")
+            if not isinstance(source, dict) or source.get("migration_digest") != fingerprint:
+                report["conflicts"][bucket] += 1
+                return False
+    else:
+        # A -> B -> A must replace B, not replay the receipt from the original A.
+        previous = managed.get(uri)
+        if previous == (fingerprint, None):
+            report["replayed"][bucket] += 1
+            return True
+        if previous and not previous[0]:
             report["conflicts"][bucket] += 1
             return False
-    result = method(uri, *args, scope=scope, idempotency_key=f"library-migration:v1:{fingerprint}", **fields)
+        key = existing = None
+    result = method(uri, *args, scope=scope, idempotency_key=key, **fields)
     if bucket == "documents" and result["chunk_count"] != len(fields["chunks"]):
         report["destination_count_mismatches"] += 1
         return False
@@ -210,7 +264,7 @@ def _write(store, report, bucket, method, uri, args, provenance, scope, **fields
     return True
 
 
-def run(source_path, store, dry_run=True) -> dict:
+def run(source_path, store, dry_run=True, *, sync=False) -> dict:
     """Import one frozen snapshot through Store; repeat it to resume interrupted writes."""
     with _snapshot(source_path) as (db, worlds):
         report, collections, documents = _plan(db, worlds)
@@ -225,8 +279,13 @@ def run(source_path, store, dry_run=True) -> dict:
         )
         report["remaining"] = report["planned"].copy()
         if dry_run or any(report["source_differences"].values()):
+            if sync:
+                report["complete"] = False
             return report
 
+        managed = _managed(store) if sync else None
+        previous = _memberships(store) if sync else set()
+        seen, members = set(), {}
         confirmed = report["confirmed"]
         document_fields = ", ".join((*_BASE_COLUMNS["documents"].split(), "index_version", "meta"))
         for collection in db.execute(f"SELECT c.* FROM {collections} c WHERE {_INCLUDED} ORDER BY id"):
@@ -236,9 +295,10 @@ def run(source_path, store, dry_run=True) -> dict:
             source["by_app"] = "borges"
             if not _write(
                 store, report, "collections", store.put_item, collection_uri,
-                ("source", collection["name"]), source, _SCOPE, source=source, by_app="borges",
+                ("source", collection["name"]), source, _SCOPE, source=source, by_app="borges", managed=managed,
             ):
                 continue
+            seen.add(collection_uri)
             confirmed["collections"] += 1
             for document in db.execute(
                 f"SELECT {document_fields} FROM {documents} WHERE collection_id=? ORDER BY id", (collection["id"],),
@@ -249,16 +309,19 @@ def run(source_path, store, dry_run=True) -> dict:
                 if not _write(
                     store, report, "documents", store.add_document, uri,
                     (document["title"] or document["rel_path"],), origin, _SCOPE,
-                    origin=origin, chunks=chunks, by_app="borges",
+                    origin=origin, chunks=chunks, by_app="borges", managed=managed,
                 ):
                     continue
                 confirmed["documents"] += 1
                 confirmed["units"] += len(origin["units"])
                 confirmed["chunks"] += len(chunks)
-                store.link(
-                    uri, collection_uri, "in_collection", scope=_SCOPE, by_app="borges",
-                    source=collection_uri, idempotency_key=f"library-migration:v1:membership:{document['id']}",
-                )
+                seen.add(uri)
+                members[uri] = collection_uri
+                if (uri, collection_uri) not in previous:
+                    store.link(
+                        uri, collection_uri, "in_collection", scope=_SCOPE, by_app="borges", source=collection_uri,
+                        idempotency_key=None if sync else f"library-migration:v1:membership:{document['id']}",
+                    )
                 confirmed["memberships"] += 1
 
         for app, world_db in worlds.items():
@@ -279,4 +342,8 @@ def run(source_path, store, dry_run=True) -> dict:
         report["remaining"] = {
             label: total - confirmed[label] for label, total in report["planned"].items()
         }
+        if sync:
+            report["complete"] = not any(report["remaining"].values())
+            if report["complete"]:
+                report["retired"] = _retire(store, managed, seen, members, previous)
         return report

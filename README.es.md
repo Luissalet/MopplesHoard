@@ -45,6 +45,8 @@ El directorio de datos predeterminado es `data/`. Define `MOPPLE_DATA_DIR` y `MO
 
 ## Conexión de agentes
 
+Mopple proporciona los vectores compartidos mediante `embed_texts`, `embed_query` y `embed_status`. La herramienta `mopple_library_search` busca pasajes importados de Writer por palabras o significado y devuelve los identificadores de documento y fragmento para las citas. La [actualización de fuentes](docs/REFRESH.md) mantiene sincronizada la biblioteca.
+
 Clientes como Faustus pueden usar la definición MCP por stdio de `faustus-plugin.json`. Configura `python mcp_server.py` como comando stdio desde el mismo entorno de Python. Arranca la instancia de Mopple antes de conectar. Define `MOPPLE_URL` si usas una dirección personalizada y `MOPPLE_DATA_DIR` o `MOPPLE_TOKEN_FILE` para localizar el token de esa instancia.
 
 `GET /api/agent/tools` enumera las herramientas disponibles. `POST /api/agent/call` recibe el `name` y los `arguments` de la herramienta con el token Bearer que se guarda en `<directorio-de-datos>/mcp-token`. El puente usa esa misma API. La herramienta `mopple_status` devuelve el estado del servicio y de los módulos. Un agente que necesita un procedimiento pregunta a `mopple_skills_recommend` con el trabajo que tiene que hacer, lee la que elige con `mopple_skill_read` e informa del resultado con `mopple_skill_feedback`.

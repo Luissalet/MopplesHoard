@@ -42,6 +42,24 @@ their name.
 
 A bad entry is left out and listed under `problems` in the status; the other sources still run.
 
+## Writer library
+
+A configured `writer-library` source represents a complete library. Use a single source per library instance.
+Changes to the configured `borges-hoard.db` or its SQLite WAL make the source due on the next background tick.
+When Writer sends a different document fingerprint, `mopple_library_search` reports `ready: false` and requests
+the due refresh in the background. The reader can serve the query locally while it catches up.
+
+The refresh runner uses `--sync-library` to reconcile the imported folder and saved-page collections. It keeps
+the original document URIs and passage locators. A removed source expires in recall after a successful refresh.
+A later import can make it current again. Manual silences survive. Regular one-time imports still flag changed
+content as a conflict. The background vector worker indexes new passages with the configured model.
+
+`mopple_library_search` takes `query`, optional `mode` (hybrid, bm25 or dense), `limit`, `collection_id`, `source`
+(folder or links), `since`, `until` and `expected_digest`. The digest is SHA-256 over the UTF-8 lines
+`id:collection_id:hash:chunks` ordered by numeric document ID and joined by LF without a final newline.
+Each hit gives the original document ID, chunk ID, score and SHA-256 of the chunk text. Search stays within
+the personal library. Chats and fiction worlds are outside this index.
+
 ## Running
 
 - A background thread starts with the app (off with `MOPPLE_SOURCES_REFRESH=0`). It waits two minutes after startup,

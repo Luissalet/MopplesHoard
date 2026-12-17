@@ -207,11 +207,29 @@ def _save_state(data_dir, state: dict) -> None:
     os.replace(part, path)
 
 
+def _library_stamp(entry):
+    # The latest commit may still be in the WAL. Keep no paths in the status.
+    stamp = []
+    for item in entry["files"]:
+        if Path(item["as"]).name != "borges-hoard.db":
+            continue
+        for suffix in ("", "-wal"):
+            try:
+                info = Path(item["from"] + suffix).stat()
+                stamp.append([str(info.st_mtime_ns), info.st_size])
+            except OSError:
+                stamp.append(None)
+    return stamp
+
+
 def is_due(entry: dict, record: dict | None, now: datetime) -> bool:
     last_run = (record or {}).get("last_run") or {}
     last = _parse(last_run.get("finished"))
     if last is None:
         return True
+    if entry.get("source") == "writer-library" and last_run.get("ok"):
+        if last_run.get("library_stamp") != _library_stamp(entry):
+            return True
     wait = entry["every_hours"] * 3600
     if not last_run.get("ok"):
         wait = min(wait, RETRY_S)
@@ -308,6 +326,8 @@ def run_importer(key: str, source_path, data_dir, timeout: float = IMPORT_TIMEOU
     """The real runner: the importer as a subprocess of this interpreter. Returns exit_code, stdout, stderr."""
     command = [sys.executable, "-m", "mopple_hoard.migrate", "run", "--source", key,
                "--source-path", str(source_path), "--apply", "--data-dir", str(data_dir)]
+    if key == "writer-library":
+        command.append("--sync-library")
     try:
         done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout, cwd=ROOT, **_quiet())
@@ -474,6 +494,8 @@ def _attempt(data_dir, entry: dict, runner, prepare_runner, clock) -> dict:
         if not good:
             return finish(skipped=True, error=f"prepare failed: {why}"[:300])
     record["stage"] = "snapshot"
+    if entry["source"] == "writer-library":
+        record["library_stamp"] = _library_stamp(entry)
     try:
         snapshot = take_snapshot(data_dir, entry)
     except (OSError, ValueError, sqlite3.Error) as exc:
@@ -609,6 +631,20 @@ def start_run(data_dir, *, only=None, force: bool = False, runner=None, prepare_
 
     threading.Thread(target=work, name="mopple-sources-refresh-run", daemon=True).start()
     return {"started": True, "only": only, "force": force}
+
+
+def request_library_refresh(data_dir):
+    """Catch up a changed library on first search without waiting for the next background tick."""
+    if not enabled():
+        return
+    plan = load_plan(data_dir)
+    if not plan:
+        return
+    known = _load_state(Path(data_dir))["sources"]
+    names = [entry["name"] for entry in plan["sources"] if entry["source"] == "writer-library"
+             and is_due(entry, known.get(entry["name"]), _utcnow())]
+    if names:
+        start_run(data_dir, only=names)
 
 
 class Refresher:

@@ -263,3 +263,148 @@ def test_desktop_export_has_distinct_project_world_scope(profile):
     world = store.items["hoard://writer/project/desktop"]
     assert world["scope"]["world"] == world["uri"]
     assert world["by_app"] == "writer"
+
+
+def test_library_search_through_agent_with_filters_and_snapshot(profile, tmp_path):
+    import hashlib
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from mopple_hoard.store import open_store
+    from mopple_hoard.tools import install_agent_routes
+
+    root, library, _ = profile
+    with sqlite3.connect(library) as db:
+        db.execute("""UPDATE documents SET meta='{"date":"2026-03-20"}' WHERE kind='link'""")
+    store = open_store(tmp_path / "store")
+    run(root, store, dry_run=False)
+    app = FastAPI()
+    install_agent_routes(app, data_dir=tmp_path, store=store)
+    client = TestClient(app)
+
+    def call(query="page", **args):
+        return client.post("/api/agent/mopple_library_search", json={"query": query, **args}).json()
+
+    digest = hashlib.sha256(b"1:1::1\n2:2::1").hexdigest()
+    result = call(expected_digest=digest)
+    assert result["ready"] and result["mode"] == "bm25" and not result["dense_available"]
+    assert result["hits"] == [{"document_id": 1, "chunk_id": 1, "score": pytest.approx(0, abs=.01),
+                               "text_hash": hashlib.sha256(b"Exact page text.").hexdigest()}]
+    assert not call(expected_digest="f" * 64)["ready"]
+    assert call(collection_id=2)["hits"] == []
+    assert call("Web", source="links", until="2026-03-19")["hits"] == []
+    assert call("Web", since="2026-03-20")["hits"][0]["document_id"] == 2
+    assert call("Web", source="folder")["hits"] == []
+    assert client.post("/api/agent/mopple_library_search", json={"query": "q", "source": "faustus"}).status_code == 422
+    store.silence("hoard://borges/document/1")
+    assert call(expected_digest=digest)["excluded_document_ids"] == [1]
+    assert "excluded_document_ids" not in call() and not call()["hits"]
+
+
+def test_library_dense_and_hybrid_keep_original_chunk_ids(profile, tmp_path):
+    from mopple_hoard.store import open_store
+    from mopple_hoard.store._writer_library import search
+
+    class Vectors:
+        def embed_texts(self, texts, **kwargs):
+            return dict(ok=True, model="toy", dim=2, vectors=[[1., 0.] if "Web" in t else [0., 1.] for t in texts])
+
+        def embed_query(self, query):
+            return dict(ok=True, model="toy", dim=2, vector=[1., 0.])
+
+    store = open_store(tmp_path / "store", embedder=Vectors())
+    run(profile[0], store, dry_run=False)
+    for mode in ("dense", "hybrid"):
+        answer = search(store, query="unrelated", mode=mode)
+        assert answer["dense_available"] and answer["mode"] == mode
+        assert [(hit["document_id"], hit["chunk_id"]) for hit in answer["hits"]] == [(2, 2)]
+    assert not search(store, query="unrelated", mode="bm25")["hits"]
+    assert not search(store, query="unrelated", collection_id=1)["hits"]
+
+
+def test_live_library_refresh_updates_reverts_retires_and_restores(profile, tmp_path):
+    from mopple_hoard.store import open_store
+    from mopple_hoard.store._writer_library import search
+
+    root, library, _ = profile
+    store = open_store(tmp_path / "store")
+    run(root, store, dry_run=False)
+    assert run(root, store, dry_run=False, sync=True)["replayed"]["documents"] == 2
+    for text in ("Revision two", "Exact page text."):
+        with sqlite3.connect(library) as db:
+            db.execute("UPDATE chunks SET text=? WHERE id=1", (text,))
+            db.execute("UPDATE units SET text=? WHERE id=1", (text,))
+        result = run(root, store, dry_run=False, sync=True)
+        assert result["complete"] and result["written"]["documents"] == 1
+        assert search(store, query=text, mode="bm25")["hits"][0]["chunk_id"] == 1
+    assert not search(store, query="Revision")["hits"]
+    store.silence("hoard://borges/document/2")
+    with sqlite3.connect(library) as db:
+        db.execute("UPDATE collections SET kind='faustus' WHERE id=1")
+    result = run(root, store, dry_run=False, sync=True)
+    assert result["retired"] == 2
+    assert store.get_item("hoard://borges/document/1") is None
+    assert not search(store, query="page")["hits"]
+    with sqlite3.connect(library) as db:
+        db.execute("UPDATE collections SET kind='folder' WHERE id=1")
+    assert run(root, store, dry_run=False, sync=True)["complete"]
+    assert search(store, query="page")["hits"][0]["chunk_id"] == 1
+    assert store.get_item("hoard://borges/document/2") is None
+    assert store.get_item("hoard://borges/document/2", include_silenced=True)
+
+
+def test_refresh_does_not_replace_an_unmanaged_item_or_retire_on_conflict(profile, tmp_path):
+    from mopple_hoard.store import open_store
+
+    root, library, _ = profile
+    store = open_store(tmp_path / "store")
+    store.put_item("hoard://borges/document/1", "note", "Other")
+    run(root, store, dry_run=False, sync=True)
+    with sqlite3.connect(library) as db:
+        db.execute("UPDATE collections SET kind='faustus' WHERE id=2")
+    result = run(root, store, dry_run=False, sync=True)
+    assert not result["complete"] and result["conflicts"]["documents"] == 1
+    assert store.get_item("hoard://borges/document/1")["title"] == "Other"
+    assert store.get_item("hoard://borges/document/2")
+
+
+def test_sync_recovers_missing_membership_and_reports_world_conflicts(profile, tmp_path, monkeypatch):
+    from mopple_hoard.store import open_store
+
+    root, _, _ = profile
+    store = open_store(tmp_path / "store")
+    with monkeypatch.context() as patch:
+        def interrupted(*args, **kwargs):
+            raise RuntimeError("interrupted")
+
+        patch.setattr(store, "link", interrupted)
+        with pytest.raises(RuntimeError, match="interrupted"):
+            run(root, store, dry_run=False, sync=True)
+    assert run(root, store, dry_run=False, sync=True)["complete"]
+    with store._transaction() as db:
+        assert db.execute("SELECT COUNT(*) FROM edges WHERE rel='in_collection' AND valid_to IS NULL").fetchone()[0] == 2
+    store.put_item("hoard://scheherazade/world/atlas%2F2", "world", "changed",
+                   scope={"sphere": "personal", "world": "hoard://scheherazade/world/atlas%2F2"})
+    assert not run(root, store, dry_run=False, sync=True)["complete"]
+
+
+def test_scheduled_refresh_tracks_writer_db_and_wal(profile, tmp_path):
+    import json
+    from mopple_hoard.migrate import refresh
+
+    _, library, _ = profile
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    (dest / refresh.PLAN_FILE).write_text(json.dumps({"sources": [
+        {"name": "library", "source": "writer-library", "files": [{"from": str(library)}]}
+    ]}))
+    first = refresh.refresh(dest)
+    assert first["ok"] and first["ran"] == ["library"]
+    assert not refresh.status(dest)["sources"][0]["due"]
+    with sqlite3.connect(library) as db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("UPDATE documents SET title='Updated' WHERE id=2")
+        db.commit()
+        assert refresh.status(dest)["sources"][0]["due"]
+        assert refresh.refresh(dest)["ran"] == ["library"]
+    from mopple_hoard.store import open_store
+    assert open_store(dest).get_item("hoard://borges/document/2")["title"] == "Updated"

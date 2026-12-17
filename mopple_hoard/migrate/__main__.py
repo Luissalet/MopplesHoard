@@ -22,7 +22,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, help="operational-a fragment directory")
     parser.add_argument("--catalog-data-dir", type=Path,
                         help="optional operational-b read-only catalog snapshot")
+    parser.add_argument("--sync-library", action="store_true", help="reconcile a complete Writer library snapshot")
     args = parser.parse_args(argv)
+    if args.sync_library and (not args.apply or args.source != "writer-library"):
+        parser.error("--sync-library requires --source writer-library --apply")
     importer = IMPORTERS[args.source]
 
     if args.apply and args.command != "run":
@@ -43,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         module = importer.load()
         options = {"data_dir": args.catalog_data_dir} if args.catalog_data_dir is not None else {}
+        if args.sync_library:
+            options["sync"] = True
         if args.command == "plan":
             report = module.plan(args.source_path, **options)
         elif not args.apply and importer.preview_needs_store:

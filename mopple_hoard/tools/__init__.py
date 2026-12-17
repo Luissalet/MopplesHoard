@@ -22,6 +22,8 @@ from . import arguments as a
 __all__ = ["install_agent_routes"]
 
 TOOLS = (
+    ("mopple_library_search", "Rank Writer library passages / Buscar pasajes de la biblioteca de Writer",
+     a.LibrarySearch, op.library_search),
     ("mopple_recall", "Search knowledge and citations; pages, facets, dates / Buscar conocimiento y citas; páginas, facetas, fechas", a.Recall,
      op.recall),
     ("mopple_send_reading_list", "Send reading list references to a project / Enviar referencias de una lista de lectura a un proyecto",

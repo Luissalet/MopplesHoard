@@ -15,6 +15,17 @@ class Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class LibrarySearch(Arguments):
+    query: Text
+    mode: Literal["hybrid", "bm25", "dense"] = "hybrid"
+    limit: int = Field(default=10, ge=1, le=200)
+    collection_id: int | None = None
+    source: Literal["folder", "links"] | None = None
+    since: str | None = None
+    until: str | None = None
+    expected_digest: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+
+
 class Scope(Arguments):
     sphere: Literal["personal", "work", "freelance"] = "personal"
     project: str | None = None
