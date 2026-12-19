@@ -561,6 +561,18 @@ def _central_rows(db):
 
 
 def run(source_path, store, dry_run=True) -> dict:
+    """Serialize index writers and offline activation across processes."""
+    if dry_run or not getattr(store, "path", None):
+        return _run(source_path, store, dry_run)
+    # Separate SQLite lock file. The importer can still commit each small
+    # batch to the store. A crashed importer releases its OS locks.
+    guard = Path(store.path).resolve().with_suffix(".darwin.lock")
+    with closing(sqlite3.connect(guard, timeout=0)) as lock:
+        lock.execute("BEGIN IMMEDIATE")
+        return _run(source_path, store, dry_run)
+
+
+def _run(source_path, store, dry_run) -> dict:
     """Reconcile a snapshot with the destination, or return the counts-only plan without one.
 
     A dry run with a destination reports what would be added, changed and removed. An

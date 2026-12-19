@@ -27,6 +27,11 @@ def test_workspace_refresh_without_original_database(source, tmp_path):
     with pytest.raises(ValueError, match="central"):
         run(source, store, dry_run=False)
     source.unlink()
+    with closing(sqlite3.connect(store.path.with_suffix(".darwin.lock"))) as lock:
+        lock.execute("BEGIN IMMEDIATE")
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            run(store.path, store, dry_run=False)
+        assert run(store.path, store)["workspace_revision"] == 1
     report = run(store.path, store, dry_run=False)
     assert report["status"] == "complete", report
     assert report["workspace_revision"] == 1
