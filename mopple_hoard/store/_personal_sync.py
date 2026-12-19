@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from hashlib import sha256
 import json
 
-from . import Store
+from . import IdempotencyConflict, Store
 from ._records import dump, instant, row_scope, scope_values
 
 
@@ -22,6 +22,19 @@ class _Session(Store):
 
 
 _TABLE = {"put_item": "items", "link": "edges", "put_fact": "facts"}
+
+
+@contextmanager
+def frozen_writer(store, apps, differences):
+    """Keep the transition to scheduled refresh exclusive with frozen imports."""
+    if not isinstance(store, Store):
+        yield store
+        return
+    with store._transaction(write=True) as db:
+        for app in apps:
+            if db.execute("SELECT 1 FROM personal_refresh WHERE app=?", (app,)).fetchone():
+                differences[f"{app}.snapshot"] = {"error": "already_synchronized"}
+        yield _Session(db)
 
 
 def _previous(db, app, scope):
@@ -82,6 +95,9 @@ def _apply(session, app, entries, counts):
     for key, receipt in previous.items():
         row = _current(db, app, scope, receipt)
         if row is None:
+            if key in wanted:
+                raise ValueError("Imported row was deleted by another writer")
+            active[key] = receipt
             continue
         if key not in wanted:
             if receipt["op"] == "put_fact":
@@ -111,6 +127,15 @@ def _apply(session, app, entries, counts):
         receipt = active.get(key)
         if receipt and receipt["op"] != op:
             raise ValueError("Incompatible personal import operation")
+        if receipt and "digest" not in receipt and not receipt.get("retired"):
+            # A frozen receipt is still present in this transaction. Let Store compare
+            # its original arguments and reuse matching rows without changing history.
+            try:
+                getattr(session, op)(**args, idempotency_key=key)
+            except IdempotencyConflict:
+                pass
+            else:
+                receipt["digest"] = digest
         if not receipt or receipt.get("digest") != digest or receipt.get("retired"):
             if receipt and op == "put_fact":
                 db.execute("UPDATE facts SET recorded_to=? WHERE uri=?", (instant(), receipt["uri"]))

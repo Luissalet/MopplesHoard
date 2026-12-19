@@ -290,7 +290,15 @@ def run(source_path, store, dry_run=True, *, sync=False) -> dict:
 
         report["changes"] = reconcile(store, markers + batches)
         return report
-    writes = markers + batches
+    from ..store._personal_sync import frozen_writer
+
+    with frozen_writer(store, snapshots, report["differences"]) as writer:
+        if report["differences"]:
+            return report
+        return _write_frozen(writer, markers + batches, report)
+
+
+def _write_frozen(store, writes, report):
     planned = Counter(table for table, _, _ in writes)
     accepted = Counter()
     for table, method, kwargs in writes:

@@ -47,12 +47,13 @@ A bad entry is left out and listed under `problems` in the status; the other sou
 Each scheduled `personal` source represents a complete SQLite snapshot of one application.
 Use one source per application. The refresh runner supplies `--sync-personal` to reconcile
 previously imported items, links and assertions in one transaction. A manual import without
-that flag still checks for a frozen snapshot. Both modes report conflicts as failures.
+that flag still checks for a frozen snapshot. Once an application has synchronized,
+frozen writes for that application are refused. Both modes report conflicts as failures.
 
 The first refresh adopts the original import receipts. The store keeps the row identifiers,
 timestamps and digests needed to distinguish subsequent imports from unrelated writes.
 Missing items are hidden, obsolete links expire and old assertions leave the current view.
-Manual silences are preserved. Historical data is retained. A conflicting external write
+Manual silences are preserved. Historical data is retained. A conflicting external write or deletion
 aborts the refresh and leaves the previous snapshot in place.
 
 ## Writer library

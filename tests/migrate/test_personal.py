@@ -309,3 +309,30 @@ def test_frozen_conflict_returns_failure_and_scheduled_refresh_updates(source, t
     result = run_importer("personal", path, dest)
     assert result["exit_code"] == 0
     assert open_store(dest).get_item("hoard://people/person/p%2F1")["title"] == "Corrected"
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_refresh_blocks_frozen_replay_and_permanent_deletion_reversal(source, tmp_path, legacy):
+    from mopple_hoard.store import open_store
+
+    store = open_store(tmp_path / "new")
+    people = source / "peoples-hoard.db"
+    person = "hoard://people/person/p%2F1"
+    if legacy:
+        run(people, store, dry_run=False)
+    initial = run(people, store, dry_run=False, sync=True)
+    if legacy:
+        assert not initial["changes"].get("written")
+    with closing(sqlite3.connect(people)) as db:
+        db.executescript("UPDATE people SET name='Updated' WHERE id='p/1';")
+    run(people, store, dry_run=False, sync=True)
+    with closing(sqlite3.connect(people)) as db:
+        db.executescript("UPDATE people SET name='Fixture contact' WHERE id='p/1';")
+    assert run(people, store, dry_run=False)["differences"]["people.snapshot"]["error"] == "already_synchronized"
+    assert store.get_item(person)["title"] == "Updated"
+    store.silence(person)
+    store.delete_item(person)
+    with pytest.raises(ValueError, match="deleted by another writer"):
+        run(people, store, dry_run=False, sync=True)
+    assert not store.get_item(person, include_silenced=True)
+    assert not store.facts(person)
