@@ -6,6 +6,8 @@ dimension. MOPPLE_EMBED_API_KEY and MOPPLE_EMBED_TIMEOUT_S are optional.
 MOPPLE_EMBED_QUERY_PREFIX and MOPPLE_EMBED_DOCUMENT_PREFIX support asymmetric
 models.
 
+MOPPLE_EMBED_THREADS selects the local runtime thread count (default 4, 0 for automatic sizing).
+
 Without an endpoint, a multilingual model runs on the processor inside this process when the optional
 ``fastembed`` package is installed (``pip install mopple-hoard[embed]``). MOPPLE_EMBED_LOCAL_MODEL names it, or the
 first line of ``<data-dir>/embed-model`` when an instance measured a better one for its own corpus,
@@ -124,7 +126,12 @@ class LocalBackend:
             if self._engine is None:
                 try:
                     from fastembed import TextEmbedding
-                    self._engine = TextEmbedding(model_name=self.model, cache_dir=self.cache_dir)
+                    # The background indexer shares this model with interactive searches.
+                    # Leave CPU time for the rest of the desktop. Zero restores runtime defaults.
+                    raw = os.getenv("MOPPLE_EMBED_THREADS", "").strip()
+                    threads = int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 3 else 4
+                    self._engine = TextEmbedding(model_name=self.model, cache_dir=self.cache_dir,
+                                                 threads=threads or None)
                     self._failed = ""
                 except Exception as exc:  # download refused, unknown model, broken runtime
                     self._failed = f"{type(exc).__name__}: {exc}"[:200]
