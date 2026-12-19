@@ -491,7 +491,16 @@ def _attempt(data_dir, entry: dict, runner, prepare_runner, clock) -> dict:
         record.update(fields, finished=_stamp(ended), seconds=round((ended - started).total_seconds(), 2))
         return record
 
-    if entry["prepare"]:
+    central = None
+    if entry["source"] == "darwin":
+        from .darwin import central_revision
+        target = Path(data_dir) / "mopple.db"
+        try:
+            if central_revision(target) is not None:
+                central = target
+        except (OSError, sqlite3.Error) as exc:
+            return finish(error=f"Darwin workspace unavailable: {type(exc).__name__}")
+    if entry["prepare"] and central is None:
         good, why = prepare_runner(entry["prepare"])
         if not good:
             return finish(skipped=True, error=f"prepare failed: {why}"[:300])
@@ -499,12 +508,12 @@ def _attempt(data_dir, entry: dict, runner, prepare_runner, clock) -> dict:
     if entry["source"] == "writer-library":
         record["library_stamp"] = _library_stamp(entry)
     try:
-        snapshot = take_snapshot(data_dir, entry)
+        source = central or (take_snapshot(data_dir, entry) / entry["source_path"])
     except (OSError, ValueError, sqlite3.Error) as exc:
         return finish(error=f"snapshot failed: {type(exc).__name__}: {exc}"[:300])
     record["stage"] = "import"
     try:
-        done = runner(entry["source"], (snapshot / entry["source_path"]).resolve(), Path(data_dir))
+        done = runner(entry["source"], source.resolve(), Path(data_dir))
     except Exception as exc:  # noqa: BLE001 - a broken runner must not stop the next source
         return finish(error=f"import failed: {type(exc).__name__}: {exc}"[:300])
     code = done.get("exit_code")

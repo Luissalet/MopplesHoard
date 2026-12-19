@@ -1,5 +1,15 @@
 # Refreshing the imported sources
 
+## Darwin workspace
+
+When Darwin binds its workspace to this store, the Darwin refresh reads the
+committed rows in `mopple.db` directly. Keep the existing refresh entry. Its
+prepare command and file copy are skipped while the binding is active. The
+search index still includes only the selected knowledge tables and metadata.
+An index pass records the revision only if the workspace stayed unchanged.
+A manual refresh can bring the index up to date between scheduled runs.
+Imports from the previous local snapshot are refused while the workspace exists.
+
 Mopple keeps a copy of what other apps know. Those apps keep writing to their own databases, so the copy goes stale.
 `mopple_hoard/migrate/refresh.py` re-imports each source on a schedule: it snapshots the source, then runs the same
 importer as `python -m mopple_hoard.migrate run --apply` on the snapshot. Applying a snapshot twice is idempotent.

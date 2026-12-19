@@ -1,11 +1,60 @@
 """Test the import against a disposable database with Darwin's 17-table schema."""
 
+import json
 import sqlite3
+from contextlib import closing
 
 import pytest
 
 from mopple_hoard.migrate.darwin import RECEIPT_URI, plan, run
 from mopple_hoard.store import open_store
+from mopple_hoard.migrate import refresh
+
+
+def test_workspace_refresh_without_original_database(source, tmp_path):
+    destination = tmp_path / "central"
+    store = open_store(destination)
+    with closing(sqlite3.connect(source)) as db, store._transaction(write=True) as dst:
+        db.row_factory = sqlite3.Row
+        layout = {}
+        for name, in db.execute("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'"):
+            layout[name] = [row[1] for row in db.execute(f'PRAGMA table_info("{name}")')]
+            for row in db.execute(f'SELECT rowid AS _row, * FROM "{name}"'):
+                data = {k: row[k] for k in layout[name]}
+                dst.execute("INSERT INTO darwin_rows VALUES (?,?,?)", (name, row["_row"], json.dumps(data)))
+        dst.execute("INSERT INTO darwin_workspace VALUES(1,'sample',?,1,0,(SELECT count(*) FROM darwin_rows))",
+                    (json.dumps(layout),))
+    with pytest.raises(ValueError, match="central"):
+        run(source, store, dry_run=False)
+    source.unlink()
+    report = run(store.path, store, dry_run=False)
+    assert report["status"] == "complete", report
+    assert report["workspace_revision"] == 1
+    assert report["excluded_meta_rows"] == 1
+    assert store.get_item("hoard://darwin/source/1")["meta"]["legacy"]["key"] == "source:example"
+    with store._transaction(write=True) as db:
+        assert db.execute("SELECT indexed FROM darwin_workspace").fetchone()[0] == 1
+        db.execute("""UPDATE darwin_rows SET payload=json_set(payload,'$.title','Revised')
+                      WHERE dataset='sources' AND rid=1""")
+        db.execute("UPDATE darwin_workspace SET revision=2")
+    entry = {"name": "darwin", "source": "darwin", "files": [{"from": str(source), "as": "darwin.db"}],
+             "prepare": ["unused"]}
+    (destination / refresh.PLAN_FILE).write_text(json.dumps({"sources": [entry]}), encoding="utf-8")
+
+    def index(key, path, data):
+        assert key == "darwin" and path == store.path.resolve()
+        assert run(path, store, dry_run=False)["status"] == "complete"
+        return {"exit_code": 0}
+
+    result = refresh.refresh(destination, force=True, runner=index,
+                             prepare_runner=lambda cmd: pytest.fail("stale source"), publisher=lambda *a: None)
+    assert result["ran"] == ["darwin"], result
+    assert store.get_item("hoard://darwin/source/1")["title"] == "Revised"
+    with store._transaction(write=True) as db:
+        assert db.execute("SELECT indexed FROM darwin_workspace").fetchone()[0] == 2
+        db.execute("DELETE FROM darwin_rows")
+    with pytest.raises(ValueError, match="Incomplete"):
+        run(store.path, store)
 
 
 SCHEMA = """
@@ -70,7 +119,7 @@ CREATE TABLE IF NOT EXISTS watches(
 @pytest.fixture
 def source(tmp_path):
     path = tmp_path / "synthetic # snapshot.db"
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.executescript(SCHEMA)
         db.executescript("""
             INSERT INTO sources (id, key, title, first_seen, last_seen, created)

@@ -528,6 +528,38 @@ def _totals(plan):
     return {change: sum(counts.values()) for change, counts in sorted(plan.changes.items())}
 
 
+def central_revision(path):
+    """Only an initialized workspace supersedes the original import file."""
+    if not path or not Path(path).is_file():
+        return None
+    with _snapshot(path) as db:
+        if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='darwin_workspace'").fetchone():
+            return None
+        row = db.execute("SELECT revision FROM darwin_workspace WHERE id=1").fetchone()
+        return row[0] if row else None
+
+
+def _central_rows(db):
+    state = db.execute("SELECT * FROM darwin_workspace WHERE id=1").fetchone()
+    if not state or not TABLES.keys() <= json.loads(state["layout"]).keys():
+        raise ValueError("Incomplete Darwin workspace layout")
+    if db.execute("SELECT count(*) FROM darwin_rows").fetchone()[0] != state["row_count"]:
+        raise ValueError("Incomplete Darwin workspace")
+    rows = {name: [] for name in TABLES}
+    for name in TABLES:
+        for raw, in db.execute("SELECT payload FROM darwin_rows WHERE dataset=? ORDER BY rid", (name,)):
+            rows[name].append(json.loads(raw))
+        keys = TABLES[name][1]
+        rows[name].sort(key=lambda row: tuple(row[k] for k in keys))
+    counts = {name: len(items) for name, items in rows.items()}
+    rows["meta"] = [row for row in rows["meta"] if row["key"] in KNOWLEDGE_KEYS]
+    included = {name: len(items) for name, items in rows.items()}
+    documents = sum(bool(row["text"]) for row in rows["captures"])
+    return {"source_rows": counts, "items_by_table": included, "items": sum(included.values()),
+            "documents": documents, "chunks": documents, "excluded_meta_rows": counts["meta"] - included["meta"],
+            "workspace_revision": state["revision"]}, rows
+
+
 def run(source_path, store, dry_run=True) -> dict:
     """Reconcile a snapshot with the destination, or return the counts-only plan without one.
 
@@ -535,9 +567,16 @@ def run(source_path, store, dry_run=True) -> dict:
     apply writes only those differences and then compares again. A stopped run is
     resumed by running it again. The report carries counts and categories only.
     """
-    with _snapshot(source_path) as db:
-        report = _plan(db)
-        rows = _rows(db)
+    central = central_revision(getattr(store, "path", None)) is not None
+    if central:
+        if Path(source_path).resolve() != Path(store.path).resolve():
+            raise ValueError("The Darwin workspace is active. Refresh from the central store.")
+        with _snapshot(store.path) as db:
+            report, rows = _central_rows(db)
+    else:
+        with _snapshot(source_path) as db:
+            report = _plan(db)
+            rows = _rows(db)
     wanted, unresolved = _desired(rows)
     report.update(
         dry_run=dry_run,
@@ -574,4 +613,11 @@ def run(source_path, store, dry_run=True) -> dict:
         report["differences"].update({k: v for k, v in first.differences.items() if v})
     report.update(expected=dict(sorted(expected.items())), acknowledged=dict(sorted(accepted.items())),
                   passes=passes)
+    if central and not dry_run and report["status"] == "complete":
+        with store._transaction(write=True) as db:
+            acknowledged = db.execute("UPDATE darwin_workspace SET indexed=revision WHERE id=1 AND revision=?",
+                                      (report["workspace_revision"],))
+            if not acknowledged.rowcount:
+                report["status"] = "partial"
+                report["differences"]["workspace_changed"] = True
     return report

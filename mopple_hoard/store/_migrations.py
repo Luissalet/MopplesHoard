@@ -192,6 +192,20 @@ ENSURED_AS = 5
 #: the text indexes built on demand (the trigram index of match=substring, see _substring). Only their state is
 #: created here: the trigram indexes cost too much to build for every store.
 ENSURED = """
+        CREATE TABLE IF NOT EXISTS darwin_workspace (
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            profile TEXT NOT NULL,
+            layout TEXT NOT NULL,
+            revision INTEGER NOT NULL,
+            indexed INTEGER NOT NULL DEFAULT 0,
+            row_count INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS darwin_rows (
+            dataset TEXT NOT NULL,
+            rid INTEGER NOT NULL,
+            payload TEXT NOT NULL,
+            PRIMARY KEY(dataset, rid)
+        ) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS personal_refresh (
             app TEXT PRIMARY KEY,
             receipts TEXT NOT NULL
