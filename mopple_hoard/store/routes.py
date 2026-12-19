@@ -165,6 +165,7 @@ class RecallRead(ReadScope):
     limit: int = Field(default=10, ge=0, strict=True)
     source_app: str | list[str] | None = None
     granularity: Literal["document", "passage"] = "document"
+    compact_source: bool = False
     per_document: int = Field(default=2, ge=1, le=20, strict=True)
     # Naming any of these gives the paged answer, with total, has_more, terms and freshness; see docs/STORE.md.
     match: Literal["any", "all", "text", "phrase", "substring"] | None = None

@@ -50,3 +50,30 @@ def test_the_schema_describes_the_mode():
     assert schema["granularity"]["enum"] == ["document", "passage"] and schema["granularity"]["default"] == "document"
     assert "passage" in schema["granularity"]["description"]
     assert schema["per_document"]["default"] == 2 and schema["per_document"]["minimum"] == 1
+    assert schema["compact_source"]["default"] is False
+
+
+@pytest.mark.parametrize("route", ["/api/agent/mopple_recall", "/api/store/recall"])
+@pytest.mark.parametrize("options", [{}, {"match": "text", "offset": 0}])
+def test_compact_chroma_passages_keep_each_original_id(tmp_path, monkeypatch, route, options):
+    from mopple_hoard.store import open_store
+    from mopple_hoard.store.routes import router
+
+    monkeypatch.delenv("MOPPLE_EMBED_URL", raising=False)
+    app = FastAPI()
+    store = app.state.store = open_store(tmp_path)
+    chunks = {f"p{i}": {"id": f"chunk-{i}", "metadata": {"page": i}} for i in range(3)}
+    origin = {"store": "chroma", "database": "sample", "chunks": chunks}
+    store.add_document(BOOK, "Book", origin, [{"locator": p, "text": f"orchid {p}"} for p in chunks])
+    app.include_router(router)
+    install_agent_routes(app, data_dir=tmp_path, store=store)
+    client = TestClient(app)
+    args = {"query": "orchid", "granularity": "passage", "per_document": 3, **options}
+    compact = client.post(route, json={**args, "compact_source": True}).json()["hits"]
+    full = client.post(route, json=args).json()["hits"]
+    assert len(compact) == len(full) == 3
+    for hit, original in zip(compact, full):
+        loc = original["locator"]
+        assert original["source"] == origin
+        assert hit == {**original, "score": pytest.approx(original["score"]),
+                       "source": {**origin, "chunks": {loc: chunks[loc]}}}

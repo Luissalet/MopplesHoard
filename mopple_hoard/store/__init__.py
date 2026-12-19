@@ -592,7 +592,7 @@ class Store:
                        granularity="document", per_document=PER_DOCUMENT, match=None, order=None,
                        offset=None, prefix=None, with_title=None, meta=None, locator_prefix=None,
                        locator_prefix_not=None, order_by=None, freshness=None, dates=None, facets=None,
-                       matched_terms=None, scope_mode=None) -> dict:
+                       matched_terms=None, scope_mode=None, compact_source=False) -> dict:
         """Hybrid recall. Naming any of ``match`` (any|all|text|phrase|substring), ``order`` (relevance|recent),
         ``offset``, ``prefix``, ``with_title``, ``meta``, ``locator_prefix``, ``locator_prefix_not`` or
         ``order_by`` gives the paged answer of ``_paged``, which adds ``match``, ``order``, ``offset``, ``total``,
@@ -673,6 +673,14 @@ class Store:
             if matched_terms:
                 _annotate.matched(conn, answer["hits"], text if paged else Text(query, "any"),
                                   with_title=paged and options.with_title)
+        if compact_source and granularity == "passage":
+            for hit in answer["hits"]:
+                source, locator = hit.get("source"), hit.get("locator")
+                if isinstance(source, dict) and source.get("store") == "chroma" and locator is not None:
+                    chunks = source.get("chunks")
+                    if isinstance(chunks, dict):
+                        # Several citations can share one source object. Never edit it in place.
+                        hit["source"] = {**source, "chunks": {locator: chunks[locator]} if locator in chunks else {}}
         if not (paged if dates is None else dates):
             for hit in answer["hits"]:
                 for name in DATE_FIELDS:

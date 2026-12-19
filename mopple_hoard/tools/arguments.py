@@ -143,6 +143,8 @@ class Recall(ReadScope):
         description="document: each document once, citing its best passage. passage: rank the passages themselves "
                     "(fragments, and items without fragments); each hit adds chunk_uri, and also_in lists the other "
                     "documents that hold the same passage text.")
+    compact_source: bool = Field(default=False, description=(
+        "For Chroma passages keep only the cited locator in source.chunks, preserving the original chunk ID."))
     per_document: Annotated[int, Field(ge=1, le=20)] = Field(
         default=2, description="With granularity=passage, the most passages listed from one document.")
     match: Literal["any", "all", "text", "phrase", "substring"] | None = Field(
