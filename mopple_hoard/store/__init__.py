@@ -575,6 +575,43 @@ class Store:
         _substring.start(self)
         return self.substring_index_status()
 
+    def reviewed_references(self, kind, query, limit) -> list[dict]:
+        """Resolve archive IDs without copying personal text into the family search index."""
+        import json
+        import re
+        import unicodedata
+
+        scope = {"sphere": "personal", "project": "dorian-archive", "world": None}
+
+        def words(text):
+            folded = "".join(c for c in unicodedata.normalize("NFD", text.casefold())
+                             if unicodedata.category(c) != "Mn")
+            return set(re.findall(r"\w+", folded))
+
+        terms = words(query)
+        matches = []
+        if terms:
+            with self._transaction() as db:
+                for uri, raw in db.execute(
+                    """SELECT uri, meta FROM items WHERE origin_app='dorian' AND kind=?
+                       AND sphere='personal' AND project='dorian-archive' AND world=''
+                       AND silenced_at IS NULL AND json_extract(meta, '$.state')='confirmed'
+                       ORDER BY uri""", (kind,)
+                ):
+                    row = json.loads(raw)
+                    if kind == "claim":
+                        if row.get("kind") != "owner_statement" or row.get("subject") != "owner":
+                            continue
+                        body = row
+                    else:
+                        body = row.get("payload") or {}
+                    tokens = words(f"{body.get('title', '')} {body.get('text', '')}")
+                    if terms <= tokens:
+                        matches.append({"uri": uri, "scope": scope, "kind": kind})
+                        if len(matches) == limit:
+                            break
+        return matches
+
     def recall_details(self, *args, **kwargs) -> dict:
         """The answer of ``_recall_details``; the store of a running app adds ``pace`` (``ms`` and ``state``)."""
         if self.pace is None:

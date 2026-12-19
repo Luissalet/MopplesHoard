@@ -112,8 +112,18 @@ def library_search(context, args):
 
 def recall(context, args):
     from ..store import SubstringIndexNotReady
+    if args.reviewed_refs:
+        from ._caller import caller
+        if caller.get() != "dorian":
+            raise ValueError("Only the archive application can look up reviewed references")
+        if (args.source_app != "dorian" or not args.scope or args.scope.sphere != "personal"
+                or args.scope.project != "dorian-archive" or args.scope.world is not None
+                or args.kinds not in (["claim"], ["memory"]) or not 1 <= args.limit <= 100
+                or args.model_fields_set - {"reviewed_refs", "scope", "source_app", "kinds", "query", "limit"}):
+            raise ValueError("Expected one archive kind, scope, query and limit")
+        return {"ok": True, "hits": context.store.reviewed_references(args.kinds[0], args.query, args.limit)}
     try:
-        found = context.store.recall_details(**args.model_dump())
+        found = context.store.recall_details(**args.model_dump(exclude={"reviewed_refs"}))
     except SubstringIndexNotReady as exc:
         raise Unavailable(str(exc)) from exc
     return {"ok": True, **found}

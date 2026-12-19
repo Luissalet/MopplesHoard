@@ -131,6 +131,8 @@ class ProcedureSearch(ReadScope, ProcedureSearchFields):
 
 class Recall(ReadScope):
     query: Text
+    reviewed_refs: StrictBool = Field(default=False, description=(
+        "Dorian only: look up reviewed claim or memory references in the personal archive. Returns IDs only."))
     kinds: list[Text] | None = None
     as_of: str | None = None
     limit: Annotated[int, Field(ge=0, le=500)] = Field(
