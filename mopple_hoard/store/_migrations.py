@@ -192,6 +192,10 @@ ENSURED_AS = 5
 #: the text indexes built on demand (the trigram index of match=substring, see _substring). Only their state is
 #: created here: the trigram indexes cost too much to build for every store.
 ENSURED = """
+        CREATE TABLE IF NOT EXISTS personal_refresh (
+            app TEXT PRIMARY KEY,
+            receipts TEXT NOT NULL
+        );
         CREATE INDEX IF NOT EXISTS items_origin_recorded ON items(origin_app, sphere, project, world, recorded_from);
         CREATE TABLE IF NOT EXISTS text_indexes (
             name TEXT PRIMARY KEY,

@@ -228,3 +228,84 @@ def test_real_store_round_trip(source, tmp_path):
     assert store.facts(owner, scope=scope, as_of="2020-04-02") == []
     assert store.get_item("hoard://dorian/card/k1", scope=scope)["meta"]["state"] == "confirmed"
     assert store.around("hoard://dorian/card/k1", scope=scope)["edges"][0]["rel"] == "supported-by"
+
+
+def test_refresh_adopts_frozen_receipts_and_reconciles_reviews(source, tmp_path):
+    from mopple_hoard.store import open_store
+
+    store = open_store(tmp_path / "new")
+    assert not run(source, store, dry_run=False)["differences"]
+    people, dorian = source / "peoples-hoard.db", source / "personal.sqlite3"
+    person = "hoard://people/person/p%2F1"
+    scope = {"sphere": "personal", "project": "dorian-archive"}
+    with closing(sqlite3.connect(people)) as db:
+        db.executescript("""
+            UPDATE people SET archived=0 WHERE id='p2';
+            UPDATE people SET name='Corrected' WHERE id='p/1';
+            UPDATE facts SET value='ceramics' WHERE id='f1';
+            DELETE FROM aliases;
+        """)
+    with closing(sqlite3.connect(dorian)) as db:
+        db.executescript("UPDATE claims SET state='rejected' WHERE id='c1'; DELETE FROM card_claims;")
+    run(source, store, dry_run=False, sync=True)
+    assert store.get_item(person)["title"] == "Corrected"
+    assert store.get_item("hoard://people/person/p2")
+    assert sorted(f["value"] for f in store.facts(person)) == ["ceramics", "kinetic sculpture"]
+    assert not store.facts("hoard://dorian/person/owner", scope=scope, as_of="2020-04-01")
+    assert not store.reviewed_references("claim", "model", 10)
+    assert not store.around("hoard://dorian/card/k1", scope=scope)["edges"]
+    assert not run(source, store, dry_run=False, sync=True)["changes"].get("written")
+    with closing(sqlite3.connect(dorian)) as db:
+        db.executescript("UPDATE claims SET state='confirmed' WHERE id='c1'; INSERT INTO card_claims VALUES ('k1','c1');")
+    run(dorian, store, dry_run=False, sync=True)
+    assert len(store.reviewed_references("claim", "model", 10)) == 1
+    assert len(store.around("hoard://dorian/card/k1", scope=scope)["edges"]) == 1
+    with closing(sqlite3.connect(dorian)) as db:
+        db.executescript("PRAGMA foreign_keys=ON; DELETE FROM sources;")
+    run(dorian, store, dry_run=False, sync=True)
+    assert not store.reviewed_references("claim", "model", 10)
+    assert not store.facts("hoard://dorian/person/owner", scope=scope, as_of="2020-04-01")
+    assert store.get_item(person)["title"] == "Corrected"
+
+
+def test_refresh_preserves_manual_silence_and_rolls_back_collisions(source, tmp_path):
+    from mopple_hoard.store import open_store
+
+    store = open_store(tmp_path / "new")
+    people = source / "peoples-hoard.db"
+    person = "hoard://people/person/p%2F1"
+    run(people, store, dry_run=False, sync=True)
+    store.silence(person)
+    with closing(sqlite3.connect(people)) as db:
+        db.executescript("UPDATE people SET name='Updated' WHERE id='p/1';")
+    run(people, store, dry_run=False, sync=True)
+    assert not store.get_item(person)
+    assert store.get_item(person, include_silenced=True)["title"] == "Updated"
+    foreign = "hoard://people/person/zz"
+    store.put_item(foreign, "person", "Separate", scope={"sphere": "work"})
+    with closing(sqlite3.connect(people)) as db:
+        db.executescript("""
+            UPDATE people SET name='Should roll back';
+            INSERT INTO people VALUES ('zz','Imported','','[]',NULL,'','','','',NULL,NULL,0,'2022-01-01','2022-01-02');
+        """)
+    with pytest.raises(ValueError, match="unmanaged"):
+        run(people, store, dry_run=False, sync=True)
+    assert store.get_item(person, include_silenced=True)["title"] == "Updated"
+    assert store.get_item(foreign, scope={"sphere": "work"})["title"] == "Separate"
+
+
+def test_frozen_conflict_returns_failure_and_scheduled_refresh_updates(source, tmp_path):
+    from mopple_hoard.migrate.__main__ import main
+    from mopple_hoard.migrate.refresh import run_importer
+    from mopple_hoard.store import open_store
+
+    dest = tmp_path / "store"
+    path = source / "peoples-hoard.db"
+    args = ["run", "--source", "personal", "--source-path", str(path), "--apply", "--data-dir", str(dest)]
+    assert main(args) == 0
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("UPDATE people SET name='Corrected' WHERE id='p/1';")
+    assert main(args) != 0
+    result = run_importer("personal", path, dest)
+    assert result["exit_code"] == 0
+    assert open_store(dest).get_item("hoard://people/person/p%2F1")["title"] == "Corrected"

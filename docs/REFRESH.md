@@ -42,6 +42,19 @@ their name.
 
 A bad entry is left out and listed under `problems` in the status; the other sources still run.
 
+## People and Dorian
+
+Each scheduled `personal` source represents a complete SQLite snapshot of one application.
+Use one source per application. The refresh runner supplies `--sync-personal` to reconcile
+previously imported items, links and assertions in one transaction. A manual import without
+that flag still checks for a frozen snapshot. Both modes report conflicts as failures.
+
+The first refresh adopts the original import receipts. The store keeps the row identifiers,
+timestamps and digests needed to distinguish subsequent imports from unrelated writes.
+Missing items are hidden, obsolete links expire and old assertions leave the current view.
+Manual silences are preserved. Historical data is retained. A conflicting external write
+aborts the refresh and leaves the previous snapshot in place.
+
 ## Writer library
 
 A configured `writer-library` source represents a complete library. Use a single source per library instance.
@@ -289,7 +302,7 @@ any other field changed is written again on the next refresh (archiving and rest
 ## Limits
 
 - Whole snapshots are read each time. Deletions in a source are not propagated unless that importer handles them
-  (`faustus-brain`, `faustus-documents`, `darwin` and `agents` do).
+  (including `personal`, `faustus-brain`, `faustus-documents`, `darwin` and `agents`).
 - An item has one current row in the Store: a changed note replaces the previous text, which is not kept.
 - A source on another machine needs a `prepare` command that brings its files to a path the plan can read.
 - The snapshot is taken from files on this computer; a source that is mid-write is copied at a consistent point only

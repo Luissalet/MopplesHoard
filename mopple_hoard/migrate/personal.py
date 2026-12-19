@@ -262,7 +262,7 @@ def _dorian(db, tables):
     return batch
 
 
-def run(source_path, store, dry_run=True) -> dict:
+def run(source_path, store, dry_run=True, *, sync=False) -> dict:
     """Apply a frozen snapshot, or count rows only in dry-run mode.
 
     The report contains counts and table names. An interrupted or conflicted write
@@ -284,6 +284,11 @@ def run(source_path, store, dry_run=True) -> dict:
                 markers.extend(_seal(batch))
                 batches.extend(batch.entries)
     if report["differences"]:
+        return report
+    if sync:
+        from ..store._personal_sync import reconcile
+
+        report["changes"] = reconcile(store, markers + batches)
         return report
     writes = markers + batches
     planned = Counter(table for table, _, _ in writes)

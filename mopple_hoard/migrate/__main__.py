@@ -23,7 +23,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--catalog-data-dir", type=Path,
                         help="optional operational-b read-only catalog snapshot")
     parser.add_argument("--sync-library", action="store_true", help="reconcile a complete Writer library snapshot")
+    parser.add_argument("--sync-personal", action="store_true", help="reconcile a complete People or Dorian snapshot")
     args = parser.parse_args(argv)
+    if args.sync_personal and (not args.apply or args.source != "personal"):
+        parser.error("--sync-personal requires personal --apply")
     if args.sync_library and (not args.apply or args.source != "writer-library"):
         parser.error("--sync-library requires --source writer-library --apply")
     importer = IMPORTERS[args.source]
@@ -46,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         module = importer.load()
         options = {"data_dir": args.catalog_data_dir} if args.catalog_data_dir is not None else {}
-        if args.sync_library:
+        if args.sync_library or args.sync_personal:
             options["sync"] = True
         if args.command == "plan":
             report = module.plan(args.source_path, **options)
@@ -66,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(report, indent=2))
     return int(
         report.get("complete") is False
+        or (args.source == "personal" and bool(report.get("differences")))
         or report.get("ok") is False
         or bool(report.get("error") or report.get("failed"))
         # An importer that could not bring the destination to the snapshot must not look successful.

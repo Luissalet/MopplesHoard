@@ -328,6 +328,8 @@ def run_importer(key: str, source_path, data_dir, timeout: float = IMPORT_TIMEOU
                "--source-path", str(source_path), "--apply", "--data-dir", str(data_dir)]
     if key == "writer-library":
         command.append("--sync-library")
+    if key == "personal":
+        command.append("--sync-personal")
     try:
         done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout, cwd=ROOT, **_quiet())
