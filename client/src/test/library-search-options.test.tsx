@@ -193,7 +193,8 @@ describe('Library search options', () => {
     expect(q('[data-testid="library-mode"]').textContent).toContain('1–1 of 1');
 
     const apps = all('[data-testid="library-fresh-app"]');
-    expect(apps.map((a) => a.querySelector('strong')!.textContent)).toEqual(['kafka', 'links', 'writer']);
+    expect(apps.map((a) => a.querySelector('strong')!.textContent)).toEqual(['Kafka', 'Links', 'Writer']);
+    expect(q('.mp-freshbox summary').textContent).toBe('Out of date: Kafka, Links');
     expect(apps[0].dataset.stale).toBe('true');
     expect(apps[0].textContent).toContain('last data: 1 month ago');
     expect(apps[0].textContent).toContain('last import: none recorded');
@@ -214,7 +215,7 @@ describe('Library search options', () => {
         new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
       const index = { state, rows_done: state === 'ready' ? 1000 : 400, rows_total: 1000 };
       if (url === '/api/store/substring_index') return json(index);
-      const body = JSON.parse(String(init?.body));
+      const body = JSON.parse(String(init?.body ?? '{}'));
       if (body.match === 'substring' && state !== 'ready') {
         return json({ detail: { error: 'not ready', substring_index: index } }, 503, { 'Retry-After': '5' });
       }

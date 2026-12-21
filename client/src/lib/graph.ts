@@ -352,7 +352,7 @@ export function shorten(value: string, limit = 40): string {
 
 export function tooltip(node: GraphNode): string {
   const m = node.meta;
-  const parts = [`${node.kind} · ${node.label}`];
+  const parts = [`${node.kind}, ${node.label}`];
   if (node.detail && node.detail !== node.label) parts.push(node.detail);
   if (typeof m.path === 'string' && m.path !== node.label && m.path !== node.detail) parts.push(m.path);
   if (Array.isArray(m.lines) && m.lines.length) parts.push(`line${m.lines.length > 1 ? 's' : ''} ${m.lines.join(', ')}`);

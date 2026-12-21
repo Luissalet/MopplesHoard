@@ -20,6 +20,27 @@ const q = (sel: string) => document.querySelector(sel) as HTMLElement;
 const submit = () => act(async () => (q('form[role="search"]') as HTMLFormElement).requestSubmit());
 
 describe('Library', () => {
+  it('shows what was recorded last until something is searched, with the chosen one beside it', async () => {
+    const card = (n: number) => ({ uri: `hoard://writer/note/n${n}`, kind: 'note', title: `Note ${n}`, app: 'writer', by_app: 'writer', scope: { sphere: 'personal' },
+      valid_from: '2026-12-01T00:00:00Z', recorded_from: '2026-12-01T00:00:00Z', created_at: '2026-12-01T00:00:00Z', change: 'new', group: '' });
+    const calls = mockFetch({
+      '/api/store/recent': { items: [card(1), card(2)], total: 2, has_more: false, offset: 0, group_by: 'none', groups: [], facets: {}, excluded_kinds: [], since: '' },
+      '/api/store/item_page': (url: string) => ({ item: { ...card(url.includes('n2') ? 2 : 1), text: url.includes('n2') ? 'Second text' : 'First text', meta: {} }, chunks: [], chunk_count: 0, links: { outgoing: [], incoming: [] }, fact_count: 0 }),
+    });
+    view = await mount(<LibraryScreen />);
+    await settle();
+    const rows = () => [...document.querySelectorAll('[data-testid="library-latest"] [data-row]')] as HTMLElement[];
+    expect(rows().map((row) => row.dataset.hoardThing)).toEqual(['hoard://writer/note/n1', 'hoard://writer/note/n2']);
+    expect(q('[data-testid="detail"]').textContent).toContain('First text');
+    await act(async () => rows()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+    act(() => rows()[0].focus());
+    await act(async () => rows()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+    await settle();
+    expect(q('[data-testid="detail"]').textContent).toContain('Second text');
+    expect(rows()[1].getAttribute('aria-current')).toBe('true');
+    expect(calls.some((c) => c.url === '/api/store/recall')).toBe(false);
+  });
+
   it('starts empty and searches the store with every filter', async () => {
     const calls = mockFetch({
       '/api/store/recall': {
@@ -38,8 +59,9 @@ describe('Library', () => {
         mode: 'text',
         vector_status: 'no embedding model configured',
       },
-    });
+    }, '/api/store/recall');
     view = await mount(<LibraryScreen />);
+    await settle();
     expect(q('[data-testid="empty-state"]').textContent).toContain('Nothing searched yet');
 
     setInput(q('[data-testid="library-query"]') as HTMLInputElement, 'bank');
@@ -68,7 +90,7 @@ describe('Library', () => {
     const hits = document.querySelectorAll('[data-testid="library-hit"]');
     expect(hits).toHaveLength(1);
     expect(hits[0].textContent).toContain('Meeting with the bank');
-    expect(hits[0].textContent).toContain('fts · graph');
+    expect(hits[0].textContent).toContain('fts, graph');
     expect(q('[data-testid="library-mode"]').textContent).toContain('no embedding model configured');
   });
 
@@ -146,6 +168,6 @@ describe('adapters', () => {
     expect(r.vectorStatus).toBe('no model');
     expect(appOf('hoard://ledger/entry/7')).toBe('ledger');
     expect(appOf('note.md')).toBe('');
-    expect(whyText({ signals: ['fts', 'fts', 'vector'] })).toBe('fts · vector');
+    expect(whyText({ signals: ['fts', 'fts', 'vector'] })).toBe('fts, vector');
   });
 });

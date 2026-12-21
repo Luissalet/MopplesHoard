@@ -61,7 +61,12 @@ def keep_note(data_dir, *, title="", text="", origin="", quote=None, folder="Not
         text = body
     if not str(text or "").strip():
         raise ValueError("There is no text to keep.")
+    given = bool(str(title or "").strip())
     title = _title(title, text)
+    if not given:                               # the first line is the title already; the note starts after it
+        head, _, rest = str(text).strip().partition("\n")
+        if rest.strip() and _title("", head) == title:
+            text = rest.strip("\n")
     header = f"---\nfrom: {reference(origin).uri}\n---\n" if str(origin or "").startswith("hoard://") else ""
     with host.use_data_dir(data_dir):
         note = notes.create_note(host.owner_id(), title, folder=folder, content=header + str(text))
@@ -140,7 +145,17 @@ def keep_entity(data_dir, *, name, type="other", aliases=(), summary="", relatio
             "relations": [{"id": r["id"], "rel": r["rel"], "value": r["dst_value"], "to": r["dst"]} for r in done["relations"]]}
 
 
-def keep(store, data_dir, *, text="", path="", url="", quote=None, contact=None, title="", origin="", folder="Notes") -> dict:
+def keep(store, data_dir, **fields) -> dict:
+    """Keep one of ``text``, ``quote``, ``path``, ``url`` or ``contact``; what comes back can be opened at once."""
+    from .brain_index import sync
+
+    kept = _keep(store, data_dir, **fields)
+    if kept["kind"] in ("note", "entity"):
+        sync(store, data_dir)
+    return kept
+
+
+def _keep(store, data_dir, *, text="", path="", url="", quote=None, contact=None, title="", origin="", folder="Notes") -> dict:
     origin = str((origin.get("uri") if isinstance(origin, dict) else origin) or "")
     if contact:
         facts = [{"rel": rel, "value": str(contact[key])} for key, rel in

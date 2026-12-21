@@ -62,7 +62,7 @@ function NewDraft({ onMade }: { onMade: (draft: Draft) => void }) {
               <label>
                 <input type="radio" name="draft-source" checked={picked?.uri === source.uri} onChange={() => { setPicked(source); setPath(''); }} />
                 <strong>{source.title || source.uri}</strong>
-                <span className="fs-muted"> · {source.app || source.origin_app} · {source.kind}</span>
+                <span className="fs-muted">, {source.app || source.origin_app}, {source.kind}</span>
               </label>
             </li>
           ))}
@@ -144,7 +144,7 @@ function DraftView({ id, onChanged }: { id: string; onChanged: () => void }) {
         )}
         <p className="mp-skilldetail__facts fs-muted">
           <span className="mp-badge" data-tone={draft.state === 'published' ? 'shelved' : 'candidate'}>{t(STATE[draft.state])}</span>
-          <span><FileText size={12} aria-hidden /> {draft.source.title}{draft.source.app ? ` · ${draft.source.app}` : ''}</span>
+          <span><FileText size={12} aria-hidden /> {draft.source.title}{draft.source.app ? `, ${draft.source.app}` : ''}</span>
           <span>{draft.model ? t('Written by {model}', { model: draft.model }) : t('Outline without a model')}</span>
           <span>{t('{n} of {of} passages read', { n: draft.read.passages, of: draft.read.of })}</span>
           {draft.slug && <span>{t('In the bank as {slug}', { slug: draft.slug })}</span>}

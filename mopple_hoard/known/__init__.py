@@ -46,6 +46,13 @@ _indexes: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
 _lock = threading.Lock()
 
 
+def look_again():
+    """Something was written: every index of names is checked on its next use."""
+    with _lock:
+        for found in list(_indexes.values()):
+            found._looked = float("-inf")
+
+
 def names_of(store) -> Names:
     with _lock:
         found = _indexes.get(store)
@@ -67,7 +74,7 @@ def _clip(text, size):
 
 
 def _first_line(text, size=180):
-    text = " ".join(str(text or "").split())
+    text = " ".join(_plain(text).split())
     for end in (". ", "; "):
         at = text.find(end)
         if 12 <= at <= size:
@@ -231,8 +238,15 @@ def _vault_facts(data_dir, idents, lang):
 
 
 def _plain(text):
-    """The text of a note without the double brackets of its links."""
-    return re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", lambda m: m.group(2) or m.group(1), str(text or ""))
+    """A passage as it is read: without the marks of its Markdown."""
+    text = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", lambda m: m.group(2) or m.group(1), str(text or ""))
+    text = re.sub(r"(?m)^\s*\|?[\s:|-]*-{3,}[\s:|-]*$", " ", text)                            # rules and the line under a table's head
+    text = re.sub(r"(?m)^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?)", "", text)
+    text = re.sub(r"(?m)^\s*\||\|\s*$", "", text)
+    text = re.sub(r"\s*\|\s*", ", ", text)
+    text = re.sub(r"!?\[([^\]]*)\]\([^)\s]*\)", r"\1", text)
+    text = re.sub(r"(\*\*|__|`+)(?=\S)(.+?)(?<=\S)\1", r"\2", text)
+    return re.sub(r"(?m)(?:^|\s)#[^\W\d]\w*\s*$", "", text)
 
 
 def _entity_ids(uris):

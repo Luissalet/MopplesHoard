@@ -23,7 +23,7 @@ it('copies only the evidence pack, keeps omissions visible and leaves the clipbo
     await act(async () => button.click());
     expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({action: 'evidence', id: list.id});
     expect(JSON.parse(write.mock.calls[0][0])).toEqual(pack);
-    expect(view.el.textContent).toContain('Charts · page 2 — The saved revision is unavailable.');
+    expect(view.el.textContent).toContain('Charts, page 2 — The saved revision is unavailable.');
     pack.claims = [];
     await act(async () => button.click());
     expect(write).toHaveBeenCalledTimes(1);

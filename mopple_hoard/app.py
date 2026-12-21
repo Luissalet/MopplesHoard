@@ -181,6 +181,10 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
     if fam_open is not None:
         fam_open.install_fastapi(app)
     from . import family_materials, family_proposals
+    from .known.routes import install_family
+    install_family(app, lambda: _store_of(app))
+    from .known.keep_routes import router as keep_router
+    app.include_router(keep_router)
     family_materials.install(app, lambda: _store_of(app))
     app.state.proposals = family_proposals.install(app, lambda: _store_of(app))
     install_spa(app, STATIC_DIR, copilot=False)

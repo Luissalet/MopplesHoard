@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from . import known, markdown, note, settle
+from ..hoard_link import fam_known
 from ..store.routes import Scope, get_store
 
 router = APIRouter(prefix="/api/known", tags=["known"])
@@ -74,3 +75,24 @@ async def note_post(request: Request, body: NoteWrite) -> dict:
 @router.post("/settle")
 async def settle_post(request: Request, body: SettleWrite) -> dict:
     return await _run(settle, get_store(request), **body.model_dump())
+
+
+def install_family(app, store_of) -> None:
+    """The routes of the shared panel (``<hoard-known>``), answered by this memory itself instead of through the Hub."""
+    data_dir = app.state.settings.data_dir
+
+    def attempt(work):
+        try:
+            return work()
+        except ValueError as exc:
+            return {"ok": False, "reason": "invalid_arguments", "error": str(exc)}
+
+    def answer(*, uri="", title="", text="", scope=None, parts=None, limit=6, lang="es", timeout_s=0):
+        wanted = scope if isinstance(scope, dict) else None
+        return attempt(lambda: known(store_of(), data_dir, uri=uri, title=title, text=text, scope=wanted, parts=parts, limit=limit, lang=lang))
+
+    fam_known.install_fastapi(
+        app, ask=answer,
+        write_note=lambda uri, text, about="": attempt(lambda: {"ok": True, "note": note(store_of(), uri=uri, text=text, about=about)}),
+        write_settle=lambda label, value, uris, source="": attempt(
+            lambda: {"ok": True, **settle(store_of(), label=label, value=value, uris=uris, source=source)}))

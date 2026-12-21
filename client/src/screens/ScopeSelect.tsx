@@ -19,7 +19,7 @@ export function scopeRequest(fields: ScopeFields): { scope: Scope | null; scopeM
 
 export function scopeLabel(scope: Scope): string {
   return [t(scope.sphere), scope.project && `${t('project')} ${scope.project}`, scope.world && `${t('world')} ${scope.world}`]
-    .filter(Boolean).join(' · ');
+    .filter(Boolean).join(', ');
 }
 
 export function ScopeSelect({ value, onChange, prefix, allowAll = true }: {

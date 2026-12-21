@@ -75,7 +75,7 @@ export function BasesView({ onOpenNote }: { onOpenNote: (path: string) => void }
             ? current.groups.map((g) => <section key={g.key} className="fs-bases__group"><h4 className="fs-bases__gh">{g.label} <span className="fs-bases__muted">({g.rows.length})</span></h4><Rows view={current} rows={g.rows} onOpenNote={onOpenNote} /></section>)
             : <Rows view={current} rows={current.rows} onOpenNote={onOpenNote} />}
           {Object.keys(current.summaries).length > 0 && (
-            <p className="fs-bases__muted" data-testid="bases-summaries">{Object.entries(current.summaries).map(([prop, s]) => `${t(s.name)} ${prop}: ${s.value}`).join(' · ')}</p>)}
+            <p className="fs-bases__muted" data-testid="bases-summaries">{Object.entries(current.summaries).map(([prop, s]) => `${t(s.name)} ${prop}: ${s.value}`).join(', ')}</p>)}
           {result.errors.length > 0 && <p className="fs-bases__msg" data-tone="warn">{t('Some values could not be computed')}: {result.errors.slice(0, 3).join('; ')}</p>}
         </>)}
       {createPortal(<>
@@ -98,7 +98,7 @@ function Rows({ view, rows, onOpenNote }: { view: api.BaseView; rows: api.BaseRo
   if (view.type === 'list') {
     return <ul className="fs-bases__list" data-testid="bases-list">{rows.map((r) => (
       <li key={r.path}><button type="button" className="fs-bases__link" onClick={() => onOpenNote(r.path)}>{r.title}</button>
-        {view.columns.filter((c) => c.id !== 'file.name').map((c) => r.cells[c.id] ? <span key={c.id} className="fs-bases__muted"> · {r.cells[c.id]}</span> : null)}</li>))}</ul>;
+        {view.columns.filter((c) => c.id !== 'file.name').map((c) => r.cells[c.id] ? <span key={c.id} className="fs-bases__muted">, {r.cells[c.id]}</span> : null)}</li>))}</ul>;
   }
   return (
     <div className="fs-bases__tablewrap">

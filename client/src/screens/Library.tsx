@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { AlertTriangle, ChevronLeft, ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router';
-import { ALL_SCOPES, ScopeSelect, scopeLabel, scopeRequest } from './ScopeSelect';
+import { ALL_SCOPES, ScopeSelect, scopeRequest } from './ScopeSelect';
 import { ApiError } from '../adapters/api';
 import { Button, EmptyState, Skeleton } from '../components';
 import { MemoryWait, useFailure } from '../components/MemoryPulse';
@@ -9,6 +9,7 @@ import {
   appOf,
   buildSubstringIndex,
   itemHref,
+  loadRecent,
   loadSubstringIndex,
   parseMetaFilter,
   parsePrefixes,
@@ -19,12 +20,14 @@ import {
   WITH_TITLE_MATCHES,
   type AppFreshness,
   type Granularity,
+  type ItemCard,
   type Match,
   type Order,
   type OrderBy,
   type RecallHit,
   type RecallQuery,
   type RecallResult,
+  type Scope,
   type SubstringIndex,
   type Terms,
 } from '../adapters/mopple';
@@ -34,10 +37,12 @@ import { FamilyLink, useFamilyLinks } from '../components/FamilyLinks';
 import { absoluteTime, parseStamp, relativeTime } from '../lib/time';
 import './item.css';
 import { metadataInput, searchFromParams, searchParams } from '../lib/librarySearch';
-import { ResultPreview } from './ResultPreview';
+import { narrow, Row, RowsHead, rowKeys } from '../components/Rows';
+import { appName, plain, shortDay } from '../lib/names';
+import { Detail } from './Detail';
 import { SavedSearches } from './SavedSearches';
 import { CaptureNote } from './CaptureNote';
-import { t, tn } from '../i18n';
+import { locale, t, tn } from '../i18n';
 import './library.css';
 
 const VECTOR_LABELS: Record<string, string> = {
@@ -90,7 +95,7 @@ export function whyText(why: Record<string, unknown>): string {
   const names = signals
     .map((sig) => (sig && typeof sig === 'object' ? String((sig as Record<string, unknown>).kind ?? (sig as Record<string, unknown>).signal ?? '') : String(sig)))
     .filter(Boolean);
-  return [...new Set(names)].join(' · ');
+  return [...new Set(names)].join(', ');
 }
 
 /** "1–20 of 153": the slice on screen and the size of the whole list. */
@@ -172,11 +177,11 @@ function AlsoIn({ hit }: { hit: RecallHit }) {
               <span className="mp-alsoin__title">{other.title}</span>
               {other.locator && (
                 <span className="fs-muted" title={other.locator}>
-                  {' · '}
+                  {', '}
                   {readableLocator(other.locator)}
                 </span>
               )}
-              {' \u00b7 '}
+              {', '}
               <FamilyLink uri={other.uri} locator={other.locator} testId="library-alsoin-uri">{appOf(other.uri)}</FamilyLink>
             </li>
           ))}
@@ -197,66 +202,74 @@ export function HitDate({ hit }: { hit: RecallHit }) {
     .filter(Boolean)
     .join('\n');
   return (
-    <time className="fs-muted mp-hit__when" dateTime={stamp} title={title} data-testid="library-hit-date">
-      {relativeTime(stamp)}
+    <time dateTime={stamp} title={`${relativeTime(stamp)}\n${title}`} data-testid="library-hit-date">
+      {shortDay(stamp)}
     </time>
   );
 }
 
-function Hit({ hit, passages, preview, onPreview, asOf }: {
-  hit: RecallHit; passages: boolean; preview: boolean; onPreview: () => void; asOf: string;
-}) {
-  const previewId = useId();
+/** How a hit starts, without its title when the text only repeats it. */
+function opening(hit: RecallHit): string {
+  const text = plain(hit.snippet).replace(/\s+/g, ' ').trim();
+  return text.toLowerCase().startsWith(hit.title.toLowerCase()) ? text.slice(hit.title.length).replace(/^[\s.,:;·-]+/, '') : text;
+}
+
+function Hit({ hit, passages, selected, onSelect }: { hit: RecallHit; passages: boolean; selected: boolean; onSelect: () => void }) {
   const locator = readableLocator(hit.locator);
   const location = useLocation();
+  const state = { library: location.pathname + location.search };
   const why = whyText(hit.why);
+  const href = itemHref(hit.uri, hit.scope, hit.locator);
   return (
-    <li className="mp-hit hoard-card" data-testid="library-hit" data-granularity={passages ? 'passage' : 'document'}>
-      <div className="mp-hit__head">
-        <Link to={itemHref(hit.uri, hit.scope, hit.locator)} state={{ library: location.pathname + location.search }} className="mp-hit__title" data-testid="library-hit-link">
-          {hit.title}
-        </Link>
-        <span className="fs-chip">{t(hit.kind)}</span>
-        <span className="fs-muted">{hit.byApp || appOf(hit.uri)}</span>
-        {hit.scope && <span className="fs-chip">{scopeLabel(hit.scope)}</span>}
-        <HitDate hit={hit} />
-      </div>
-      {passages ? (
-        <>
-          {!preview && hit.snippet && <blockquote className="mp-hit__passage" data-testid="library-passage">{hit.snippet}</blockquote>}
-          <p className="mp-hit__meta fs-muted">
-            {locator && (
-              <span className="mp-hit__locator" title={hit.locator} data-testid="library-locator">
-                {locator}
-              </span>
-            )}
-            {locator && ' · '}
-            <FamilyLink uri={hit.uri} locator={hit.locator} scope={hit.scope} testId="library-hit-uri">{`${hit.byApp || appOf(hit.uri)} \u00b7 ${hit.title}`}</FamilyLink>
-            {why && ` · ${t('why')}: ${why}`}
-          </p>
-          <AlsoIn hit={hit} />
-        </>
-      ) : (
-        <>
-          {!preview && hit.snippet && <p className="mp-hit__snippet">{hit.snippet}</p>}
-          <p className="mp-hit__meta fs-muted">
-            <FamilyLink uri={hit.uri} locator={hit.locator} scope={hit.scope} testId="library-hit-uri">{`${hit.byApp || appOf(hit.uri)} \u00b7 ${hit.title}`}</FamilyLink>
-            {locator && (
-              <>
-                {' · '}
-                <span title={hit.locator}>{locator}</span>
-              </>
-            )}
-            {why && ` · ${t('why')}: ${why}`}
-          </p>
-        </>
-      )}
-      <Button size="sm" variant="ghost" label={t(preview ? 'Hide preview' : 'Preview')} onClick={onPreview}
-        aria-controls={previewId} aria-expanded={preview} />
-      {preview && <ResultPreview id={previewId} uri={hit.uri} locator={hit.locator} scope={hit.scope} asOf={asOf}
-        returnTo={location.pathname + location.search} />}
-    </li>
+    <Row uri={hit.uri} href={href} state={state} app={hit.byApp || appOf(hit.uri)} kind={hit.kind} when={<HitDate hit={hit} />} selected={selected} onSelect={onSelect}
+      tall={passages} data-testid="library-hit" data-granularity={passages ? 'passage' : 'document'} data-hoard-title={hit.title}
+      link={<Link to={href} state={state} tabIndex={-1} className="mp-r__n" data-testid="library-hit-link">{hit.title}</Link>}
+      hint={passages ? undefined : opening(hit)} snippet={passages ? locator && <span title={hit.locator} data-testid="library-locator">{locator}</span> : opening(hit)}>
+      {passages && opening(hit) && <blockquote className="mp-r__q" data-testid="library-passage">{plain(hit.snippet).trim()}</blockquote>}
+      {passages && <AlsoIn hit={hit} />}
+      {why && <span className="mp-sr">{t('why')}: {why}</span>}
+    </Row>
   );
+}
+
+/** What was recorded last, while nothing is searched. */
+function Latest({ selected, onSelect, onLoad }: { selected: string; onSelect: (item: ItemCard) => void; onLoad: (items: ItemCard[]) => void }) {
+  const [items, setItems] = useState<ItemCard[] | null>(null);
+  const location = useLocation();
+  useEffect(() => {
+    const abort = new AbortController();
+    loadRecent({ since: '', groupBy: 'none', apps: [], kinds: [], includeOperational: false, scope: null, scopeMode: 'all', limit: 60, offset: 0 })
+      .then((found) => {
+        if (abort.signal.aborted) return;
+        setItems(found.items);
+        onLoad(found.items);
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setItems([]);
+      });
+    return () => abort.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (items === null) return <Skeleton label={t('Reading the news')} height="30px" count={8} />;
+  if (!items.length) return <EmptyState title={t('Nothing searched yet')} body={t('Write a query and press Search.')} />;
+  return (
+    <>
+      <RowsHead date={t('Recorded')} />
+      <ul className="mp-rows" onKeyDown={rowKeys} aria-label={t('What the memory recorded last')} data-testid="library-latest">
+        {items.map((item) => {
+          const href = itemHref(item.uri, item.scope);
+          const state = { library: location.pathname + location.search };
+          return <Row key={item.uri} uri={item.uri} href={href} state={state} app={item.app} kind={item.kind} when={<When stamp={item.recordedFrom} />}
+            selected={item.uri === selected} onSelect={() => onSelect(item)} data-hoard-title={item.title}
+            link={<Link to={href} state={state} tabIndex={-1} className="mp-r__n">{item.title}</Link>} />;
+        })}
+      </ul>
+    </>
+  );
+}
+
+function When({ stamp }: { stamp: string }) {
+  return <time dateTime={stamp} title={absoluteTime(stamp)}>{shortDay(stamp)}</time>;
 }
 
 function WordList({ words, prefixed = [] }: { words: string[]; prefixed?: string[] }) {
@@ -299,15 +312,17 @@ function TermsLine({ terms }: { terms: Terms }) {
 /** How fresh the store's copy of each app on the page is. */
 function FreshnessList({ entries }: { entries: AppFreshness[] }) {
   if (!entries.length) return null;
+  const late = entries.filter((entry) => { const { failed, stale } = freshnessOf(entry); return failed || stale; });
   return (
+    <details className="mp-freshbox"><summary className={late.length ? 'mp-fresh__warn' : undefined}>{late.length
+      ? t('Out of date: {names}', { names: late.map((entry) => appName(entry.app)).join(', ') }) : t('How fresh each app is')}</summary>
     <ul className="mp-fresh" aria-label={t('How fresh each app is')} data-testid="library-freshness">
       {entries.map((entry) => {
         const { lastImport, failed, stale } = freshnessOf(entry);
         const warn = failed || stale;
         return (
           <li key={entry.app} className="mp-fresh__app" data-stale={warn || undefined} data-testid="library-fresh-app">
-            {warn && <AlertTriangle size={13} aria-hidden className="mp-fresh__icon" />}
-            <strong>{entry.app}</strong>
+            <strong>{appName(entry.app)}</strong>
             <span title={entry.lastRecorded || undefined}>
               {t('last data')}: {entry.lastRecorded ? relativeTime(entry.lastRecorded) : t('none')}
             </span>
@@ -319,7 +334,7 @@ function FreshnessList({ entries }: { entries: AppFreshness[] }) {
           </li>
         );
       })}
-    </ul>
+    </ul></details>
   );
 }
 
@@ -363,11 +378,11 @@ function SubstringPanel({
       <p>
         {index.rowsTotal
           ? t('Building the inside-word index: {done} of {total} rows', {
-              done: index.rowsDone.toLocaleString(),
-              total: index.rowsTotal.toLocaleString(),
+              done: index.rowsDone.toLocaleString(locale()),
+              total: index.rowsTotal.toLocaleString(locale()),
             })
           : t('Starting the inside-word index…')}
-        {waiting && ` · ${t('the search runs by itself when it is ready')}`}
+        {waiting && `, ${t('the search runs by itself when it is ready')}`}
       </p>
       <div
         className="mp-index__bar"
@@ -424,7 +439,8 @@ export function LibraryScreen() {
   const [failed, setFailed] = useState<unknown>(null);
   const failure = useFailure(failed);
   const [result, setResult] = useState<RecallResult | null>(null);
-  const [previewKey, setPreviewKey] = useState('');
+  const [chosen, setChosen] = useState<{ key: string; uri: string; locator?: string; scope?: Scope | null } | null>(null);
+  const wide = !narrow();
   const [mobileFilters, setMobileFilters] = useState(false);
   const [asked, setAsked] = useState<RecallQuery | null>(null);
   const [seenKinds, setSeenKinds] = useState<string[]>([]);
@@ -444,7 +460,6 @@ export function LibraryScreen() {
   async function run(q: RecallQuery) {
     const ticket = ++latest.current;
     setAsked(q);
-    setPreviewKey('');
     setBusy(true);
     setError('');
     setFailed(null);
@@ -453,6 +468,8 @@ export function LibraryScreen() {
       const answer = await recall(q);
       if (ticket !== latest.current) return;
       setResult(answer);
+      const first = answer.hits[0];
+      setChosen(first ? { key: `${first.uri} ${first.chunkUri}`, uri: first.uri, locator: first.locator, scope: first.scope } : null);
       if (q.match === 'substring') setIndex((prev) => (prev && prev.state !== 'ready' ? { ...prev, state: 'ready' } : prev));
       const kinds = answer.hits.map((h) => h.kind).filter((k) => k && !KINDS.includes(k));
       const apps = answer.hits.map((h) => h.byApp || appOf(h.uri)).filter(Boolean);
@@ -512,6 +529,7 @@ export function LibraryScreen() {
       latest.current += 1;
       setAsked(null);
       setResult(null);
+      setChosen(null);
       setWaiting(null);
       setError('');
       setBusy(false);
@@ -575,6 +593,8 @@ export function LibraryScreen() {
     return { meta: parsed.meta, locatorPrefix: parsePrefixes(locatorIn), locatorPrefixNot: parsePrefixes(locatorOut) };
   }
 
+  const activeFilters = [kind, scope.sphere !== 'all', app.trim(), asOf, match !== 'any', order !== 'relevance', metaText.trim(), locatorIn.trim(), locatorOut.trim()]
+    .filter(Boolean).length;
   const advancedCount = [metaText.trim(), locatorIn.trim(), locatorOut.trim()].filter(Boolean).length;
 
   function fromForm(): RecallQuery | null {
@@ -658,25 +678,40 @@ export function LibraryScreen() {
     ) : null;
 
   return (
-    <section className="mp-screen" data-testid="library" data-mobile-filters={mobileFilters || undefined}>
-      <header className="mp-screen__head">
-        <h1 className="hoard-display">{t('Library')}</h1>
-      </header>
-      <div className="mp-library-tools"><CaptureNote /><SavedSearches current={result ? asked : null} /><Link to="/reading-lists">{t('Reading lists')}</Link></div>
-      <form className="mp-filters" onSubmit={submit} role="search">
-        <label className="mp-filters__query">
-          <span className="mp-sr">{t('Search')}</span>
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search notes, documents and facts')} data-testid="library-query" />
-        </label>
-        {directHref && <Link className="fs-btn mp-library-open-address" to={directHref}
-          state={{library: location.pathname + location.search}}>{t('Open address')}</Link>}
-        <button type="button" className="fs-btn mp-library-filter-toggle" aria-expanded={mobileFilters}
-          aria-controls={`${filterId} ${viewId}`} onClick={() => setMobileFilters(!mobileFilters)}
-          data-testid="library-filters-toggle">
-          <SlidersHorizontal size={16} aria-hidden />
-          {t('Filters')}
-        </button>
-        <div className="mp-library-fields" id={filterId}>
+    <section className="mp-lib" data-testid="library" data-mobile-filters={mobileFilters || undefined}>
+      <div className="mp-lib__main">
+        <h1 className="mp-sr">{t('Library')}</h1>
+        <form className="h-herr" onSubmit={submit} role="search">
+          <label className="h-crece mp-lib__q">
+            <span className="mp-sr">{t('Search')}</span>
+            <input className="h-campo" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search notes, documents and facts')} data-testid="library-query" />
+          </label>
+          {directHref && <Link className="fs-btn mp-library-open-address" to={directHref}
+            state={{library: location.pathname + location.search}}>{t('Open address')}</Link>}
+          <Button type="submit" variant="primary" label={t('Search')} loading={busy} disabled={!query.trim()} testId="library-submit" />
+          <Segmented
+            label={t('Search by')}
+            value={granularity}
+            options={[
+              { value: 'document', label: t('Documents') },
+              { value: 'passage', label: t('Passages') },
+            ]}
+            onChange={(value) => {
+              setGranularity(value);
+              rerun({ granularity: value, perDocument: value === 'passage' ? perDocument : undefined });
+            }}
+            testId="library-granularity"
+          />
+          <button type="button" className="h-btn" aria-expanded={mobileFilters} aria-pressed={mobileFilters}
+            aria-controls={`${filterId} ${viewId}`} onClick={() => setMobileFilters(!mobileFilters)}
+            data-testid="library-filters-toggle">
+            <SlidersHorizontal size={15} aria-hidden />
+            <span>{t('Filters')}</span>
+            {activeFilters > 0 && <span className="h-ins h-ins-on">{activeFilters}</span>}
+          </button>
+        </form>
+        <div className="mp-lib__filters" hidden={!mobileFilters}>
+          <div className="mp-fields" id={filterId}>
         <label>
           <span>{t('Type')}</span>
           <select value={kind} onChange={(e) => setKind(e.target.value)} data-testid="library-kind">
@@ -700,72 +735,8 @@ export function LibraryScreen() {
           <span>{t('Valid on')}</span>
           <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} data-testid="library-asof" />
         </label>
-        </div>
-        <Button type="submit" variant="primary" icon={Search} label={t('Search')} loading={busy} disabled={!query.trim()} testId="library-submit" />
-        <div className="mp-advanced mp-library-advanced">
-          <button
-            type="button"
-            className="mp-alsoin__toggle mp-advanced__toggle"
-            aria-expanded={advancedOpen}
-            aria-controls={advancedId}
-            onClick={() => setAdvancedOpen(!advancedOpen)}
-            data-testid="library-advanced-toggle"
-          >
-            <ChevronRight size={14} aria-hidden className="mp-alsoin__chevron" />
-            {t('Advanced filters')}
-            {advancedCount > 0 && <span className="fs-chip mp-advanced__count">{advancedCount}</span>}
-          </button>
-          {advancedOpen && (
-            <div id={advancedId} className="mp-advanced__body" data-testid="library-advanced">
-              <label className="mp-advanced__meta">
-                <span>{t('Metadata')}</span>
-                <input
-                  value={metaText}
-                  onChange={(e) => {
-                    setMetaText(e.target.value);
-                    setMetaError('');
-                  }}
-                  placeholder='type=invoice; year=2025|2026'
-                  aria-invalid={metaError ? true : undefined}
-                  aria-describedby={metaHintId}
-                  spellCheck={false}
-                  data-testid="library-meta"
-                />
-                <small id={metaHintId} className={metaError ? 'mp-advanced__error' : 'fs-muted'} data-testid="library-meta-hint">
-                  {metaError
-                    ? t('Cannot read “{entry}”: write key=value, values separated by |.', { entry: metaError })
-                    : t('key=value, several separated by ; and alternatives by |. Numbers and true/false keep their type; quote a value to keep it as text.')}
-                </small>
-              </label>
-              <label>
-                <span>{t('Locator starts with')}</span>
-                <input value={locatorIn} onChange={(e) => setLocatorIn(e.target.value)} placeholder="page:, layer:" spellCheck={false} data-testid="library-locator-prefix" />
-              </label>
-              <label>
-                <span>{t('Leave out locators starting with')}</span>
-                <input value={locatorOut} onChange={(e) => setLocatorOut(e.target.value)} placeholder="a#" spellCheck={false} data-testid="library-locator-prefix-not" />
-              </label>
-            </div>
-          )}
-        </div>
-      </form>
-
-      {result?.terms && <TermsLine terms={result.terms} />}
-
-      <div className="mp-view mp-library-options" id={viewId} data-testid="library-view">
-        <Segmented
-          label={t('Search by')}
-          value={granularity}
-          options={[
-            { value: 'document', label: t('Documents') },
-            { value: 'passage', label: t('Passages') },
-          ]}
-          onChange={(value) => {
-            setGranularity(value);
-            rerun({ granularity: value, perDocument: value === 'passage' ? perDocument : undefined });
-          }}
-          testId="library-granularity"
-        />
+          </div>
+          <div className="mp-fields" id={viewId} data-testid="library-view">
         <label>
           <span>{t('Match')}</span>
           <select
@@ -862,61 +833,125 @@ export function LibraryScreen() {
             </select>
           </label>
         )}
-      </div>
-
-      {(match === 'substring' || waiting) && <SubstringPanel index={index} waiting={!!waiting} onBuild={() => void buildIndex()} />}
-
-      {error && (
-        <div data-testid="library-error">
-          <EmptyState
-            tone="error"
-            title={failed && !(failed instanceof ApiError) ? failure.title : t('The search failed')}
-            body={failed ? failure.body : error}
-            primaryAction={asked ? { label: t('Try again'), onClick: () => void run(asked) } : undefined}
-          />
+          </div>
+          <button
+            type="button"
+            className="mp-alsoin__toggle"
+            aria-expanded={advancedOpen}
+            aria-controls={advancedId}
+            onClick={() => setAdvancedOpen(!advancedOpen)}
+            data-testid="library-advanced-toggle"
+          >
+            <ChevronRight size={14} aria-hidden className="mp-alsoin__chevron" />
+            {t('Advanced filters')}
+            {advancedCount > 0 && <span className="h-ins mp-advanced__count">{advancedCount}</span>}
+          </button>
+          {advancedOpen && (
+            <div id={advancedId} className="mp-advanced__body" data-testid="library-advanced">
+              <label className="mp-advanced__meta">
+                <span>{t('Metadata')}</span>
+                <input
+                  value={metaText}
+                  onChange={(e) => {
+                    setMetaText(e.target.value);
+                    setMetaError('');
+                  }}
+                  placeholder='type=invoice; year=2025|2026'
+                  aria-invalid={metaError ? true : undefined}
+                  aria-describedby={metaHintId}
+                  spellCheck={false}
+                  data-testid="library-meta"
+                />
+                <small id={metaHintId} className={metaError ? 'mp-advanced__error' : 'fs-muted'} data-testid="library-meta-hint">
+                  {metaError
+                    ? t('Cannot read “{entry}”: write key=value, values separated by |.', { entry: metaError })
+                    : t('key=value, several separated by ; and alternatives by |. Numbers and true/false keep their type; quote a value to keep it as text.')}
+                </small>
+              </label>
+              <label>
+                <span>{t('Locator starts with')}</span>
+                <input value={locatorIn} onChange={(e) => setLocatorIn(e.target.value)} placeholder="page:, layer:" spellCheck={false} data-testid="library-locator-prefix" />
+              </label>
+              <label>
+                <span>{t('Leave out locators starting with')}</span>
+                <input value={locatorOut} onChange={(e) => setLocatorOut(e.target.value)} placeholder="a#" spellCheck={false} data-testid="library-locator-prefix-not" />
+              </label>
+            </div>
+          )}
+          <div className="mp-library-tools"><SavedSearches current={result ? asked : null} /><CaptureNote /></div>
         </div>
-      )}
 
-      <MemoryWait busy={busy} />
-      {!result && !error && busy && <Skeleton label={t('Searching the library')} height="72px" radius="panel" count={4} />}
+        {(match === 'substring' || waiting) && <SubstringPanel index={index} waiting={!!waiting} onBuild={() => void buildIndex()} />}
 
-      {!result && !error && !busy && !waiting && <EmptyState title={t('Nothing searched yet')} body={t('Write a query and press Search.')} />}
+        <div className="h-rueda">
+          {error && (
+            <div data-testid="library-error">
+              <EmptyState
+                tone="error"
+                title={failed && !(failed instanceof ApiError) ? failure.title : t('The search failed')}
+                body={failed ? failure.body : error}
+                primaryAction={asked ? { label: t('Try again'), onClick: () => void run(asked) } : undefined}
+              />
+            </div>
+          )}
 
-      {result && (
-        <div className="mp-results" ref={linksRef} data-testid="library-results" aria-busy={busy || undefined} data-busy={busy || undefined}>
-          <p className="fs-muted mp-results__summary" data-testid="library-mode" ref={summaryRef} tabIndex={-1} aria-live="polite">
+          <MemoryWait busy={busy} />
+          {!result && !error && busy && <Skeleton label={t('Searching the library')} height="30px" count={8} />}
+
+          {!result && !error && !busy && !waiting && <Latest selected={chosen?.uri ?? ''}
+            onSelect={(item) => setChosen({ key: item.uri, uri: item.uri, scope: item.scope })}
+            onLoad={(items) => { if (items[0]) setChosen((now) => now ?? { key: items[0].uri, uri: items[0].uri, scope: items[0].scope }); }} />}
+
+          {result && (
+            <div className="mp-results" ref={linksRef} data-testid="library-results" aria-busy={busy || undefined} data-busy={busy || undefined}>
+              {result.hits.length === 0 ? (
+                <EmptyState
+                  title={t('No results')}
+                  body={
+                    (asked?.match ?? 'any') === 'any'
+                      ? t('Nothing stored matches this query with these filters.')
+                      : t('Nothing stored matches this query with these filters. Try matching any word.')
+                  }
+                />
+              ) : (
+                <>
+                  <RowsHead />
+                  <ul className="mp-rows" onKeyDown={rowKeys}>
+                    {result.hits.map((hit) => {
+                      const key = `${hit.uri} ${hit.chunkUri}`;
+                      return <Hit key={key} hit={hit} passages={passages} selected={chosen?.key === key}
+                        onSelect={() => setChosen({ key, uri: hit.uri, locator: hit.locator, scope: hit.scope })} />;
+                    })}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+        {result && (
+          <footer className="mp-lib__foot">
+          <p className="mp-results__summary" data-testid="library-mode" ref={summaryRef} tabIndex={-1} aria-live="polite">
             {result.paged && result.total !== null
               ? rangeText(result.offset, result.hits.length, result.total)
               : tn(result.hits.length, '{n} result', '{n} results')}
-            {` · ${passages ? t('passages') : t('documents')}`}
+            {`, ${passages ? t('passages') : t('documents')}`}
             {result.totalText !== null && result.totalSimilar !== null && result.totalSimilar > 0
-              && ` · ${t('{text} text matches, {similar} by meaning or relation', {
+              && `, ${t('{text} text matches, {similar} by meaning or relation', {
                 text: result.totalText, similar: result.totalSimilar,
               })}`}
-            {result.mode && ` · ${t('mode')}: ${t(result.mode)}`}
-            {result.vectorStatus && ` · ${t('vectors')}: ${t(VECTOR_LABELS[result.vectorStatus] ?? result.vectorStatus)}`}
+            {result.mode && `, ${t('mode')}: ${t(result.mode)}`}
+            {result.vectorStatus && `, ${t('vectors')}: ${t(VECTOR_LABELS[result.vectorStatus] ?? result.vectorStatus)}`}
           </p>
-          <FreshnessList entries={result.freshness} />
-          {result.hits.length === 0 ? (
-            <EmptyState
-              title={t('No results')}
-              body={
-                (asked?.match ?? 'any') === 'any'
-                  ? t('Nothing stored matches this query with these filters.')
-                  : t('Nothing stored matches this query with these filters. Try matching any word.')
-              }
-            />
-          ) : (
-            <ul className="mp-list">
-              {result.hits.map(hit => {
-                const key = `${hit.uri} ${hit.chunkUri}`;
-                return <Hit key={key} hit={hit} passages={passages} asOf={asked?.asOf ?? ''}
-                  preview={previewKey === key} onPreview={() => setPreviewKey(previewKey === key ? '' : key)} />;
-              })}
-            </ul>
-          )}
-          {pager}
-        </div>
+            {result.terms && <TermsLine terms={result.terms} />}
+            <FreshnessList entries={result.freshness} />
+            {pager}
+          </footer>
+        )}
+      </div>
+      {wide && (
+        <aside className="h-panel mp-lib__side" aria-label={t('The chosen item')}>
+          {chosen ? <Detail key={chosen.key} uri={chosen.uri} locator={chosen.locator} scope={chosen.scope} /> : null}
+        </aside>
       )}
     </section>
   );

@@ -13,7 +13,7 @@ export function readableLocator(locator: string): string {
   // ord:3/chunk:abc/page:7 — a numbered part, sometimes with its page.
   if ((m = /^ord:(\d+)\/chunk:[^/]+(?:\/page:(\d+))?$/.exec(raw))) {
     const part = t('part {n}', { n: Number(m[1]) + 1 });
-    return m[2] ? `${t('page {n}', { n: m[2] })} · ${part}` : part;
+    return m[2] ? `${t('page {n}', { n: m[2] })}, ${part}` : part;
   }
   if ((m = /^page:(\d+)$/.exec(raw))) return t('page {n}', { n: m[1] });
   if ((m = /^p-[0-9a-f]{16}-(\d+)$/.exec(raw))) return t('paragraph {n}', { n: Number(m[1]) + 1 });

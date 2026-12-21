@@ -6,6 +6,328 @@ Served by :func:`hoard_link.fam_proposals.install_fastapi` at ``/api/family/prop
 contract is ``docs/commons/proposals.md``.
 """
 
+#: The common ``proposal_*`` tools (``js/hoard-commons/proposal-tools.json`` is this text).
+PROPOSAL_TOOLS_JSON = r"""{
+ "proposal_open": {
+  "description": "Start a proposal: from here on the writes of this session are kept apart as changes and the person keeps or discards each one. uri is {kinds}. Finish with proposal_ready.\nAbrir una propuesta de cambios sin tocar los datos.",
+  "readOnly": false,
+  "inputSchema": {
+   "type": "object",
+   "required": [
+    "uri",
+    "request"
+   ],
+   "properties": {
+    "uri": {
+     "type": "string",
+     "description": "What the proposal is about."
+    },
+    "request": {
+     "type": "string",
+     "description": "What the person asked for, in their words."
+    },
+    "title": {
+     "type": "string"
+    },
+    "changes": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 200,
+     "description": "The changes, all stored or none.",
+     "items": {
+      "type": "object",
+      "required": [
+       "path"
+      ],
+      "properties": {
+       "path": {
+        "type": "string",
+        "description": "The place, by ids: title, slides/<id>/notes."
+       },
+       "after": {
+        "description": "The new value; for a quoted passage, the text that replaces it."
+       },
+       "quote": {
+        "type": "string",
+        "description": "Only this passage of the text, copied exactly."
+       },
+       "op": {
+        "type": "string",
+        "enum": [
+         "set",
+         "insert",
+         "delete"
+        ]
+       },
+       "position": {
+        "type": "object",
+        "description": "For a new item: {\"after\": <id of the item before it> | null}."
+       },
+       "reason": {
+        "type": "string",
+        "description": "Why, in one sentence for the person."
+       },
+       "depends_on": {
+        "type": "array",
+        "items": {},
+        "description": "Changes that have to be kept first (id, number or ref)."
+       },
+       "ref": {
+        "type": "string",
+        "description": "A name for this change, for depends_on in the same call."
+       },
+       "uri": {
+        "type": "string",
+        "description": "Another thing of this app, when it is not the proposal's."
+       },
+       "split": {
+        "type": "boolean",
+        "description": "false keeps a long text as one change instead of one per sentence."
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "proposal_add": {
+  "description": "Add changes to a proposal: a value, a quoted passage of a text, a new item or one to take out.\nAñadir cambios a una propuesta.",
+  "readOnly": false,
+  "inputSchema": {
+   "type": "object",
+   "required": [
+    "proposal",
+    "changes"
+   ],
+   "properties": {
+    "proposal": {
+     "type": "string",
+     "description": "The proposal's id."
+    },
+    "changes": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 200,
+     "description": "The changes, all stored or none.",
+     "items": {
+      "type": "object",
+      "required": [
+       "path"
+      ],
+      "properties": {
+       "path": {
+        "type": "string",
+        "description": "The place, by ids: title, slides/<id>/notes."
+       },
+       "after": {
+        "description": "The new value; for a quoted passage, the text that replaces it."
+       },
+       "quote": {
+        "type": "string",
+        "description": "Only this passage of the text, copied exactly."
+       },
+       "op": {
+        "type": "string",
+        "enum": [
+         "set",
+         "insert",
+         "delete"
+        ]
+       },
+       "position": {
+        "type": "object",
+        "description": "For a new item: {\"after\": <id of the item before it> | null}."
+       },
+       "reason": {
+        "type": "string",
+        "description": "Why, in one sentence for the person."
+       },
+       "depends_on": {
+        "type": "array",
+        "items": {},
+        "description": "Changes that have to be kept first (id, number or ref)."
+       },
+       "ref": {
+        "type": "string",
+        "description": "A name for this change, for depends_on in the same call."
+       },
+       "uri": {
+        "type": "string",
+        "description": "Another thing of this app, when it is not the proposal's."
+       },
+       "split": {
+        "type": "boolean",
+        "description": "false keeps a long text as one change instead of one per sentence."
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "proposal_ready": {
+  "description": "Hand the proposal to the person, with one sentence on what it does.\nEntregar la propuesta para que se decida.",
+  "readOnly": false,
+  "inputSchema": {
+   "type": "object",
+   "required": [
+    "proposal"
+   ],
+   "properties": {
+    "proposal": {
+     "type": "string",
+     "description": "The proposal's id."
+    },
+    "summary": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "proposal_list": {
+  "description": "List the proposals waiting for a decision, or those of one thing.\nVer las propuestas pendientes.",
+  "readOnly": true,
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "uri": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string",
+     "description": "open, ready, closed, withdrawn (several with commas)."
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 500
+    }
+   }
+  }
+ },
+ "proposal_get": {
+  "description": "Read a proposal with its changes, checked against the data as it is now.\nLeer una propuesta con sus cambios.",
+  "readOnly": true,
+  "inputSchema": {
+   "type": "object",
+   "required": [
+    "proposal"
+   ],
+   "properties": {
+    "proposal": {
+     "type": "string",
+     "description": "The proposal's id."
+    }
+   }
+  }
+ },
+ "proposal_decide": {
+  "description": "Keep or discard changes when the person says which ones. Keeping writes them.\nConservar o descartar cambios.",
+  "readOnly": false,
+  "inputSchema": {
+   "type": "object",
+   "required": [
+    "proposal"
+   ],
+   "properties": {
+    "proposal": {
+     "type": "string",
+     "description": "The proposal's id."
+    },
+    "keep": {
+     "description": "Change ids or their numbers, or \"all\".",
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "integer"
+         }
+        ]
+       }
+      },
+      {
+       "type": "string",
+       "enum": [
+        "all"
+       ]
+      }
+     ]
+    },
+    "discard": {
+     "description": "Change ids or their numbers, or \"all\".",
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "integer"
+         }
+        ]
+       }
+      },
+      {
+       "type": "string",
+       "enum": [
+        "all"
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "proposal_undo": {
+  "description": "Take back a decision: the last one, or that of the given changes.\nDeshacer una decisión.",
+  "readOnly": false,
+  "inputSchema": {
+   "type": "object",
+   "required": [
+    "proposal"
+   ],
+   "properties": {
+    "proposal": {
+     "type": "string",
+     "description": "The proposal's id."
+    },
+    "changes": {
+     "description": "Change ids or their numbers, or \"all\".",
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "integer"
+         }
+        ]
+       }
+      },
+      {
+       "type": "string",
+       "enum": [
+        "all"
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}
+"""
+
 PROPOSALS_JS = r"""// proposals.js — an agent's changes shown in their place, to keep or discard one by one (docs/commons/proposals.md).
 // Plain browser JavaScript, no dependencies and no build. Served by Python apps at /api/family/proposals.js
 // (hoard_link.fam_proposals.install_fastapi; the canonical text is hoard_link/proposals_element.py PROPOSALS_JS, this
@@ -15,9 +337,12 @@ PROPOSALS_JS = r"""// proposals.js — an agent's changes shown in their place, 
 //   <hoard-proposal uri="hoard://cicero/deck/01KA"></hoard-proposal>
 //   <hoard-proposal-text uri="hoard://cicero/deck/01KA" path="slides/01KB/notes" text="..."></hoard-proposal-text>
 //   hoardProposals.watch(element, { uri })     // marks every [data-proposal-path] under element, without changing it
+//                                              // (data-proposal-uri on a row: the thing that row is, when it is not `uri`;
+//                                              // data-proposal-path="*": every change of that thing)
 //
 // <hoard-proposal uri|proposal>: who, what was asked, how many are left and each change with its before and after. It
-// takes no room when there is nothing. <hoard-proposal-text>: a text with what goes struck through and what comes beside
+// takes no room when there is nothing; with the attribute `brief` it lists only the changes no element of the page shows in
+// its place, and a button goes through the others. <hoard-proposal-text>: a text with what goes struck through and what comes beside
 // it, each passage with its buttons; it owns its content, so a framework only sets its attributes. watch(): for editors,
 // fields, cards and tables; the change shows in a note beside the element. All of them share one store per address
 // (hoardProposals.store(uri)), so a decision in one place shows everywhere.
@@ -338,6 +663,13 @@ function langOf(node) {
   return value.toLowerCase().startsWith('es') ? 'es' : 'en';
 }
 
+const sheets = new Map();
+/** The style of a root, once and as a constructed sheet: a page whose policy takes no inline styles shows it too. */
+function dress(root, css) {
+  if (!sheets.has(css)) { const made = new CSSStyleSheet(); made.replaceSync(css); sheets.set(css, made); }
+  if (!root.adoptedStyleSheets.includes(sheets.get(css))) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheets.get(css)];
+}
+
 const pieces = (list) => list.map((p) => (p.type === 'same' ? p.text : h(p.type, {}, p.text)));
 
 /** A value as short lines of text: what a person recognises of an item, not its JSON. */
@@ -363,8 +695,9 @@ function body(change, t) {
   if (change.op === 'insert') return h('div', { class: 'value' }, h('ins', {}, ...show(change.after)));
   if (change.op === 'delete') return h('div', { class: 'value' }, h('del', {}, ...show(change.before)));
   if (change.path.endsWith('/@after')) return h('div', { class: 'value' }, h('span', { class: 'tag' }, t.moves));
-  const before = custom ? null : lines(change.before, t).join('\n');
-  const after = custom ? null : lines(change.after, t).join('\n');
+  const own = custom && [change.before, change.after].some((v) => (custom(v, change) ?? null) !== null);
+  const before = own ? null : lines(change.before, t).join('\n');
+  const after = own ? null : lines(change.after, t).join('\n');
   if (before !== null && before && after) return h('div', { class: 'value' }, ...pieces(words(before, after)));
   return h('div', { class: 'value' }, h('del', {}, ...show(change.before)), ' ', h('ins', {}, ...show(change.after)));
 }
@@ -422,12 +755,16 @@ function problem(s, t) {
 
 const Base = globalThis.HTMLElement ?? class {};
 
+/** The brief panels, painted again when what the page marks in place changes. */
+const marksChanged = new Set();
+const inPlace = (s, change) => [...watches.values()].some((w) => w.store === s && [...w.marked].some((el) => w.of(el).includes(change)));
+
 class Panel extends Base {
-  static get observedAttributes() { return ['uri', 'proposal', 'endpoint', 'lang']; }
+  static get observedAttributes() { return ['uri', 'proposal', 'endpoint', 'lang', 'brief']; }
 
   connectedCallback() { if (!this.shadowRoot) this.attachShadow({ mode: 'open' }); this.bind(); }
 
-  disconnectedCallback() { this.off?.(); this.off = null; }
+  disconnectedCallback() { this.off?.(); this.off = null; marksChanged.delete(this); }
 
   attributeChangedCallback() { if (this.isConnected && this.shadowRoot) this.bind(); }
 
@@ -439,6 +776,7 @@ class Panel extends Base {
     if (!uri && !proposal) return;
     this.store = store(uri, { proposal, endpoint: this.getAttribute('endpoint') || DEFAULT_ENDPOINT });
     this.off = this.store.subscribe(() => this.paint());
+    if (this.hasAttribute('brief')) marksChanged.add(this); else marksChanged.delete(this);
     this.paint();
   }
 
@@ -450,7 +788,8 @@ class Panel extends Base {
     const scroll = root.querySelector('ol')?.scrollTop ?? 0;
     const shown = s.proposals.filter((p) => p.changes.length && (p.status === 'open' || p.status === 'ready' || p.fresh));
     this.toggleAttribute('data-empty', !shown.length);
-    root.replaceChildren(h('style', {}, PANEL), ...shown.map((p) => this.one(s, p, t)));
+    dress(root, PANEL);
+    root.replaceChildren(...shown.map((p) => this.one(s, p, t)));
     if (scroll) root.querySelector('ol').scrollTop = scroll;
     if (focus) root.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
     if (this.was !== s.current && s.current) root.querySelector('li[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -460,17 +799,21 @@ class Panel extends Base {
   one(s, p, t) {
     const c = p.counts;
     const ids = p.changes.filter((x) => x.status === PENDING).map((x) => x.id);
+    const brief = this.hasAttribute('brief');
+    const placed = brief ? p.changes.filter((x) => WAITING.has(x.status) && inPlace(s, x)) : [];
+    const listed = brief ? p.changes.filter((x) => WAITING.has(x.status) && !placed.includes(x)) : p.changes;
     return h('section', { 'aria-label': t.title },
       h('header', {},
         h('h2', {}, p.agent ? t.by(p.agent) : t.title),
         h('span', { class: 'row' },
           h('span', { class: 'meta', role: 'status' }, p.status === 'open' ? `${t.working}. ` : '', c.pending ? t.left(c.pending, c.total) : t.none(c.total)),
+          placed.length ? h('button', { type: 'button', 'data-key': `${p.id}next`, class: 'plain', title: 'J', onclick: () => s.step(1) }, t.next) : null,
           ids.length > 1 ? h('button', { type: 'button', 'data-key': `${p.id}keep`, class: 'main', disabled: s.busy, onclick: () => s.decide({ keep: ids }) }, t.keepAll) : null,
           ids.length > 1 ? h('button', { type: 'button', 'data-key': `${p.id}discard`, disabled: s.busy, onclick: () => s.decide({ discard: ids }) }, t.discardAll) : null,
           c.kept + c.discarded ? h('button', { type: 'button', 'data-key': `${p.id}undo`, class: 'plain', disabled: s.busy, onclick: () => s.act([[`/${p.id}/undo`, {}, p.id]]) }, t.undo) : null)),
       p.summary || p.request ? h('p', { class: 'asked' }, p.summary || p.request) : null,
       problem(s, t),
-      h('ol', {}, ...p.changes.map((x) => this.item(s, x, t))));
+      listed.length ? h('ol', {}, ...listed.map((x) => this.item(s, x, t))) : null);
   }
 
   item(s, change, t) {
@@ -537,7 +880,8 @@ class Inline extends Base {
         h('span', { class: 'acts' }, buttons(s, change, t, { small: true })));
     }
     this.toggleAttribute('data-marked', list.some((p) => p.change));
-    this.shadowRoot.replaceChildren(h('style', {}, INLINE), h('span', { class: 'text' }, ...out));
+    dress(this.shadowRoot, INLINE);
+    this.shadowRoot.replaceChildren(h('span', { class: 'text' }, ...out));
     if (this.was !== s.current) this.shadowRoot.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
     this.was = s.current;
   }
@@ -547,7 +891,6 @@ class Inline extends Base {
 // marks beside elements that are not ours
 // ---------------------------------------------------------------------------------------------------------------------
 
-const MARK_ID = 'hoard-proposal-marks';
 const MARKS = `
 [data-proposal-mark]{outline:1px dashed var(--hoard-accent,currentColor)!important;outline-offset:2px}
 [data-proposal-mark="stale"]{outline-style:dotted!important}
@@ -572,10 +915,13 @@ function pathOf(el) {
   return `${parent ? pathOf(parent) : ''}/${own.slice(2)}`;
 }
 
+/** The thing an element is part of: `data-proposal-uri` on it or above it (a list of things in one page), or the watched one. */
+const thingOf = (el, uri) => el.closest('[data-proposal-uri]')?.getAttribute('data-proposal-uri') || uri;
+
 class Watch {
   constructor(root, { uri, endpoint = DEFAULT_ENDPOINT, lang = '' }) {
     this.root = root; this.lang = lang; this.store = store(uri, { endpoint }); this.marked = new Set();
-    if (!document.getElementById(MARK_ID)) { const st = h('style', { id: MARK_ID }, MARKS); document.head.append(st); }
+    dress(document, MARKS);
     this.host = h('div', { 'data-hoard-links': 'off' });
     this.host.attachShadow({ mode: 'open' });
     document.body.append(this.host);
@@ -584,7 +930,7 @@ class Watch {
     root.addEventListener('focusin', this.enter); root.addEventListener('click', this.enter);
     addEventListener('scroll', this.move, true); addEventListener('resize', this.move);
     this.observer = new MutationObserver(() => { clearTimeout(this.soon); this.soon = setTimeout(() => this.paint(), 60); });
-    this.observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-proposal-path'] });
+    this.observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-proposal-path', 'data-proposal-uri'] });
     this.off = this.store.subscribe(() => this.paint());
     this.paint();
   }
@@ -601,10 +947,12 @@ class Watch {
   of(el) {
     const path = pathOf(el);
     if (!path) return [];
+    const thing = thingOf(el, this.store.uri);
     const inner = new Set([...el.querySelectorAll('[data-proposal-path]')].map(pathOf));
     const covered = (p) => [...inner].some((i) => p === i || p.startsWith(`${i}/`));
     return this.store.changes.filter((c) => {
-      if (!WAITING.has(c.status) || c.op === 'call') return false;
+      if (!WAITING.has(c.status) || c.op === 'call' || (thing && c.uri !== thing)) return false;
+      if (path === '*') return !covered(c.path);
       if (c.path === path || c.path === `${path}/@after`) return true;
       if (c.op === 'insert') {
         const list = c.path.slice(0, c.path.lastIndexOf('/'));
@@ -630,6 +978,8 @@ class Watch {
     }
     for (const el of this.marked) if (!now.has(el)) { el.removeAttribute('data-proposal-mark'); el.removeAttribute('data-proposal-current'); }
     this.marked = now;
+    const shows = [...now].map(pathOf).join('\n');
+    if (shows !== this.shows) { this.shows = shows; for (const panel of [...marksChanged]) if (panel.store === this.store) panel.paint(); }
     drawRanges();
     this.note();
   }
@@ -655,7 +1005,8 @@ class Watch {
     if (!this.at) { this.host.shadowRoot.replaceChildren(); return; }
     const t = TEXT[this.lang || langOf(this.at)];
     const more = this.of(this.at).filter((c) => c.id !== change.id).length;
-    this.host.shadowRoot.replaceChildren(h('style', {}, NOTE), h('div', { class: 'note', role: 'group', 'aria-label': t.title },
+    dress(this.host.shadowRoot, NOTE);
+    this.host.shadowRoot.replaceChildren(h('div', { class: 'note', role: 'group', 'aria-label': t.title },
       h('div', { class: 'where' }, change.label || change.path, change.op === 'insert' ? `. ${t.newItem}` : change.op === 'delete' ? `. ${t.gone}` : ''),
       body(change, t),
       change.status === 'stale' ? h('p', { class: 'why' }, t.why[change.stale_reason] ?? t.stale) : null,

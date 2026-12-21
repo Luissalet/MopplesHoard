@@ -16,9 +16,9 @@ export function SyncBar({ status, syncing, onSync, onAsk }: { status: BrainStatu
         {report ? (
           <>
             {t('Last sync')} {relativeTime(report.at) || t('just now')}
-            {' · '}
+            {', '}
             {tn(report.imported, '{n} note imported', '{n} notes imported')}
-            {' · '}
+            {', '}
             {tn(report.exported, '{n} note exported', '{n} notes exported')}
             {report.guardTripped && (
               <span className="fs-brain__syncbar-warn">

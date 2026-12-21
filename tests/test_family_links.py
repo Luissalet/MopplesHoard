@@ -48,6 +48,8 @@ def test_the_pages_link_family_uris():
     item = (CLIENT / "screens" / "Item.tsx").read_text(encoding="utf-8")
     links = (CLIENT / "components" / "FamilyLinks.tsx").read_text(encoding="utf-8")
     assert "<code>{hit.uri}</code>" not in library and "<FamilyLink" in library and "useFamilyLinks" in library
-    assert "<code>{item.uri}</code>" not in recent and "<FamilyLink" in recent
+    assert "<code>{item.uri}</code>" not in recent and "<Detail" in recent and "<Detail" in library
     assert "useFamilyLinks" in item and "item-scope-inferred" in item
+    detail, rows = ((CLIENT / part).read_text(encoding="utf-8") for part in ("screens/Detail.tsx", "components/Rows.tsx"))
+    assert "<OpenInApp" in detail and "data-hoard-thing={uri}" in rows
     assert "uri-links.js" in links and "resolveOpen" in links

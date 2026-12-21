@@ -95,11 +95,17 @@ def sync(store, data_dir) -> dict:
             wanted |= {(entity_uri(e["id"]), "mentions") for e in named if e and e["id"] in by_id}
             _links(store, uri, wanted)
             if meta.get("from"):
-                store.link(uri, origin, "about", by_app="mopple", scope=None)
+                try:
+                    store.link(uri, origin, "about", by_app="mopple")
+                except ValueError:                  # the thing lives in another scope: the note still says where it came from
+                    pass
         gone += list(known)
     for uri in gone:
         store.delete_item(uri, by_app="mopple", force=True)
         removed += 1
+    if written or removed:
+        from .known import look_again
+        look_again()
     return {"written": written, "removed": removed, "notes": len(rows), "entities": len(found)}
 
 

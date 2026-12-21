@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertTriangle, Clock, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Skeleton } from '../../components';
@@ -6,6 +6,7 @@ import { loadEntityProfile, runWikiRefresh, updateEntity, type EntityProfile } f
 import { loadFactHistory, sourceHref, type FactHistory } from '../../adapters/brainFactHistory';
 import { RatifyButton } from './ReviewPanel';
 import { locale, t } from '../../i18n';
+import { kindName, relName } from '../../lib/names';
 
 /**
  * An entity note's right-panel extra: relations valid *now* against
@@ -21,6 +22,13 @@ function fmt(iso: string | null): string {
   const at = Date.parse(iso);
   if (Number.isNaN(at)) return iso;
   return new Date(at).toLocaleDateString(locale(), { dateStyle: 'medium' });
+}
+
+/** One line of the timeline as a sentence: what began, what ended, what was said. */
+function eventText(ev: { kind: string; text: string }): string {
+  if (ev.kind === 'created') return t('First recorded');
+  const said = ev.text.replace(/^[a-z]+(?:_[a-z]+)+(?= )/, relName);
+  return ev.kind === 'valid_until' ? t('Until then: {text}', { text: said }) : said;
 }
 
 /**
@@ -62,12 +70,12 @@ function FactChains({ entityId, rels }: { entityId: string; rels: string[] }) {
       <h4>{t('Changes')}</h4>
       {chains.map((chain) => (
         <div key={chain.attribute} className="fs-brain__chain" data-testid="brain-fact-chain">
-          <span className="fs-brain__rel-verb">{chain.attribute.replace(/_/g, ' ')}</span>
+          <span className="fs-brain__rel-verb">{relName(chain.attribute)}</span>
           <ol className="fs-brain__chain-list">
             {chain.current.map((ev) => (
               <li key={ev.id} data-current="true">
                 <strong>{ev.value}</strong>
-                <span className="fs-muted"> · {t('now')}{ev.validFrom ? ` (${t('since {date}', { date: fmt(ev.validFrom) })})` : ''}</span>
+                <span className="fs-muted">, {t('now')}{ev.validFrom ? ` (${t('since {date}', { date: fmt(ev.validFrom) })})` : ''}</span>
               </li>
             ))}
             {chain.previous.map((ev) => {
@@ -75,7 +83,7 @@ function FactChains({ entityId, rels }: { entityId: string; rels: string[] }) {
               return (
                 <li key={ev.id}>
                   <span>{ev.value}</span>
-                  <span className="fs-muted"> · {ev.validUntil ? t('until {date}', { date: fmt(ev.validUntil) }) : t('earlier')}</span>
+                  <span className="fs-muted">, {ev.validUntil ? t('until {date}', { date: fmt(ev.validUntil) }) : t('earlier')}</span>
                   {href && <> <Link className="fs-link" to={href}>{t('source')}</Link></>}
                 </li>
               );
@@ -132,8 +140,8 @@ export function EntityPanel({ entityId, onChanged }: { entityId: string; onChang
   return (
     <section className="fs-brain__entity" data-testid="brain-entity-panel">
       <header className="fs-brain__entity-head">
-        <span className="fs-badge">{profile.entity.type}</span>
-        {profile.entity.aliases.length > 0 && <span className="fs-muted">{profile.entity.aliases.join(', ')}</span>}
+        <span className="fs-badge">{kindName(profile.entity.type)}</span>
+        {profile.entity.aliases.length > 0 && <span className="fs-muted" data-proposal-path="aliases">{profile.entity.aliases.join(', ')}</span>}
         <Button variant="ghost" size="sm" label={profile.entity.hidden ? t('Unhide') : t('Hide')} onClick={() => void toggleHidden()} />
         <RatifyButton
           refId={`ent:${entityId}`}
@@ -154,7 +162,7 @@ export function EntityPanel({ entityId, onChanged }: { entityId: string; onChang
           <h4>{t('Summary')}</h4>
           <Button variant="ghost" size="sm" icon={RefreshCw} label={t('Refresh')} loading={refreshing} onClick={() => void refreshSummary()} testId="brain-entity-refresh" />
         </div>
-        <p className="fs-muted">{profile.summary || t('No summary yet — refresh once there are facts recorded.')}</p>
+        <p className="fs-muted" data-proposal-path="summary">{profile.summary || t('No summary yet — refresh once there are facts recorded.')}</p>
       </div>
 
       <h4>{t('Facts')}</h4>
@@ -164,7 +172,7 @@ export function EntityPanel({ entityId, onChanged }: { entityId: string; onChang
           <li key={i} data-valid={fact.validNow || undefined}>
             {fact.text}
             {(fact.validFrom || fact.validUntil) && (
-              <span className="fs-muted"> · {fmt(fact.validFrom)} — {fact.validUntil ? fmt(fact.validUntil) : t('now')}</span>
+              <span className="fs-muted"> {fmt(fact.validFrom)} — {fact.validUntil ? fmt(fact.validUntil) : t('now')}</span>
             )}
           </li>
         ))}
@@ -172,10 +180,10 @@ export function EntityPanel({ entityId, onChanged }: { entityId: string; onChang
 
       <h4>{t('Relations')}</h4>
       {profile.relations.length === 0 && <p className="fs-muted">{t('No relation is valid at this date.')}</p>}
-      <ul className="fs-brain__relations">
+      <ul className="fs-brain__relations" data-proposal-path="relations">
         {profile.relations.map((rel) => (
-          <li key={rel.id} data-ratified={rel.ratified || undefined} data-testid="brain-entity-relation">
-            <span className="fs-brain__rel-verb">{rel.rel}</span> {rel.dstName}
+          <li key={rel.id} data-proposal-path={`relations/${encodeURIComponent(rel.id)}`} data-ratified={rel.ratified || undefined} data-testid="brain-entity-relation">
+            <span className="fs-brain__rel-verb">{relName(rel.rel)}</span> {rel.dstName}
             <RatifyButton
               refId={`rel:${rel.id}`}
               ratified={rel.ratified}
@@ -194,8 +202,8 @@ export function EntityPanel({ entityId, onChanged }: { entityId: string; onChang
           <ul className="fs-brain__relations">
             {profile.history.map((rel) => (
               <li key={rel.id}>
-                <span className="fs-brain__rel-verb">{rel.rel}</span> {rel.dstName}
-                <span className="fs-muted"> · {fmt(rel.validFrom)} — {fmt(rel.validUntil)}</span>
+                <span className="fs-brain__rel-verb">{relName(rel.rel)}</span> {rel.dstName}
+                <span className="fs-muted"> {fmt(rel.validFrom)} — {fmt(rel.validUntil)}</span>
               </li>
             ))}
           </ul>
@@ -207,7 +215,7 @@ export function EntityPanel({ entityId, onChanged }: { entityId: string; onChang
       <ol className="fs-brain__timeline">
         {profile.timeline.map((ev, i) => (
           <li key={i}>
-            <span className="fs-muted">{fmt(ev.at)}</span> · {ev.kind} — {ev.text}
+            <span className="fs-muted">{fmt(ev.at)}</span> {eventText(ev)}
           </li>
         ))}
       </ol>
@@ -218,7 +226,7 @@ export function EntityPanel({ entityId, onChanged }: { entityId: string; onChang
         </p>
       )}
       <p className="fs-muted fs-brain__entity-note">
-        <Sparkles size={11} aria-hidden="true" /> {t('Deterministic first: relations and facts come from stored records, not from a model asserting them.')}
+        {t('Relations and facts come from stored records.')}
       </p>
     </section>
   );

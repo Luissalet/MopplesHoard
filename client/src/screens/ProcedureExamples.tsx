@@ -61,7 +61,7 @@ export function ProcedureExamples() {
             <li className="mp-source hoard-card" key={example.uri}>
               <article>
                 <h2>{example.goal}</h2>
-                <p className="fs-muted">{t(example.result_kind)} · {scopeLabel(example.scope)}</p>
+                <p className="fs-muted">{t(example.result_kind)}, {scopeLabel(example.scope)}</p>
                 <ul className="mp-item__linklist">
                   {([['Procedure', example.procedure], ['Run', example.run], ['Result', example.output]] as const).map(([label, ref]) => (
                     <li key={label}>
@@ -74,7 +74,7 @@ export function ProcedureExamples() {
                   <summary>{t('Passed checks')}</summary>
                   <ul>
                     {example.checks.map((check, index) => (
-                      <li key={index}>{check.key} · {check.field} {check.op} {String(check.expected)}</li>
+                      <li key={index}>{check.key}, {check.field} {check.op} {String(check.expected)}</li>
                     ))}
                   </ul>
                 </details>

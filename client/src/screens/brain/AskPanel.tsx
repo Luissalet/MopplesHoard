@@ -40,7 +40,7 @@ function StepCard({ step, plan }: { step: AskStep; plan?: string }) {
     <li className="fs-brain__ask-step" data-testid={`brain-ask-step-${step.n}`} data-via={step.via ?? ''}>
       <div className="fs-brain__ask-step-head">
         <span className="fs-chip" data-on>{opLabel(step.op)}</span>
-        <span className="fs-muted">{t('step {n}', { n: step.n })} · {t('level {n}', { n: step.level + 1 })}</span>
+        <span className="fs-muted">{t('step {n}', { n: step.n })}, {t('level {n}', { n: step.level + 1 })}</span>
         {step.op !== 'output' && <span className="fs-muted">{viaLabel(step.via)}</span>}
       </div>
       <p>{step.rewritten || step.question}</p>
@@ -48,7 +48,7 @@ function StepCard({ step, plan }: { step: AskStep; plan?: string }) {
       {step.values.length > 0 && <p><strong>{step.values.join(', ')}</strong></p>}
       {step.error && <p className="fs-muted" data-tone="warn">{step.error}</p>}
       {step.near && step.near.length > 0 && (
-        <p className="fs-muted">{t('What the graph does hold there')}: {step.near.map((n) => `${n.s} ${n.p} ${n.o}`).join(' · ')}</p>
+        <p className="fs-muted">{t('What the graph does hold there')}: {step.near.map((n) => `${n.s} ${n.p} ${n.o}`).join(', ')}</p>
       )}
       {((step.triples?.length ?? 0) > 0 || (step.fragments?.length ?? 0) > 0) && (
         <details>
@@ -144,7 +144,7 @@ export function AskPanel({ onClose }: { onClose: () => void }) {
               <p className="fs-muted">{t('Sources')}: {result.sources.join(', ')}</p>
             )}
             {result.model_calls > 0 && (
-              <p className="fs-muted">{tn(result.model_calls, '{n} model call', '{n} model calls')} · {(result.ms / 1000).toFixed(1)} s</p>
+              <p className="fs-muted">{tn(result.model_calls, '{n} model call', '{n} model calls')}, {(result.ms / 1000).toFixed(1)} s</p>
             )}
           </div>
         )}

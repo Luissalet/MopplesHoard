@@ -5,6 +5,7 @@ import { composeNoteContent, writeNote, type NoteSummary, type ReadNote } from '
 import { activeWikiAutocomplete, applyWikiAutocomplete, fuzzySearch, type TitleIndex } from '../../lib/wikilinks';
 import { NoteMarkdown } from './NoteMarkdown';
 import { Properties } from './Properties';
+import { Proposals, noteUri } from '../../components/Proposals';
 import { locale, t } from '../../i18n';
 
 export type NoteMode = 'read' | 'edit';
@@ -35,6 +36,7 @@ export function NoteView({
   onDirtyChange,
   onDeleted,
   onRenamed,
+  onApplied,
   saveToken,
   focusToken,
 }: {
@@ -51,6 +53,8 @@ export function NoteView({
   onDirtyChange: (dirty: boolean) => void;
   onDeleted: () => void;
   onRenamed: (newTitle: string) => void;
+  /** A proposed change was kept or undone: the note on disk is another one now. */
+  onApplied: () => void;
   saveToken: number;
   focusToken: number;
 }) {
@@ -144,7 +148,7 @@ export function NoteView({
           {crumbs.map((seg, i) => (
             <span key={i}>
               {i > 0 && <ChevronRight size={11} aria-hidden="true" />}
-              {i === crumbs.length - 1 ? seg.replace(/\.md$/, '') : seg}
+              {i === crumbs.length - 1 ? seg.replace(/\.md$/, '') : t(seg)}
             </span>
           ))}
         </nav>
@@ -174,7 +178,7 @@ export function NoteView({
                 }
               }}
             >
-              {note.title}
+              {note.path === 'Home.md' ? t('Home') : note.title}
             </h2>
           )}
           <span className="fs-muted fs-brain__note-updated">{note.updatedAt ? new Date(note.updatedAt).toLocaleString(locale()) : ''}</span>
@@ -200,7 +204,8 @@ export function NoteView({
 
       {mode === 'read' ? (
         <div className="fs-brain__reading">
-          <NoteMarkdown body={note.userZone} index={titleIndex} onOpenNote={onOpenNote} onCreateNote={onCreateNote} />
+          <Proposals key={note.path} uri={noteUri(note.path)} root=".fs-brain__reading" onApplied={onApplied} />
+          <div data-proposal-path="text" data-look="content"><NoteMarkdown body={note.userZone} index={titleIndex} onOpenNote={onOpenNote} onCreateNote={onCreateNote} /></div>
           {note.generated.trim() && (
             <div className="fs-brain__generated" data-testid="brain-generated-zone">
               <p className="fs-brain__generated-label">{t('Generated — replaced on the next sync')}</p>

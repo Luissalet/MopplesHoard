@@ -57,7 +57,7 @@ export function BrainScreen() {
   const viewParam = params.get('view');
   const view = viewParam === 'graph' || viewParam === 'bases' || viewParam === 'galaxy' || viewParam === 'review' ? viewParam : 'note';
   const [reviewCount, setReviewCount] = useState(0);
-  const [mobilePane, setMobilePane] = useState<'files' | 'note' | 'graph' | 'info'>('files');
+  const [mobilePane, setMobilePane] = useState<'files' | 'note' | 'graph' | 'info'>(view === 'graph' ? 'graph' : activePath ? 'note' : 'files');
 
   const [status, setStatus] = useState<BrainStatus | null>(null);
   const [tree, setTree] = useState<NoteTree | null>(null);
@@ -320,6 +320,7 @@ export function BrainScreen() {
                   reloadTags();
                 }}
                 onDirtyChange={setDirty}
+                onApplied={() => { if (activePath) void loadNote(activePath).then(setNote); reloadTags(); }}
                 onDeleted={() => {
                   if (!activePath) return;
                   void deleteNote(activePath).then(() => {

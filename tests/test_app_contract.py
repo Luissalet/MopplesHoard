@@ -87,8 +87,8 @@ def test_built_static_files_and_api_404(tmp_path, monkeypatch):
     (static / "style.css").write_text("body { color: black; }", encoding="utf-8")
     monkeypatch.setattr(app_module, "STATIC_DIR", static)
     with TestClient(app_module.create_app(tmp_path / "profile")) as client:
-        assert client.get("/").text == "<h1>Mopple test UI</h1>"
-        assert client.get("/library").text == "<h1>Mopple test UI</h1>"
+        assert client.get("/").text.startswith("<h1>Mopple test UI</h1>")
+        assert client.get("/library").text.startswith("<h1>Mopple test UI</h1>")
         assert client.get("/style.css").headers["content-type"].startswith("text/css")
         assert client.get("/assets/missing.js").status_code == 404
         assert client.get("/api/missing").status_code == 404

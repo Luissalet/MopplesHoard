@@ -38,8 +38,8 @@ interface LineageResponse {
 function RevisionLink({ item, title, scope }: { item: RevisionRef; title: string | null; scope: Scope }) {
   return (
     <Link to={itemHref(item.uri, scope, item.locator, item.revision)}>
-      {title || item.uri} · {t('Revision {revision}', { revision: item.revision })}
-      {item.locator && ` · ${readableLocator(item.locator)}`}
+      {title || item.uri}, {t('Revision {revision}', { revision: item.revision })}
+      {item.locator && `, ${readableLocator(item.locator)}`}
     </Link>
   );
 }

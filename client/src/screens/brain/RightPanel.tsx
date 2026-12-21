@@ -4,6 +4,8 @@ import { plainText } from '../../lib/wikilinks';
 import { useEffect, useState } from 'react';
 import { EntityPanel } from './EntityPanel';
 import { RatifyButton } from './ReviewPanel';
+import { Known } from '../../components/Known';
+import { noteUri } from '../../components/Proposals';
 import { t, tn } from '../../i18n';
 
 /**
@@ -19,6 +21,8 @@ export function RightPanel({ note, onOpenNote, onEntityChanged }: { note: ReadNo
   return (
     <aside className="fs-brain__right" aria-label={t('Note details')} data-testid="brain-right-panel">
       {entityId && <EntityPanel entityId={entityId} onChanged={onEntityChanged} />}
+
+      <Known key={note.path} uri={entityId ? `hoard://mopple/entity/${entityId}` : noteUri(note.path)} title={note.title} parts={entityId ? 'differs,facts,made,mentions,ahead' : 'differs,names,made,ahead'} />
 
       <section className="fs-brain__right-section" data-testid="brain-note-ratify">
         <RatifyButton refId={`note:${note.path}`} ratified={ratified} onChange={setRatified} label={t('Ratify this note')} />
