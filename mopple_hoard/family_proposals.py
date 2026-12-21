@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from types import SimpleNamespace
 from urllib.parse import quote as _q
 
@@ -227,7 +226,8 @@ def _label(doc, path):
     return LABELS.get(parts[0], parts[0])
 
 
-def install(app, store_of):
+def build(app, store_of):
+    """The proposals of this instance: the agent routes and the page share them."""
     memory = Memory(store_of, app.state.settings.data_dir)
     proposals = fam_proposals.Proposals(app.state.settings.data_dir, app="mopple", ctx=lambda: memory)
     from .brain_index import entity_uri
@@ -257,8 +257,7 @@ def install(app, store_of):
                     propose=propose, things=lambda name, arguments, result: [
                         u for u in (arguments.get("uri"), (arguments.get("item") or {}).get("uri") if isinstance(arguments.get("item"), dict) else None)
                         if (ref := fam_materials.parse_uri(u)) and ref.app == "mopple" and ref.kind in proposals.kinds])
-    fam_proposals.install_fastapi(app, proposals)
     return proposals
 
 
-__all__ = ["install", "json"]
+__all__ = ["build"]

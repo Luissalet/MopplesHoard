@@ -55,7 +55,7 @@ def test_health_router_loading_and_agent_contract(tmp_path, monkeypatch):
         catalogue = client.get("/api/agent/tools").json()
         assert catalogue["app"] == "mopple"
         assert catalogue["contract"] == "shared"
-        tools = {entry["name"]: entry for entry in catalogue["tools"]}
+        tools = {entry["name"]: entry for entry in catalogue["tools"] if not entry["name"].startswith("proposal_")}
         assert set(tools) == {"mopple_probe", "mopple_status"}
         assert tools["mopple_probe"]["inputSchema"]["required"] == ["word"]
         assert tools["mopple_status"]["annotations"]["readOnlyHint"] is True

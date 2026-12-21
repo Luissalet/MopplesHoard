@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from . import APP_ID, NAME, SERVICE, __version__
 from .brain_index import BrainIndex, TouchMiddleware
-from .hoard_link import family
+from .hoard_link import fam_proposals, family
 from .hoard_link.service import install_spa
 from .hoard_link.tokens import check_bearer, read_or_create_token, read_token
 from .settings import get_settings
@@ -166,9 +166,11 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
                 return JSONResponse({"ok": False, "error": "Invalid MCP token."}, status_code=401)
         return await call_next(request)
 
+    from . import family_materials, family_proposals
+    app.state.proposals = family_proposals.build(app, lambda: _store_of(app))
     # The middleware authenticates against this app's profile.
     family.install_fastapi(
-        app, APP_ID, str(settings.data_dir), token=False,
+        app, APP_ID, str(settings.data_dir), token=False, proposals=app.state.proposals,
         instructions="Use the available Mopple tools for this instance. "
         "mopple_status reports which modules are loaded. "
         "Before a kind of work you have no procedure for, ask mopple_skills_recommend with the work to do, "
@@ -180,12 +182,11 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
     fam_open = _optional_module(f"{__package__}.hoard_link.fam_open")
     if fam_open is not None:
         fam_open.install_fastapi(app)
-    from . import family_materials, family_proposals
     from .known.routes import install_family
     install_family(app, lambda: _store_of(app))
     from .known.keep_routes import router as keep_router
     app.include_router(keep_router)
     family_materials.install(app, lambda: _store_of(app))
-    app.state.proposals = family_proposals.install(app, lambda: _store_of(app))
+    fam_proposals.install_fastapi(app, app.state.proposals)
     install_spa(app, STATIC_DIR, copilot=False)
     return app
