@@ -5,6 +5,7 @@
   "purpose": "Local memory and knowledge service: library, knowledge graph, and a bank of agent skills that recommends procedures for a need.",
   "capabilities": ["module-health", "agent-catalog", "stdio-mcp", "isolated-instances", "skill-bank", "skill-recommendation", "skill-tags", "skill-feedback", "skill-sources", "skill-gaps", "app-skill-shelves", "library", "knowledge-graph", "local-embeddings", "family-knowledge-service", "ontology", "business-terms", "validated-sql", "cross-app-queries", "recall-feedback", "recent-feed", "item-page", "recall-facets", "recall-quality-bench", "skill-drafts-from-sources", "known-things", "keep-anything", "proposals", "materials"],
   "x-family": {
+    "hosted": {"ok": false, "why": {"es": "Las demás le consultan sin parar: siempre está en marcha.", "en": "The other apps ask it all the time: it is always running."}},
     "isolated_instance": {"data_env": "MOPPLE_DATA_DIR", "port_env": "MOPPLE_PORT"},
     "open": [
       {"uri": "hoard://mopple/reading-list/{id}", "path": "/reading-lists?list={id}"},
