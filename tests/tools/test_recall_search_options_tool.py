@@ -1,5 +1,6 @@
 """The search options of mopple_recall: the count alone, larger paged pages, phrase, prefix, substring, with_title,
 meta, locator prefixes, order_by, terms and freshness."""
+import importlib
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
@@ -12,7 +13,7 @@ DOC = "hoard://mopple/document/manual"
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    store = pytest.importorskip("mopple_hoard.store")
+    store = importlib.import_module("mopple_hoard.store")
     monkeypatch.delenv("MOPPLE_EMBED_URL", raising=False)
     opened = store.open_store(tmp_path)
     for n in range(120):

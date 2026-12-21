@@ -95,3 +95,11 @@ def test_router_uses_application_data_dir(tmp_path, monkeypatch):
 
     assert (first / "mopple.db").exists()
     assert (second / "mopple.db").exists()
+
+
+def test_a_recall_page_has_a_ceiling_like_the_other_reads(tmp_path):
+    """One call never asks for the whole memory; the count alone (0) and a page of 500 stay fine."""
+    with TestClient(make_app(tmp_path)) as client:
+        for limit, status in ((0, 200), (500, 200), (501, 422), (100_000, 422)):
+            answer = client.post("/api/store/recall", json={"query": "lavender", "limit": limit, "offset": 0})
+            assert answer.status_code == status, (limit, answer.text[:200])

@@ -1,3 +1,4 @@
+import importlib
 from hashlib import sha256
 import json
 import sqlite3
@@ -8,7 +9,7 @@ from mopple_hoard.migrate import faustus_documents as importer
 from mopple_hoard.migrate.__main__ import main
 from mopple_hoard.migrate.faustus_documents import plan, run
 
-store_module = pytest.importorskip("mopple_hoard.store")
+store_module = importlib.import_module("mopple_hoard.store")
 
 _SCHEMA = """
 CREATE TABLE databases (id TEXT PRIMARY KEY, name TEXT, tenant_id TEXT);

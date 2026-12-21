@@ -1,4 +1,5 @@
 """The paging options of mopple_recall: match, order, offset, and the total they add."""
+import importlib
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
@@ -10,7 +11,7 @@ NOTE = "hoard://mopple/note/lamp"
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    store = pytest.importorskip("mopple_hoard.store")
+    store = importlib.import_module("mopple_hoard.store")
     monkeypatch.delenv("MOPPLE_EMBED_URL", raising=False)
     opened = store.open_store(tmp_path)
     for n in range(7):

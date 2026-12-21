@@ -1,3 +1,4 @@
+import importlib
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -272,7 +273,7 @@ def test_partial_snapshot_is_explicit(source):
 
 
 def test_reopen_and_replay_through_the_sqlite_store(source, tmp_path):
-    store_module = pytest.importorskip("mopple_hoard.store")
+    store_module = importlib.import_module("mopple_hoard.store")
     destination = tmp_path / "target"
     store = store_module.open_store(destination)
     first = run(source, store, dry_run=False)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import json
 import sqlite3
 from contextlib import closing
@@ -240,7 +241,7 @@ def test_native_and_curated_minutes_keep_their_scopes(native):
 
 
 def test_store_round_trip(native, tmp_path):
-    open_store = pytest.importorskip("mopple_hoard.store").open_store
+    open_store = importlib.import_module("mopple_hoard.store").open_store
     root, _ = native
     _write_export(root, _curated("project_session"))
     store = open_store(tmp_path / "mopple")

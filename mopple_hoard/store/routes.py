@@ -162,7 +162,7 @@ class RecallRead(ReadScope):
     query: str
     kinds: list[str] | None = None
     as_of: str | None = None
-    limit: int = Field(default=10, ge=0, strict=True)
+    limit: int = Field(default=10, ge=0, le=500, strict=True)
     source_app: str | list[str] | None = None
     granularity: Literal["document", "passage"] = "document"
     compact_source: bool = False

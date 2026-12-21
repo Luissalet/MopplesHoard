@@ -1,4 +1,5 @@
 """The tools the family's knowledge contract names beyond reading and writing: hide, show again, declare a catalog."""
+import importlib
 import sqlite3
 from contextlib import closing
 
@@ -16,7 +17,7 @@ NOTE = "hoard://kafka/note/one"
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    store = pytest.importorskip("mopple_hoard.store")
+    store = importlib.import_module("mopple_hoard.store")
     monkeypatch.delenv("MOPPLE_EMBED_URL", raising=False)
     app = FastAPI()
     install_agent_routes(app, data_dir=tmp_path / "mopple", store=store.open_store(tmp_path / "mopple"))
@@ -115,7 +116,7 @@ def test_without_a_scope_an_item_of_another_app_or_an_unnamed_caller_is_refused_
 
 
 def test_the_store_takes_the_owner_only_when_no_scope_is_given(tmp_path, monkeypatch):
-    store = pytest.importorskip("mopple_hoard.store")
+    store = importlib.import_module("mopple_hoard.store")
     monkeypatch.delenv("MOPPLE_EMBED_URL", raising=False)
     found = store.open_store(tmp_path / "store")
     found.put_item(NOTE, "note", "Recibo", "Factura de lavanda.", scope=WORK)

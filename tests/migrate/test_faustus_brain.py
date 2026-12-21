@@ -1,5 +1,6 @@
 """Exercise migration against a synthetic brain database and vault."""
 
+import importlib
 import hashlib
 import json
 from pathlib import Path
@@ -203,7 +204,7 @@ def test_retry_and_snapshot_change(brain):
 
 
 def test_public_store_contract(brain, tmp_path):
-    real = pytest.importorskip("mopple_hoard.store")
+    real = importlib.import_module("mopple_hoard.store")
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from mopple_hoard.store.routes import router
@@ -254,7 +255,7 @@ def _note(owner, path):
 
 
 def test_reconcile_same_snapshot_changes_nothing(brain, tmp_path):
-    real = pytest.importorskip("mopple_hoard.store")
+    real = importlib.import_module("mopple_hoard.store")
     store = real.open_store(tmp_path / "mopple")
     preview = run(brain, store)
     assert preview["dry_run"] and preview["accepted"] == {}
@@ -273,7 +274,7 @@ def test_reconcile_same_snapshot_changes_nothing(brain, tmp_path):
 
 
 def test_reconcile_later_snapshot(brain, tmp_path):
-    real = pytest.importorskip("mopple_hoard.store")
+    real = importlib.import_module("mopple_hoard.store")
     store = real.open_store(tmp_path / "mopple")
     assert run(brain, store, dry_run=False)["complete"]
     before = _tables(store)
@@ -344,7 +345,7 @@ def test_reconcile_later_snapshot(brain, tmp_path):
 
 
 def test_reconcile_keeps_a_sibling_fact_with_the_same_value(brain, tmp_path):
-    real = pytest.importorskip("mopple_hoard.store")
+    real = importlib.import_module("mopple_hoard.store")
     store = real.open_store(tmp_path / "mopple")
     with sqlite3.connect(brain / "brain.db") as db:
         db.executemany(
@@ -365,7 +366,7 @@ def test_reconcile_keeps_a_sibling_fact_with_the_same_value(brain, tmp_path):
 
 
 def test_reconcile_stopped_run_resumes(brain, tmp_path, monkeypatch):
-    real = pytest.importorskip("mopple_hoard.store")
+    real = importlib.import_module("mopple_hoard.store")
     store = real.open_store(tmp_path / "mopple")
     assert run(brain, store, dry_run=False)["complete"]
     (brain / "vault/reader/Loose.md").write_bytes(b"# Loose, edited")

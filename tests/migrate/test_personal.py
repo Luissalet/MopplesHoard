@@ -1,3 +1,4 @@
+import importlib
 from collections import Counter
 from contextlib import closing
 import json
@@ -211,7 +212,7 @@ def test_missing_source_is_not_created(tmp_path):
 
 
 def test_real_store_round_trip(source, tmp_path):
-    open_store = pytest.importorskip("mopple_hoard.store").open_store
+    open_store = importlib.import_module("mopple_hoard.store").open_store
     store = open_store(tmp_path / "destination")
     report = run(source, store, dry_run=False)
     assert not report["differences"]

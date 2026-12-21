@@ -1,5 +1,6 @@
 """Agent knowledge importer: isolated Markdown fixtures against a real Store in a temporary folder."""
 
+import importlib
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -9,7 +10,7 @@ import pytest
 from mopple_hoard.migrate.__main__ import main
 from mopple_hoard.migrate.agents import plan, run
 
-store_module = pytest.importorskip("mopple_hoard.store")
+store_module = importlib.import_module("mopple_hoard.store")
 
 PERSONAL = {"sphere": "personal", "project": None, "world": None}
 TRAINING = {"sphere": "work", "project": "training", "world": None}

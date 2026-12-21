@@ -1,3 +1,4 @@
+import importlib
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
@@ -36,7 +37,7 @@ def _call(client, name, /, **args):
 
 @pytest.fixture
 def store_client(tmp_path, monkeypatch):
-    store = pytest.importorskip("mopple_hoard.store")
+    store = importlib.import_module("mopple_hoard.store")
     monkeypatch.delenv("MOPPLE_EMBED_URL", raising=False)
     return TestClient(_app(tmp_path, store.open_store(tmp_path)))
 
@@ -179,7 +180,7 @@ def test_agent_embedding_error_retains_model_and_dimension(tmp_path, monkeypatch
 
 
 def test_family_discovers_and_calls_same_tool_routes(tmp_path, monkeypatch):
-    family = pytest.importorskip("mopple_hoard.hoard_link.family")
+    family = importlib.import_module("mopple_hoard.hoard_link.family")
     monkeypatch.delenv("MOPPLE_EMBED_URL", raising=False)
     monkeypatch.setenv("HOARD_EVENTS", "0")
     app = _app(tmp_path)

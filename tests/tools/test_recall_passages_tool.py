@@ -1,4 +1,5 @@
 """The passage mode of mopple_recall: argument, schema and result."""
+import importlib
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
@@ -10,7 +11,7 @@ BOOK, COPY = "hoard://mopple/document/book", "hoard://mopple/document/copy"
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    store = pytest.importorskip("mopple_hoard.store")
+    store = importlib.import_module("mopple_hoard.store")
     monkeypatch.delenv("MOPPLE_EMBED_URL", raising=False)
     opened = store.open_store(tmp_path)
     opened.add_document(BOOK, "Book", None, [{"locator": f"p{n}", "text": f"orchid page {n}"} for n in range(4)]

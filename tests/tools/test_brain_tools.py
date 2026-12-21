@@ -1,3 +1,4 @@
+import importlib
 from contextlib import closing
 import sqlite3
 
@@ -22,7 +23,7 @@ def call(client, tool, **args):
 
 @pytest.fixture
 def brain_client(tmp_path, monkeypatch):
-    host = pytest.importorskip("mopple_hoard.brain.host")
+    host = importlib.import_module("mopple_hoard.brain.host")
     monkeypatch.setenv("MOPPLE_DATA_DIR", str(tmp_path))
     return make_client(tmp_path), host
 
@@ -77,7 +78,7 @@ def test_brain_entity_lookup_and_timeline(brain_client):
 
 
 def test_catalogue_reads_local_registry(tmp_path):
-    catalog = pytest.importorskip("mopple_hoard.catalog")
+    catalog = importlib.import_module("mopple_hoard.catalog")
     if not hasattr(catalog, "open_catalog"):
         pytest.skip("Catalog read API is not installed")
     client = make_client(tmp_path)

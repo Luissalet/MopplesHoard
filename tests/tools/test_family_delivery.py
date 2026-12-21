@@ -1,6 +1,7 @@
 """family_delivery_get: a resumed errand asks Mopple whether a revision link or a procedure example with its request_id
 was already written, and gets the same answer back instead of a second write."""
 
+import importlib
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
@@ -14,7 +15,7 @@ RESULT = {"uri": "hoard://demo/chart/prueba", "revision": "r5"}
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    store = pytest.importorskip("mopple_hoard.store")
+    store = importlib.import_module("mopple_hoard.store")
     monkeypatch.delenv("MOPPLE_EMBED_URL", raising=False)
     app = FastAPI()
     install_agent_routes(app, data_dir=tmp_path, store=store.open_store(tmp_path))
