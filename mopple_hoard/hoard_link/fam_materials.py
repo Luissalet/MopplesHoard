@@ -301,6 +301,7 @@ def pick(answer: Any, path: Any) -> Any:
 # the manifest
 # ---------------------------------------------------------------------------------------------------------------------
 _KIND = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_NOT_IN_NAMES = re.compile(r'[<>:|?*/\\\\\"\x00-\x1f]+')                # what a file name cannot hold
 _KINDS_ENTRY = re.compile(r"^[a-z0-9][a-z0-9_-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
 _PLACES = ("path", "text", "url", "json", "uri", "id")
 
@@ -462,6 +463,7 @@ def _entry(row: Any, side: str, kinds: dict[str, dict[str, Any]]) -> tuple[Optio
     if set(entry["needs"]) - set(NEEDS):
         bad.append(f"needs can hold {', '.join(NEEDS)}")
     entry["outside"] = row.get("outside") is True
+    entry["reads"] = [p for p in _list(row.get("reads")) if isinstance(p, str)]      # parts of a character it shows (fam_world)
     entry["asks"] = []
     for a in _list(row.get("asks")):
         label = _both(a.get("label")) if isinstance(a, dict) else None
@@ -832,9 +834,9 @@ def _ffmpeg_peaks(path: str, buckets: int) -> Optional[tuple[float, list[float]]
     command = command or ([exe] if exe else None)
     if not command:
         return None
-    flags = {"creationflags": 0x08000000} if os.name == "nt" else {}
-    done = subprocess.run([*command, "-v", "error", "-i", path, "-ac", "1", "-ar", "2000", "-f", "s16le", "-"], stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30, **flags)
+    from ._process import run_hidden
+    done = run_hidden([*command, "-v", "error", "-i", path, "-ac", "1", "-ar", "2000", "-f", "s16le", "-"], stdin=subprocess.DEVNULL,
+                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
     samples = array.array("h")
     samples.frombytes(done.stdout[:len(done.stdout) // 2 * 2])
     return (len(samples) / 2000.0, _peaks(samples, buckets, 32768.0)) if samples else None
@@ -1105,7 +1107,8 @@ class Provider:
         row = await self.one(ref) or {}
         title = got.get("title") or row.get("title") or ref.id
         type_ = got.get("type") or chosen
-        name = got.get("name") or f"{re.sub(r'[<>:|?*/\\\\\"\x00-\x1f]+', ' ', str(title)).strip()[:120] or 'material'}.{suffix_of(type_)}"
+        stem = _NOT_IN_NAMES.sub(" ", str(title)).strip()[:120] or "material"
+        name = got.get("name") or f"{stem}.{suffix_of(type_)}"
         out = {"ok": True, "v": VERSION, "uri": ref.uri, "revision": got.get("revision") or row.get("revision"), "type": type_, "title": title,
                "name": name, "src": f"{MATERIAL_PATH}?uri={quote(ref.uri, safe='')}&type={quote(chosen, safe='')}&raw=1"}
         if got.get("path"):
