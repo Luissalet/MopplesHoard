@@ -1,0 +1,182 @@
+"""What is known about a thing: names in a text, dated facts, clashing figures, notes and settled values."""
+
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from mopple_hoard.app import create_app
+from mopple_hoard.brain_index import sync
+from mopple_hoard.known._figures import figures
+from mopple_hoard.skillbank.routes import bank_of
+
+WORK = {"sphere": "work", "project": "studio"}
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    monkeypatch.setenv("MOPPLE_SOURCES_REFRESH", "0")
+    monkeypatch.setenv("MOPPLE_VECTOR_FILLER", "0")
+    return create_app(tmp_path)
+
+
+@pytest.fixture
+def client(app):
+    return TestClient(app)          # without the lifespan: no background threads in these tests
+
+
+@pytest.fixture
+def store(app):
+    store = bank_of(app).store
+    store.add_document("hoard://talos/meeting/2", "Reunión de primavera", None, [
+        {"locator": "t:1", "text": "Ada Rivas pide el folleto con 48 páginas."},
+        {"locator": "t:2", "text": "El presupuesto queda en 3.200 euros."}], scope=WORK, valid_from="2026-01-09")
+    store.put_item("hoard://hermes/thread/9", "email", "Presupuesto del folleto", "Ada Rivas: aprobado con 2.950 euros.", scope=WORK,
+                   valid_from="2026-01-11")
+    store.put_item("hoard://people/person/5", "person", "Ada Rivas", "Dirige el estudio. Llama por la mañana.", scope=WORK)
+    store.put_item("hoard://cicero/deck/1", "deck", "Propuesta del folleto", "Presupuesto de 3.200 euros para Ada Rivas.", scope=WORK,
+                   valid_from="2026-01-10")
+    store.link("hoard://cicero/deck/1", "hoard://talos/meeting/2", "derived-from", scope=WORK)
+    return store
+
+
+def ask(client, **body):
+    answer = client.post("/api/known", json=body)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def test_a_thing_brings_names_links_and_the_figure_that_clashes(client, store):
+    found = ask(client, uri="hoard://cicero/deck/1")
+    assert [n["name"] for n in found["names"]] == ["Ada Rivas"]
+    assert found["names"][0]["line"] == "Dirige el estudio."
+    assert [(r["label"], r["title"]) for r in found["links"]] == [("Sale de", "Reunión de primavera")]
+    clash, = found["differs"]
+    assert clash["name"] == "Presupuesto" and clash["here"]["shown"] == "3.200 euros"
+    assert [t["shown"] for t in clash["there"]] == ["2.950 euros"]
+    assert [a["uri"] for a in clash["agree"]] == ["hoard://talos/meeting/2"]
+
+
+def test_unsaved_text_marks_names_where_they_are(client, store):
+    text = "Escribe a Ada Rivas y a nadie más."
+    found = ask(client, text=text, title="Borrador", parts=["names"])
+    start, end = found["names"][0]["spans"][0]
+    assert text[start:end] == "Ada Rivas"
+    assert "links" not in found
+
+
+def test_a_settled_figure_reaches_every_place(client, store):
+    answer = client.post("/api/known/settle", json={"label": "budget", "value": "2.950 euros", "source": "hoard://hermes/thread/9",
+                                                    "uris": ["hoard://cicero/deck/1", "hoard://hermes/thread/9"]})
+    assert answer.status_code == 200, answer.text
+    clash, = ask(client, uri="hoard://cicero/deck/1")["differs"]
+    assert clash["settled"]["value"] == "2.950 euros"
+    # A text that already says the settled value has nothing left to look at.
+    assert ask(client, title="Folleto de Ada Rivas", text="Ada Rivas acepta un presupuesto de 2.950 euros.")["differs"] == []
+
+
+def test_a_note_about_a_thing_shows_with_it_in_its_scope(client, store):
+    made = client.post("/api/known/note", json={"uri": "hoard://cicero/deck/1", "text": "Quitar la cuarta hoja", "about": "Propuesta"}).json()
+    assert [n["text"] for n in ask(client, uri="hoard://cicero/deck/1")["notes"]] == ["Quitar la cuarta hoja"]
+    assert store.get_item(made["uri"], scope={**WORK, "world": None})
+
+
+def test_what_is_dated_ahead_and_facts_that_changed(client, store):
+    store.put_item("hoard://kafka/deadline/1", "deadline", "Enviar el folleto a Ada Rivas", "", valid_from="2090-05-01")
+    store.put_fact("hoard://cicero/deck/1", "papel", "120 g", valid_from="2025-01-01", valid_to="2025-06-01", state="ratified", scope=WORK)
+    store.put_fact("hoard://cicero/deck/1", "papel", "90 g", valid_from="2025-06-01", state="ratified", scope=WORK)
+    found = ask(client, uri="hoard://cicero/deck/1")
+    assert [a["title"] for a in found["ahead"]] == ["Enviar el folleto a Ada Rivas"]
+    fact, = found["facts"]
+    assert (fact["value"], fact["was"][0]["value"]) == ("90 g", "120 g")
+    dossier = client.get("/api/known/markdown", params={"uri": "hoard://cicero/deck/1"}).json()["markdown"]
+    assert "Antes: 120 g" in dossier and "2.950 euros" in dossier
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("La renta mensual es de 1.250,50 € desde marzo.", [("rent", "€", 1250.5)]),
+    ("The budget is €3,200.", [("budget", "€", 3200.0)]),
+    ("Entrega antes del 20 de febrero.", [("delivery", "date", "02-20")]),
+    ("Tiene 34 años y vive en el 2.º B.", []),
+    ("Costó 12 euros.", []),
+])
+def test_figures_are_read_with_what_names_them(text, expected):
+    assert [(f["label"], f["unit"], f["value"]) for f in figures(text)] == expected
+
+
+def test_vault_notes_and_entities_are_found_as_items(app, client, store, tmp_path):
+    made = client.post("/api/agent/mopple_entity_save", headers=auth(tmp_path), json={
+        "name": "Faro Norte", "type": "place", "aliases": ["el faro"], "relations": [{"rel": "located_in", "value": "Cabo Alto"}]}).json()
+    client.post("/api/brain/note", json={"title": "Ideas", "content": "Subir a [[Faro Norte]] de noche."})
+    sync(store, tmp_path)
+    found = ask(client, text="Mañana iremos a Faro Norte.", title="Plan")
+    assert found["names"][0]["uri"] == made["entity"]["uri"]
+    assert found["names"][0]["facts"][0]["value"] == "Cabo Alto"
+    assert "Ideas" in [m["title"] for m in found["mentions"]]
+    client.request("DELETE", "/api/brain/note", params={"path": "Notes/Ideas.md"})
+    assert sync(store, tmp_path)["removed"] == 1
+
+
+def auth(tmp_path):
+    return {"Authorization": "Bearer " + (tmp_path / "mcp-token").read_text().strip()}
+
+
+def call(client, tmp_path, name, **arguments):
+    answer = client.post("/api/agent/call", headers=auth(tmp_path), json={"name": name, "arguments": arguments}).json()
+    assert answer.get("ok"), answer
+    return answer
+
+
+def test_anything_can_be_kept(app, client, store, tmp_path):
+    kept = call(client, tmp_path, "mopple_keep", quote={"uri": "hoard://babel/book/1", "title": "Un libro", "text": "Una frase.", "locator": "p. 4"})["kept"]
+    assert kept["kind"] == "note"
+    source = tmp_path / "Manual del horno.md"
+    source.write_text("# Limpieza\nCada mes.\n\n# Averías\nSi no calienta, mirar la resistencia.", encoding="utf-8")
+    kept = call(client, tmp_path, "mopple_keep", path=str(source))["kept"]
+    source.unlink()
+    material = client.get("/api/family/material", params={"uri": kept["uri"], "type": "text/markdown"}).json()
+    assert "mirar la resistencia" in material["text"]
+    contact = call(client, tmp_path, "mopple_keep", contact={"name": "Bruno Sanz", "phone": "600 000 001"})["kept"]
+    sync(store, tmp_path)
+    assert ask(client, uri=contact["uri"], parts=["facts"])["facts"][0]["value"] == "600 000 001"
+    things = client.get("/api/family/things", params={"kind": "note,document,entity"}).json()["things"]
+    assert {t["title"] for t in things} == {"Un libro", "Manual del horno", "Bruno Sanz"}
+
+
+def test_proposed_changes_are_kept_discarded_and_undone(app, client, store, tmp_path):
+    text = "Primera idea del folleto.\n\nSegunda idea del folleto.\n\nTercera idea del folleto, la más larga de todas y la que más pesa al final."
+    path = client.post("/api/brain/note", json={"title": "Folleto", "content": text}).json()["path"]
+    uri = "hoard://mopple/note/Notes%2FFolleto.md"
+    after = text.replace("Primera idea", "Portada").replace("la más larga", "la más corta")
+    made = client.post("/api/family/proposals", json={"uri": uri, "request": "Repasa la nota", "changes": [
+        {"path": "text", "after": after, "reason": "Más claro"}]}).json()
+    assert [c["status"] for c in made["changes"]] == ["pending", "pending"]
+    client.post(f"/api/family/proposals/{made['id']}/decide", json={"keep": [1], "discard": [2]})
+    now = client.get("/api/brain/note", params={"path": path}).json()["user_zone"]
+    assert now.startswith("Portada del folleto.") and "la más larga" in now
+    client.post(f"/api/family/proposals/{made['id']}/undo", json={"changes": [1]})
+    assert client.get("/api/brain/note", params={"path": path}).json()["user_zone"] == text
+
+    ident = client.post("/api/brain/entities", json={"name": "Ada Rivas", "type": "person"}).json()["entity"]["id"]
+    uri = f"hoard://mopple/entity/{ident}"
+    made = client.post("/api/family/proposals", json={"uri": uri, "request": "Completa la ficha", "changes": [
+        {"path": "summary", "after": "Dirige el estudio"}, {"path": "relations/new", "after": {"rel": "lives_in", "value": "Gijón"}}]}).json()
+    done = client.post(f"/api/family/proposals/{made['id']}/decide", json={"keep": "all"}).json()
+    assert len(done["kept"]) == 2 and not done["failed"]
+    relations = client.get(f"/api/brain/entities/{ident}").json()["relations"]
+    assert [(r["rel"], r["dst_value"]) for r in relations] == [("lives_in", "Gijón")]
+    client.post(f"/api/family/proposals/{made['id']}/undo", json={"changes": [2]})
+    assert client.get(f"/api/brain/entities/{ident}").json()["relations"] == []
+
+
+def test_the_copy_of_the_vault_follows_a_write(tmp_path, monkeypatch):
+    monkeypatch.setenv("MOPPLE_SOURCES_REFRESH", "0")
+    app = create_app(tmp_path)
+    with TestClient(app) as client:
+        client.post("/api/brain/note", json={"title": "Receta de pan", "content": "Harina y agua."})
+        for _ in range(60):
+            hits = client.post("/api/store/recall", json={"query": "harina"}).json()["hits"]
+            if hits:
+                break
+            time.sleep(0.1)
+        assert hits[0]["title"] == "Receta de pan"

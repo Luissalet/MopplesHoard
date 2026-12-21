@@ -10,12 +10,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import APP_ID, NAME, SERVICE, __version__
+from .brain_index import BrainIndex, TouchMiddleware
 from .hoard_link import family
 from .hoard_link.service import install_spa
 from .hoard_link.tokens import check_bearer, read_or_create_token, read_token
 from .settings import get_settings
 
-MODULES = ("store", "brain", "embed", "tools", "catalog", "skillbank", "ontology")
+MODULES = ("store", "brain", "known", "embed", "tools", "catalog", "skillbank", "ontology")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
@@ -42,7 +43,10 @@ async def _lifespan(app: FastAPI):
     _warm_memory(bank_routes, app)
     filler = _start_filler(app, bank_routes)
     refresher = _start_refresher(app)
+    index = app.state.brain_index = BrainIndex(lambda: _store_of(app), app.state.settings.data_dir)
+    index.start()
     yield
+    index.stop()
     if filler is not None:
         filler.stop()
     if refresher is not None:
@@ -50,6 +54,11 @@ async def _lifespan(app: FastAPI):
     keeper = getattr(app.state, "skill_keeper", None)
     if keeper is not None:
         keeper.stop()
+
+
+def _store_of(app: FastAPI):
+    from .skillbank.routes import bank_of
+    return bank_of(app).store
 
 
 def _warm_memory(bank_routes, app: FastAPI) -> None:
@@ -90,6 +99,8 @@ def _start_refresher(app: FastAPI):
 
 def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -> FastAPI:
     settings = get_settings(data_dir, port)
+    if (host := _optional_module(f"{__package__}.brain.host")) is not None:
+        host.bind_data_dir(settings.data_dir)
     app = FastAPI(title=NAME, version=__version__, lifespan=_lifespan)
     app.state.settings = settings
 
@@ -111,6 +122,8 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
         more = _optional_module(f"{__package__}.tools._more")
         if more is not None:
             more.install_more(app)          # the recall quality bench and skill drafts from saved sources
+
+    app.add_middleware(TouchMiddleware, index=lambda: getattr(app.state, "brain_index", None))
 
     def health() -> dict:
         store = getattr(getattr(app.state, "skillbank", None), "store", None)
@@ -167,5 +180,8 @@ def create_app(data_dir: Path | str | None = None, *, port: int | None = None) -
     fam_open = _optional_module(f"{__package__}.hoard_link.fam_open")
     if fam_open is not None:
         fam_open.install_fastapi(app)
+    from . import family_materials, family_proposals
+    family_materials.install(app, lambda: _store_of(app))
+    app.state.proposals = family_proposals.install(app, lambda: _store_of(app))
     install_spa(app, STATIC_DIR, copilot=False)
     return app

@@ -17,6 +17,7 @@ PLAN_NAMES = """
     skills_for_app skill_assign sources_refresh library_search
     link_revision derivatives revision_impact impact mark_updated ref_status record_procedure_example procedure_examples
     related reference_projects send_reference saved_searches reading_lists send_reading_list preview
+    known note settle keep entity_save
 """.split()
 FAMILY_NAMES = {"family_delivery_get"}
 

@@ -14,6 +14,7 @@ from ..store._preview import PreviewRequest
 from ..store._reading_lists import ReadingList, SendReadingList
 from ..store._saved_searches import SavedSearch
 from . import _brain as brain
+from . import _known as knowing
 from . import _operations as op
 from . import _refresh as refresh
 from . import _skills as skills
@@ -22,6 +23,7 @@ from . import arguments as a
 __all__ = ["install_agent_routes"]
 
 TOOLS = (
+    *knowing.TOOLS,
     ("mopple_library_search", "Rank Writer library passages / Buscar pasajes de la biblioteca de Writer",
      a.LibrarySearch, op.library_search),
     ("mopple_recall", "Search knowledge and citations; pages, facets, dates / Buscar conocimiento y citas; páginas, facetas, fechas", a.Recall,

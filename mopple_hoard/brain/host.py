@@ -22,6 +22,7 @@ the package imports from this module only:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -40,6 +41,13 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__f
 
 
 _BOUND_DIR: Dict[str, Optional[str]] = {"dir": None}
+
+
+@contextlib.contextmanager
+def use_data_dir(path: Any):
+    """Run a block on this instance's data. One process serves one instance, so the binding stays afterwards."""
+    bind_data_dir(path)
+    yield
 
 
 def bind_data_dir(path: Any) -> None:

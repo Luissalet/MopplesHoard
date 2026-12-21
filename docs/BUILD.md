@@ -26,6 +26,8 @@ packages.
 | `mopple_hoard/embed/`, `mopple_hoard/tools/`, `tests/tools/`, `tests/embed/` | Embedding service (`embed_texts`, `embed_query`, `embed_status`) and the `mopple_*` agent tools | tools |
 | `mopple_hoard/catalog/`, `tests/catalog/`, `docs/CATALOG.md` | Read-only catalog of declared SQLite/DuckDB sources: schema, keys, deterministic profiling. No model calls | catalog |
 | `mopple_hoard/skillbank/`, `mopple_hoard/tools/_skills.py`, `tests/skillbank/`, `docs/SKILLBANK.md` | Skill bank: sources, tags, recommendation, feedback, gaps, background growth | skillbank |
+| `mopple_hoard/known/`, `mopple_hoard/brain_index.py`, `mopple_hoard/keep.py`, `tests/test_known.py`, `docs/KNOWN.md` | What is known about the thing on screen in any app, the vault's copy in the store, and keeping texts, files, pages and contacts | known |
+| `mopple_hoard/family_materials.py`, `mopple_hoard/family_proposals.py` | Mopple's things for the family (preview, export) and the changes an agent proposes to notes, entities, memories and reading lists | family |
 | `client/` | Screens: Library, Skills, Brain, Entities, Review, Sources | ui |
 
 The family hub carries the client side: `hoard_link/fam_know.py`, its Node twin, the knowledge-store scanner and
