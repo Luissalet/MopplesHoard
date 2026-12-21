@@ -34,13 +34,26 @@ Mopple es el servicio local de memoria y conocimiento de la familia Hoard. Cada 
 
 ## Arranque local
 
-Usa Python 3.11 o posterior. En Windows, ejecuta `Start.cmd` desde el repositorio. Prepara el entorno `.venv` y sirve la aplicación en `http://127.0.0.1:5255`.
+Usa Python 3.11 o posterior. En Windows, `Start.cmd` da estos pasos y arranca la app.
 
-Para ejecutarla desde un entorno de Python, instala y arranca desde la raíz del repositorio.
+Windows:
+
+```powershell
+git clone https://github.com/Luissalet/MopplesHoard.git
+cd MopplesHoard
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m mopple_hoard   # http://127.0.0.1:5255
+```
+
+Linux y macOS:
 
 ```sh
-python -m pip install -r requirements.txt
-python -m mopple_hoard --no-browser
+git clone https://github.com/Luissalet/MopplesHoard.git
+cd MopplesHoard
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m mopple_hoard   # http://127.0.0.1:5255
 ```
 
 La búsqueda por significado usa un modelo de embeddings: `Start.cmd` instala uno multilingüe pequeño que corre en el procesador (`pip install fastembed` en otros casos), o define `MOPPLE_EMBED_URL` y `MOPPLE_EMBED_MODEL` para usar un endpoint compatible con OpenAI. Sin ninguno, la búsqueda funciona por palabras y etiquetas.
