@@ -787,6 +787,13 @@ class Store:
                 "scope": scope_out, "source_app": apps, "kinds": list(kinds) if kinds else None,
                 "tz_offset_minutes": tz_offset_minutes}
 
+    def feed(self, *, before=None, after=None, limit=100, only=None) -> dict:
+        """Every item with its text, a page at a time, for the family's search index (see ``_feed``)."""
+        from . import _feed
+        valid = instant(None)
+        with self._transaction() as conn:
+            return _feed.uris(conn, valid) if only == "uris" else _feed.feed(conn, valid, before=before, after=after, limit=min(max(int(limit), 1), _feed.MAX_PAGE))
+
     def get_many(self, uris, *, scope=None, scope_mode=None, as_of=None, include_silenced=False) -> dict:
         """The short card of each item of ``uris`` (one URI or a list of up to ``_recent.MAX_URIS``) visible in the
         scope: ``{"items": [...], "missing": [...]}``, both in the order asked."""

@@ -495,6 +495,16 @@ def recent_query(store: StoreDependency, since: str | None = None, until: str | 
     return recent(payload, store)
 
 
+@router.get("/feed")
+def feed(store: StoreDependency, before: str | None = None, after: str | None = None, limit: Annotated[int, Query(ge=1, le=200)] = 100,
+         only: Literal["uris"] | None = None):
+    """Everything held, with its text, a page at a time: the newest first, or what was recorded after a cursor."""
+    try:
+        return store.feed(before=before, after=after, limit=limit, only=only)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.post("/get_many")
 def get_many(payload: ManyRead, store: StoreDependency):
     """The short card (title, app, kind, scope, dates) of up to 100 items by URI, each only if visible in the scope."""

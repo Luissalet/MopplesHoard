@@ -211,6 +211,7 @@ ENSURED = """
             receipts TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS items_origin_recorded ON items(origin_app, sphere, project, world, recorded_from);
+        CREATE INDEX IF NOT EXISTS items_recorded ON items(recorded_from, uri);
         CREATE TABLE IF NOT EXISTS text_indexes (
             name TEXT PRIMARY KEY,
             state TEXT NOT NULL CHECK (state IN ('building', 'ready', 'failed')),

@@ -535,3 +535,11 @@ The hits, their order, scores, snippets and reasons are the ones of the row-by-r
 change. On a copy of a real store (95,000 items, 51,000 fragments, vectors of 768) a `limit` 100 recall went from
 p50 0.76 s / p95 1.82 s to p50 0.18 s / p95 0.28 s, with the same answers in all 480 cases measured.
 `python -m mopple_hoard.store.bench record|compare` repeats that measurement on a copy of a store.
+
+## The feed for the family's search index
+
+`GET /api/store/feed` walks every item with its text, whatever its scope, for the Hub's `/api/find`. The first walk goes
+backwards from the newest: call it with no cursor, then with `before=<next>` until `more` is false. From then on
+`after=<newest of the first answer>` gives what was recorded since, oldest first, and `gone` names what was silenced.
+`limit` is 1 to 200; an item's text stops at 40,000 characters. `only=uris` lists every address, to find out what is no
+longer held. Operational kinds are left out, as in `recent`.
