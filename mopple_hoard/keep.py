@@ -22,12 +22,16 @@ MAX_PASSAGE = 1800
 
 def _cut(text, size) -> list[str]:
     """Pieces of ``size`` at most, cut at a line end or a space where there is one."""
-    out = []
-    while len(text) > size:
-        at = max(text.rfind("\n", size // 2, size), 0) or max(text.rfind(" ", size // 2, size), 0) or size
-        out.append(text[:at])
-        text = text[at:].lstrip("\n ")
-    return [*out, text]
+    out, start = [], 0
+    while len(text) - start > size:
+        half, end = start + size // 2, start + size
+        at = max(text.rfind("\n", half, end), text.rfind(" ", half, end) if text.rfind("\n", half, end) < 0 else -1)
+        at = at if at > 0 else end
+        out.append(text[start:at])
+        while at < len(text) and text[at] in "\n ":
+            at += 1
+        start = at
+    return [*out, text[start:]]
 
 
 def _title(value, text="") -> str:
