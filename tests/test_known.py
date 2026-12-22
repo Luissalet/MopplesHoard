@@ -1,5 +1,6 @@
 """What is known about a thing: names in a text, dated facts, clashing figures, notes and settled values."""
 
+import io
 import time
 
 import pytest
@@ -231,3 +232,23 @@ def test_an_agent_also_reads_what_the_person_keeps_there(tmp_path, monkeypatch):
     assert "prefers" not in _known.known(context, _known.Known(uri="hoard://writer/chapter/7", parts=["facts"]))
     monkeypatch.setattr(fam_taste, "brief", lambda uri, **kw: None)
     assert "prefers" not in _known.known(context, _known.Known(uri="hoard://writer/chapter/7")) and "prefers" not in module.PARTS
+
+
+def test_a_link_to_a_thing_of_another_app_shows_its_name_and_not_its_address(client, store, monkeypatch):
+    from mopple_hoard.known import titles
+    calls = []
+
+    def ask_hub(method, path, *, body=None, headers=None, timeout=0):
+        calls.append(path)
+        return answer
+
+    monkeypatch.setattr(titles, "ask_hub", ask_hub)
+    monkeypatch.setattr(titles, "_titles", {})
+    monkeypatch.setattr(titles, "_silent_until", 0.0)
+    store.link("hoard://cicero/deck/1", "hoard://darwin/gap/7", "about", scope=WORK)
+    look = lambda: next(r["title"] for r in client.post("/api/family/known", json={"uri": "hoard://cicero/deck/1"}).json()["links"] if r["uri"] == "hoard://darwin/gap/7")
+    answer = (0, {}, None)
+    assert look() == "hoard://darwin/gap/7" and look() == "hoard://darwin/gap/7" and len(calls) == 1      # no Hub: the address stays and it is not asked again at once
+    monkeypatch.setattr(titles, "_silent_until", 0.0)
+    answer = (200, {}, io.BytesIO(b'{"ok": true, "thing": {"title": "Medir planos en papel"}}'))
+    assert look() == "Medir planos en papel" == look() and len(calls) == 2

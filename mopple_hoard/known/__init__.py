@@ -31,6 +31,7 @@ from ..hoard_link.fam_materials import uri_of
 from ..hoard_link.fam_related import query_for
 from ..store._records import instant, reference
 from . import _labels as labels
+from .titles import named
 from ._figures import compare, figures, label_name
 from ._names import SILENT, Names, fold, key_of
 
@@ -406,6 +407,7 @@ def known(store, data_dir=None, *, uri="", title="", text="", scope=None, parts=
             out["differs"] = _differs(reader, own, title, text, linked, hits, found, lang)
         if "ahead" in wanted:
             out["ahead"] = _ahead(reader, names, own, me, found, title, space)
+    out = named(out)
     out["took_ms"] = round((time.perf_counter() - started) * 1000)
     return out
 

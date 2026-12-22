@@ -127,7 +127,7 @@ class Shelf:
         item = page["item"]
         if ref.kind == "entity":
             card = self._entity(ref)
-            facts = [{"label": {"es": f["label"].capitalize(), "en": f["label"].capitalize()}, "value": f["value"]} for f in card["facts"]][:12]
+            facts = [(f["label"].capitalize(), f["value"]) for f in card["facts"]][:12]
             return [*([fm.text(item["text"])] if item["text"] else []), *([fm.facts(facts)] if facts else []),
                     *([] if item["text"] or facts else [fm.text(item["title"])])]
         if ref.kind == "document":
