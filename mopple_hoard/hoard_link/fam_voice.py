@@ -100,6 +100,12 @@ TRAITS: tuple[tuple[str, float, str, str, str], ...] = (
 _TRAIT = {t[0]: t for t in TRAITS}
 
 
+#: A text under this is read together with its neighbours.
+SHORT = 150
+#: How far apart the pages of one writer usually are, and how much of what is beyond that counts.
+WIDE, SLOW = 3.2, 0.3
+
+
 def _reference(lang: str) -> dict[str, Any]:
     global _tables
     if _tables is None:
@@ -125,6 +131,27 @@ def _texts(source: Any) -> list[dict[str, Any]]:
         entry["text"] = str(entry.get("text") or "").replace("\r\n", "\n")
         if entry["text"].strip():
             out.append(entry)
+    return out
+
+
+def _bundles(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Messages and lines of dialogue are too short to measure one by one: those under :data:`SHORT` words are read together, a
+    page at a time."""
+    out: list[dict[str, Any]] = []
+    pile: list[dict[str, Any]] = []
+    words = 0
+    for item in items:
+        n = sum(1 for _ in WORD.finditer(item["text"]))
+        if n >= SHORT:
+            out.append(item)
+            continue
+        pile.append(item)
+        words += n
+        if words >= CHUNK:
+            out.append(pile[0] if len(pile) == 1 else {"text": "\n\n".join(p["text"] for p in pile)})
+            pile, words = [], 0
+    if pile:
+        out.append(pile[0] if len(pile) == 1 else {"text": "\n\n".join(p["text"] for p in pile)})
     return out
 
 
@@ -268,9 +295,9 @@ def _raw(rates: list[float], traits: dict[str, float], bag: dict[str, int], size
     return (total / max(n, 1)) / SPREADS[0] + (sum(apart) / max(len(apart), 1)) / SPREADS[1] + (sum(known) / max(len(known), 1)) / SPREADS[2]
 
 
-def _own_words(view: Any, named: Optional[set[str]] = None, plain: Optional[set[str]] = None) -> list[tuple[str, int, int]]:
+def _own_words(view: Any, named: Optional[dict[str, int]] = None, plain: Optional[dict[str, int]] = None) -> list[tuple[str, int, int]]:
     """Every word with its place, without the proper names (a capital in the middle of a sentence). ``named`` and ``plain``
-    collect the ones seen with such a capital and the ones seen without: a name also starts sentences."""
+    count the ones seen with such a capital and the ones seen without: a name also starts sentences."""
     starts = {s["start"] for s in view.sentences}
     out = []
     for m in WORD.finditer(view.clean):
@@ -279,10 +306,10 @@ def _own_words(view: Any, named: Optional[set[str]] = None, plain: Optional[set[
         if w[0].isupper():
             if low != "i" and not low.startswith("i'") and m.start() not in starts and not re.search(r"[¿¡«“\"(—–\-:.!?…]\s*$", view.clean[max(0, m.start() - 3):m.start()]):
                 if named is not None:
-                    named.add(low)
+                    named[low] = named.get(low, 0) + 1
                 continue
         elif plain is not None:
-            plain.add(low)
+            plain[low] = plain.get(low, 0) + 1
         out.append((low, m.start(), m.end()))
     return out
 
@@ -300,8 +327,8 @@ def profile(texts: Any, *, name: str = "", genre: Any = "general", lang: Optiona
     small: list[list[float]] = []
     bags: list[dict[str, int]] = []
     origin: list[int] = []
-    named: set[str] = set()
-    plain: set[str] = set()
+    named: dict[str, int] = {}
+    plain: dict[str, int] = {}
     counts: dict[str, int] = {}
     spread: dict[str, set[int]] = {}
     openings: dict[str, int] = {}
@@ -312,7 +339,7 @@ def profile(texts: Any, *, name: str = "", genre: Any = "general", lang: Optiona
     passages: list[dict[str, Any]] = []
     lengths: list[int] = []
     total = sentences = 0
-    for number, item in enumerate(items):
+    for number, item in enumerate(_bundles(items)):
         view = fam_prose._View(item["text"], tongue, kind)
         if not view.blocks:
             continue
@@ -357,10 +384,10 @@ def profile(texts: Any, *, name: str = "", genre: Any = "general", lang: Optiona
         for s, _ in view.speech:
             if view.clean[s:s + 1] in "«“\"‘":
                 marks[view.clean[s]] = marks.get(view.clean[s], 0) + 1
-        if kind == "mail":
-            _letter(view, greetings, farewells)
         if total > MAX_WORDS:
             break
+    for item in items[:2000] if kind == "mail" else ():
+        _letter(fam_prose._View(item["text"], tongue, kind), greetings, farewells)
     for w in [w for w in counts if w not in plain and (w in named or w not in table["words"])]:      # the names that also start sentences
         total -= counts.pop(w)
         for page in spread.pop(w):
@@ -371,7 +398,9 @@ def profile(texts: Any, *, name: str = "", genre: Any = "general", lang: Optiona
     own = _on_themselves(pages, small, bags, origin, counts, spread, total, table, side)
     lengths.sort()
     at = lambda q: lengths[min(len(lengths) - 1, int(q * len(lengths)))] if lengths else 0  # noqa: E731
-    favourites, never = _vocabulary(counts, spread, len(pages), total, table, tongue, side)
+    names = {w for w, n in named.items() if n > plain.get(w, 0)}                                 # Concha, though there is a shell on some page
+    favourites, never = _vocabulary(counts, spread, len(pages), total, table, names, side)
+    openings = {k: v for k, v in openings.items() if names.isdisjoint(k.split(" "))}
     found = {
         "v": 1, "name": name, "genre": kind, "lang": tongue, "texts": len(items), "words": total, "pages": len(pages), "enough": total >= MIN_WORDS, "traits": figures,
         "sentences": {"p10": at(.1), "p50": at(.5), "p90": at(.9), "p99": at(.99)}, "favourites": favourites, "never": never,
@@ -456,7 +485,10 @@ def _on_themselves(pages: list[dict[str, float]], small: list[list[float]], bags
             values.append(_raw(small[page], pages[page], bags[page], size, centre, figures, vocabulary, table, side))
     values.sort()
     middle, low = values[len(values) // 2], values[int(0.05 * len(values))]
-    return [round(middle, 3), round(min(low, middle - 0.6), 3)]
+    # A few odd pages do not make everybody's pages theirs: beyond what writers usually vary, the margin grows slowly.
+    margin = middle - low
+    margin = max(0.6, margin if margin <= WIDE else WIDE + SLOW * (margin - WIDE))
+    return [round(middle, 3), round(middle - margin, 3)]
 
 
 def _letter(view: Any, greetings: dict[str, int], farewells: dict[str, int]) -> None:
@@ -475,13 +507,13 @@ def _letter(view: Any, greetings: dict[str, int], farewells: dict[str, int]) -> 
             return
 
 
-def _vocabulary(counts: dict[str, int], spread: dict[str, set[int]], pages: int, total: int, table: dict[str, Any], lang: str, side: str) -> tuple[list[list[Any]], list[str]]:
+def _vocabulary(counts: dict[str, int], spread: dict[str, set[int]], pages: int, total: int, table: dict[str, Any], names: set[str], side: str) -> tuple[list[list[Any]], list[str]]:
     """Words used far more than people use them, on enough pages not to be the subject of one; and common ones never used."""
     usual = table["words"]
     column = 0 if side == "novel" else 1
     strong: list[tuple[float, str, int, float]] = []
     for word, n in counts.items():
-        if n < 4 or len(word) < 2 or len(spread[word]) < max(3, 0.08 * pages):
+        if n < 4 or len(word) < 2 or word in names or len(spread[word]) < max(3, 0.08 * pages):
             continue
         entry = usual.get(word)
         base = max(entry[0], entry[1], 12) if entry else 12               # both kinds of writing: a favourite stands out in either
@@ -493,7 +525,7 @@ def _vocabulary(counts: dict[str, int], spread: dict[str, set[int]], pages: int,
             strong.append((z * (len(spread[word]) / max(pages, 1)) ** 0.5, word, n, rate / base))
     strong.sort(key=lambda x: (-x[0], x[1]))
     never = []
-    for word, entry in usual.items():
+    for word, entry in usual.items() if total >= 5000 else ():           # in a chapter or two an absence says nothing
         wanted = min(entry[column], entry[2]) * total / 1e6
         if wanted >= 5 and word not in counts and len(word) > 2:
             never.append((wanted, word))
@@ -592,8 +624,8 @@ def distance(text: str, voice: dict[str, Any], *, limit: int = 8) -> dict[str, A
     known_words = {items[i]: float(items[i + 1]) for i in range(0, len(items) - 1, 2)}
     unseen, usual = voice.get("unseen", 0.0), table["words"]
     bag: dict[str, int] = {}
-    named: set[str] = set()
-    plain: set[str] = set()
+    named: dict[str, int] = {}
+    plain: dict[str, int] = {}
     found_words = _own_words(view, named, plain)
     for w, _, _ in found_words:
         if w in named and w not in plain:
@@ -802,3 +834,39 @@ def _pick(voice: dict[str, Any], about: str, many: int) -> list[dict[str, Any]]:
         words = {_low(m.group()) for m in WORD.finditer(x["text"])}
         return (2.0 if x["kind"] in asked else 0.0) + (2.5 if x.get("place") in asked else 0.0) + len(wanted & words) * 0.7
     return [x for _, _, x in sorted(((-fits(x), i, x) for i, x in enumerate(items)), key=lambda v: v[:2])][:many]
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    """``make FILE… --name N --genre novel`` prints a voice; ``brief VOICE --about "…"`` what to tell a model; ``compare VOICE FILE…``."""
+    import argparse
+    import sys
+    from pathlib import Path
+    parser = argparse.ArgumentParser(prog="fam_voice", description="The voice of somebody who writes, from their own texts.")
+    parser.add_argument("what", choices=("make", "brief", "compare"))
+    parser.add_argument("files", nargs="+")
+    parser.add_argument("--name", default="")
+    parser.add_argument("-g", "--genre", default="general")
+    parser.add_argument("-l", "--lang", default=None)
+    parser.add_argument("--about", default="")
+    parser.add_argument("--examples", type=int, default=4)
+    args = parser.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    read = lambda name: Path(name).read_text(encoding="utf-8-sig", errors="replace")  # noqa: E731
+    if args.what == "make":
+        print(json.dumps(profile([{"text": read(f), "title": Path(f).stem} for f in args.files], name=args.name, genre=args.genre, lang=args.lang), ensure_ascii=False))
+        return 0
+    voice = json.loads(read(args.files[0]))
+    if args.what == "brief":
+        print(brief(voice, about=args.about, lang=args.lang, examples=args.examples)["text"])
+        return 0
+    for name in args.files[1:]:
+        far = distance(read(name), voice)
+        print(f"{name}: {far['verdict']}" + ("" if far["total"] is None else f" ({far['total']})"))
+        for trait in far["traits"]:
+            print(f"  {trait['why']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -50,6 +50,8 @@ _ALIASES = {
 _LETTER = {"F": 2, "C": 1, "N": 0}
 _FACTOR = (0.25, 1.0, 2.0)
 #: What good writers do too: it lowers or raises the score, but no text is called a machine's for these alone.
+#: What only an assistant or its tool leaves in a text: one is enough.
+_PROOF = frozenset(("chat-answer", "chat-trace"))
 _COMMON = frozenset(("triad", "triad-beat", "adverb", "adverbs", "connector", "anaphora", "even", "punchline", "dash", "wordy", "usage", "contrast-only", "contrast-tail", "announce-soft", "gerund-soft",
                      "synonyms", "said", "open-mark", "calque-caps", "calque-comma", "title-colon", "dot-join", "bold", "bold-lead", "heads", "emoji", "ui-hype"))
 _lock = threading.Lock()
@@ -270,6 +272,12 @@ class _View:
         middle = (a + b) // 2
         i = bisect.bisect_right(self._talks, middle) - 1
         return i >= 0 and middle < self.speech[i][1]
+
+    def beside(self, a: int, b: int) -> bool:
+        """Words of the narrator's that go with a line of dialogue, before it or after it, in the same sentence."""
+        i = bisect.bisect_right(self._talks, a) - 1
+        gaps = ([self.clean[self.speech[i][1]:a]] if i >= 0 else []) + ([self.clean[b:self.speech[i + 1][0]]] if i + 1 < len(self.speech) else [])
+        return not self.spoken(a, b) and any(len(gap) <= 60 and not re.search(r"[.!?;\n]", gap) for gap in gaps)
 
     def told(self, sentence: dict[str, Any]) -> bool:
         """A sentence of the narrator's: in no line of dialogue."""
@@ -594,8 +602,8 @@ class _Reader:
                 else:
                     i += 1
         if view.speech:
-            fancy = [(a, b) for word in self.words["said"] for _, a, b in places.get(word, ()) if not view.spoken(a, b)]
-            plain = sum(1 for word in self.words["plain"] for _, a, b in places.get(word, ()) if not view.spoken(a, b))
+            fancy = [(a, b) for word in self.words["said"] for _, a, b in places.get(word, ()) if view.beside(a, b)]
+            plain = sum(1 for word in self.words["plain"] for _, a, b in places.get(word, ()) if view.beside(a, b))
             if len(fancy) >= 3 and len(fancy) > 0.6 * (len(fancy) + plain):
                 for a, b in sorted(fancy):
                     self.add("said", a, b)
@@ -669,7 +677,7 @@ def _verdict(reader: _Reader, found: list[dict[str, Any]]) -> tuple[str, Optiona
             parts[f["id"]] += f["weight"] * _FACTOR[f["grade"]] * 1000 / max(words, 1)
         score = 1 - math.exp(-sum(min(v, 12) for v in parts.values()) / 25)
         cut = {"mixed": 0.45, "machine": 0.75}
-    left = any(f["group"] == "chat" and f["grade"] == 2 for f in found)
+    left = any(f["id"] in _PROOF and f["grade"] == 2 for f in found)      # nobody writes that; an empty slot or an offer, they might
     if left:
         score = max(score, 0.97)
     reasons = [k for k, v in sorted(parts.items(), key=lambda kv: -kv[1]) if v > 0 and not k.startswith("~")][:5]
@@ -803,6 +811,41 @@ def advice(seen: dict[str, Any], *, lang: Optional[str] = None, limit: int = 14)
     return "\n".join(lines)
 
 
+_THINGS = (("novel", ("chapter", "writing", "scene", "story", "book")), ("mail", ("mail", "email", "message", "draft", "letter", "reply")), ("report", ("report", "document", "minutes")), ("diary", ("diary", "entry", "journal")))
+
+
+def genre_of_thing(uri: Any) -> str:
+    """The kind of writing of a thing of the family (``hoard://app/type/id``)."""
+    kind = (str(uri or "").split("//", 1)[-1].split("/") + ["", ""])[1].lower()
+    return next((genre for genre, kinds in _THINGS if kind in kinds), "general")
+
+
+def written(changes: Iterable[dict[str, Any]], *, genre: Any = "general", limit: int = 10) -> list[str]:
+    """For an agent that proposes: what reads as if a machine had written it in the text of its changes (``{"n", "before",
+    "after"}``) and was not there before. A fault is enough; doubts count when there are two kinds of them."""
+    faults: list[str] = []
+    doubts: list[str] = []
+    kinds: set[str] = set()
+    for change in changes:
+        text, was = change.get("after"), change.get("before")
+        if not isinstance(text, str) or len(text.split()) < 8:
+            continue
+        old = " ".join(was.lower().split()) if isinstance(was, str) else ""
+        seen = check(text, genre=genre, min="check")
+        for f in seen["findings"]:
+            quote = " ".join(f["quote"].split())
+            if old and quote.lower() in old:
+                continue
+            shown = quote if len(quote) <= 112 else quote[:110] + "…"
+            line = f"[{change.get('n')}] «{shown}»: {f.get('hint') or f['why']}" if seen["lang"] == "es" else f"[{change.get('n')}] “{shown}”: {f.get('hint') or f['why']}"
+            if f["grade"] == "fault":
+                faults.append(line)
+            else:
+                doubts.append(line)
+                kinds.add(f["id"])
+    return list(dict.fromkeys(faults + (doubts if faults or len(kinds) > 1 else [])))[:limit]
+
+
 def _load_of(seen: dict[str, Any]) -> float:
     return sum(f["weight"] * _FACTOR[GRADES.index(f["grade"])] for f in seen["findings"]) * 1000 / max(seen["words"], 40)
 
@@ -813,7 +856,7 @@ _FACT = re.compile(r"\d+(?:[.,:]\d+)*")
 def polish(text: str, again: Callable[[str, str], Any], *, genre: Any = "general", lang: Optional[str] = None, voice: Optional[dict[str, Any]] = None, tries: int = 2) -> dict[str, Any]:
     """Check what an agent is about to hand over; with faults, ``again(text, advice)`` writes it once more, at most ``tries``
     times (two at the very most). Returns the best version: ``{"text", "seen", "rounds", "changed"}``. A version that loses
-    figures or a third of its length is thrown away, and so is one that is no better."""
+    figures or too much of its length is thrown away, and so is one that is no better."""
     def facts(value: str) -> set[str]:
         return set(_FACT.findall(value))
     options = {"genre": genre, "lang": lang, "voice": voice}
@@ -822,7 +865,7 @@ def polish(text: str, again: Callable[[str, str], Any], *, genre: Any = "general
     seen = check(best, **options)
     rounds: list[dict[str, Any]] = [{"round": 0, "score": seen["score"], "faults": seen["counts"]["fault"], "checks": seen["counts"]["check"], "fixed": len(done["applied"])}]
     for n in range(1, max(0, 2 if tries > 2 else tries) + 1):
-        if seen["verdict"] in ("clean", "short") and not seen["counts"]["fault"]:
+        if seen["verdict"] in ("clean", "short") and not seen["counts"]["fault"] and len({f["id"] for f in seen["findings"] if f["grade"] == "check"}) < 2:
             break
         said = advice(seen)
         if not said:
@@ -832,7 +875,7 @@ def polish(text: str, again: Callable[[str, str], Any], *, genre: Any = "general
         except Exception as exc:  # noqa: BLE001 - the text at hand is still good
             rounds.append({"round": n, "error": f"{type(exc).__name__}: {exc}"[:200]})
             break
-        if not new or not facts(best) <= facts(new) or len(new) < 0.6 * len(best) or len(new) > 1.6 * len(best):
+        if not new or not facts(best) <= facts(new) or len(new) < (0.6 if len(best) > 800 else 0.4) * len(best) or len(new) > 1.6 * len(best):
             rounds.append({"round": n, "rejected": "facts" if new and not facts(best) <= facts(new) else "length"})
             continue
         new = fix(new, genre=genre, lang=lang)["text"]
@@ -882,6 +925,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--fix", action="store_true", help="print the text with its mechanical fixes")
     parser.add_argument("--advice", action="store_true", help="print what to tell whoever writes it again")
     parser.add_argument("--rules", action="store_true")
+    parser.add_argument("--voice", default=None, help="a voice kept as JSON (python -m hoard_link.fam_voice make): also where the text leaves it")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stdin):
         if hasattr(stream, "reconfigure"):
@@ -890,10 +934,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         for r in rules():
             print(f"{r['id']:15} {r['group']:11} " + " ".join(f"{g}:{v}" for g, v in r["grades"].items()) + f"\n    {r['why']['es']} {r['hint']['es']}")
         return 0
+    voice = json.loads(Path(args.voice).read_text(encoding="utf-8")) if args.voice else None
     worst = 0
     for name in args.files or ["-"]:
         text = sys.stdin.read() if name == "-" else Path(name).read_text(encoding="utf-8-sig", errors="replace")
-        seen = check(text, genre=args.genre, lang=args.lang, min=args.min)
+        seen = check(text, genre=args.genre, lang=args.lang, min=args.min, voice=voice)
         if args.fix:
             print(fix(text, seen)["text"], end="")
         elif args.advice:

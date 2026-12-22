@@ -32,16 +32,18 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Mapping, Optional, Sequence
+from urllib.parse import parse_qsl
 from urllib.parse import quote as _quote
 
 from . import agent_journal, family
 from .agentkit import AppError
 from .atomic import write_bytes_atomic
-from .fam_proposals import (AFTER, DISCARDED, KEPT, MISSING, STORE_FILE, _around, _dump, _index_of, _load, _parse, _set_steps, _splice, _stays, diff, join_path, locate, make_anchor, place_in, same, sentences, split_path, text_steps, walk)
+from .fam_proposals import (AFTER, DISCARDED, KEPT, MISSING, STORE_FILE, _around, _dump, _index_of, _load, _parse, _plain, _set_steps, _splice, _stays, diff, join_path, locate, make_anchor, place_in, same, sentences, split_path, text_steps, walk)
 from .ids import id_time, is_ulid, new_ulid
 
 log = logging.getLogger("hoard_link.undo")
 
+ROUTE = "/api/agent/changes"
 FOLDER = "agent_changes"           # the steps of a line that is too long for the journal
 MAX_INLINE = 96 * 1024
 MAX_STEPS = 4000
@@ -617,6 +619,14 @@ class Changes:
             log.debug("things of %s not known", name, exc_info=True)
             return []
 
+    def _nearby(self, name: str, arguments: Mapping[str, Any]) -> list[str]:
+        near = getattr(self.proposals, "_near", None)
+        try:
+            return [str(uri) for uri in near(name, dict(arguments)) or []] if near is not None else []
+        except Exception:  # noqa: BLE001 - as with what it touches: the call goes on
+            log.debug("what %s may touch is not known", name, exc_info=True)
+            return []
+
     def looked(self, name: str, arguments: Mapping[str, Any], session: str) -> None:
         """An agent read something: the next write of its session that names only a part is probably about it."""
         if session:
@@ -634,7 +644,7 @@ class Changes:
         """Read the things a write may touch, just before it runs. ``session`` (or the agent) is who writes."""
         if self.proposals is None or not self.proposals.kinds:
             return None
-        wanted = list(dict.fromkeys([*uris, *self._touched(name, arguments)]))
+        wanted = list(dict.fromkeys([*uris, *self._touched(name, arguments), *self._nearby(name, arguments)]))
         if not wanted and session:                                 # it names a part and not the thing: try the last ones of this session
             wanted = list(self._recent.get(session, ()))
         docs = {}
@@ -653,11 +663,22 @@ class Changes:
             if watch in self._watches:
                 self._watches.remove(watch)
 
-    def _born(self, uri: str, name: str, started: float) -> bool:
+    def _makes(self, name: str, arguments: Mapping[str, Any], result: Any) -> Optional[str]:
+        """The type of thing a call made, as the app says it (``""``: the call wrote nothing)."""
+        says = getattr(self.proposals, "_creates", {}).get(name) if self.proposals is not None else None
+        return says(result if isinstance(result, Mapping) else {}, arguments) if callable(says) else says
+
+    def _born(self, uri: str, name: str, started: float, arguments: Mapping[str, Any], result: Any) -> bool:
         """The call made this thing: the app says so, or its id carries a time after the call began."""
         kind, ident = _parse(uri)[1:]
-        if self.proposals is not None and getattr(self.proposals, "_creates", {}).get(name) == kind:
+        if self._makes(name, arguments, result) == kind:
             return True
+        made = getattr(self._kind(uri), "made", None)
+        if made is not None:
+            when = made(self.proposals.context(), ident)
+            return when is not None and float(when) >= started - CLOCK_SLACK_S
+        if callable(getattr(self.proposals, "_creates", {}).get(name)):        # the app looked at the answer: that thing was there
+            return False
         return is_ulid(ident) and (id_time(ident) or 0) >= started - CLOCK_SLACK_S
 
     def end(self, watch: Optional[Watch], name: str, arguments: Mapping[str, Any], result: Any) -> dict[str, Any]:
@@ -672,10 +693,12 @@ class Changes:
             steps: list[dict[str, Any]] = []
             titles: dict[str, str] = {}
             after: dict[str, Any] = {}
+            missed = False
             for uri in list(dict.fromkeys([*watch.docs, *self._touched(name, arguments, result)])):
                 old = watch.docs.get(uri)
                 if uri not in watch.docs:
-                    if not self._born(uri, name, watch.started):
+                    if not self._born(uri, name, watch.started, arguments, result):
+                        missed = missed or self._makes(name, arguments, result) != ""
                         continue
                     old = MISSING
                 new = after[uri] = self._read(uri)
@@ -695,7 +718,7 @@ class Changes:
             self.drop(watch)
         if watch.session:
             self._remember(watch.session, [*titles, *(u for u in watch.docs if u not in titles)])
-        return {**out, **self._packed(steps, most=MAX_STEPS), "titles": titles, "seen": "all" if self._trusted(name) else "part" if steps else "none"}
+        return {**out, **self._packed(steps, most=MAX_STEPS), "titles": titles, "seen": "all" if self._trusted(name) and not missed else "part" if steps else "none"}
 
     def _packed(self, steps: list[dict[str, Any]], *, most: int = 0) -> dict[str, Any]:
         """The steps as a journal line keeps them; long ones go to a file and the line keeps how they begin."""
@@ -759,6 +782,33 @@ class Changes:
             "objects": agent_journal.default_objects(arguments, result), "error": agent_journal.mask_text(error)[:300], "ms": ms, "undoable": False, **seen})
         family.record_write(row)
         return row
+
+    def around(self, name: str, arguments: Mapping[str, Any], run: Callable[[], Any], *, agent: str = "", session: str = "", reason: str = "",
+               read_only: bool = False, uris: Iterable[str] = ()) -> Any:
+        """What an agent's call goes through in an app with its own server: ``run()``, with its line written afterwards. The
+        record never fails a call."""
+        given = _plain(dict(arguments or {}))
+        if read_only:
+            self.looked(name, given, session or agent)
+            return run()
+        t0, watch, result, problem = time.monotonic(), None, None, None
+        try:
+            watch = self.begin(name, given, session=session or agent, uris=uris)
+        except Exception:  # noqa: BLE001 - its line will say that it was not seen
+            log.warning("what %s may touch could not be read", name, exc_info=True)
+        try:
+            result = run()
+            return result
+        except Exception as error:
+            problem = error
+            raise
+        finally:
+            try:
+                self.note(watch, name, given, result, agent=agent, session=session, reason=reason, ok=problem is None, error=str(problem or ""),
+                          ms=int((time.monotonic() - t0) * 1000))
+            except Exception:  # noqa: BLE001
+                self.drop(watch)
+                log.exception("the changes of %s could not be recorded", name)
 
     def append(self, row: Mapping[str, Any]) -> dict[str, Any]:
         stored = self.journal.append({"ts": round(self.clock(), 3), **row})
@@ -1371,6 +1421,21 @@ def answer(engine: Changes, verb: str, asked: Mapping[str, Any]) -> tuple[dict[s
         return {"ok": False, "error": str(error), "code": "invalid_arguments"}, 400
 
 
+def serve(engine: Changes, method: str, path: str, query: str = "", raw: bytes = b"") -> Optional[tuple[dict[str, Any], int]]:
+    """Those routes for an app with its own server: ``(body, status)``, or None when the path is not one of them. The app looks
+    at its token before it answers."""
+    verb = path[len(ROUTE):].strip("/") if path == ROUTE or path.startswith(ROUTE + "/") else None
+    if verb is None or (method, verb) not in (("GET", ""), ("POST", "plan"), ("POST", "apply")):
+        return None
+    if not verb:
+        return answer(engine, "list", dict(parse_qsl(query)))
+    try:
+        asked = json.loads(raw or b"{}")
+    except ValueError:
+        asked = None
+    return answer(engine, verb, asked) if isinstance(asked, Mapping) else ({"ok": False, "error": "Not JSON.", "code": "invalid_arguments"}, 400)
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # small pieces
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1573,5 +1638,5 @@ def _digest_of(items: Sequence[_Item], live: Mapping[str, Any]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:20]
 
 
-__all__ = ["Changes", "answer", "FOLDER", "fold", "kept_rows", "read_folder", "whole_steps", "steps_between", "take_back", "merge_words", "overlap", "matches",
+__all__ = ["Changes", "answer", "serve", "ROUTE", "FOLDER", "fold", "kept_rows", "read_folder", "whole_steps", "steps_between", "take_back", "merge_words", "overlap", "matches",
            "public_line", "public_step", "shown", "undoable"]
