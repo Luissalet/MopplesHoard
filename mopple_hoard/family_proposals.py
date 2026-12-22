@@ -11,6 +11,7 @@ from .hoard_link.fam_proposals import MISSING
 from .store._reading_lists import PREFIX as LISTS
 from .store._reading_lists import reading_lists
 
+MADE = {"mopple_keep": "note", "mopple_note": "note"}      # the tools that make a note: taking one back puts the note away
 LABELS = {"text": "Texto", "title": "Título", "name": "Nombre", "type": "Clase", "summary": "Resumen", "aliases": "Otros nombres"}
 
 
@@ -46,7 +47,32 @@ def load_note(memory, ident):
     return {"text": note["user_zone"]}
 
 
+def _whole_note(memory, ref, value):
+    """The note itself: put away where it can be brought back from, or brought back as it was."""
+    store = memory.store_of()
+    if not ref.id.endswith(".md"):
+        uri = fam_materials.uri_of("mopple", "note", ref.id)
+        item = store.get_item(uri, scope_mode="all", include_silenced=True)
+        if item is None:
+            raise AppError("not_found", "That note is not there any more.")
+        (store.silence if value is MISSING else store.restore)(uri, scope=item["scope"], by_app="mopple")
+        return
+    from .brain import host, notes
+    from .brain_index import sync
+    with memory.vault():
+        owner = host.owner_id()
+        if value is MISSING:
+            notes.delete_note(owner, ref.id)
+        elif (trashed := next((t for t in notes.list_trash(owner) if t["path"] == ref.id), None)) and load_note(memory, ref.id) is None:
+            notes.restore(owner, trashed["id"])
+        else:
+            notes.write_note(owner, ref.id, str((value or {}).get("text") or ""))
+    sync(store, memory.data_dir)
+
+
 def apply_note(memory, ref, value):
+    if not ref.parts:
+        return _whole_note(memory, ref, value)
     if ref.parts not in (("text",), ("title",)) or value is MISSING:
         raise AppError("unsupported", "Only the text of a note can be changed from a proposal.")
     if not ref.id.endswith(".md"):
@@ -236,7 +262,7 @@ def build(app, store_of):
         item = _stored(ctx, kind, ident)
         return item["title"] if item else ident.rsplit("/", 1)[-1].removesuffix(".md")
 
-    proposals.kind("note", load=load_note, apply=apply_note, label=_label, title=lambda ctx, i: title(ctx, "note", i),
+    proposals.kind("note", load=load_note, apply=apply_note, whole=True, label=_label, title=lambda ctx, i: title(ctx, "note", i),
                    url=lambda i, path: f"/brain?note={_q(i, safe='')}" if i.endswith(".md") else f"/item?uri={_q('hoard://mopple/note/' + i, safe='')}")
     proposals.kind("memory", load=load_memory, apply=apply_memory, label=_label, url=lambda i, path: f"/item?uri={_q('hoard://mopple/memory/' + i, safe='')}")
     proposals.kind("entity", load=load_entity, apply=apply_entity, label=_label, url=lambda i, path: f"/item?uri={_q(entity_uri(i), safe='')}")
@@ -253,10 +279,16 @@ def build(app, store_of):
         got = operation(context, schema.model_validate(arguments))
         return asyncio.run(got) if hasattr(got, "__await__") else got
 
+    def touched(name, arguments, result):
+        made = (result or {}).get("kept" if name == "mopple_keep" else "note") if name in MADE and isinstance(result, dict) else None
+        named = arguments.get("item") if isinstance(arguments.get("item"), dict) else {}
+        for uri in ((made or {}).get("uri"), None if name in MADE else arguments.get("uri"), named.get("uri")):
+            ref = fam_materials.parse_uri(uri)
+            if ref and ref.app == "mopple" and ref.kind in proposals.kinds:
+                yield uri
+
     proposals.tools({name: SimpleNamespace(name=name, description=text, undo=None) for name, text, _s, _o in TOOLS}, call=call,
-                    propose=propose, things=lambda name, arguments, result: [
-                        u for u in (arguments.get("uri"), (arguments.get("item") or {}).get("uri") if isinstance(arguments.get("item"), dict) else None)
-                        if (ref := fam_materials.parse_uri(u)) and ref.app == "mopple" and ref.kind in proposals.kinds])
+                    propose=propose, things=touched, creates=MADE)
     return proposals
 
 

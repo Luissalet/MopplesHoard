@@ -30,3 +30,30 @@ def test_a_write_in_propose_mode_waits_for_the_person(tmp_path, monkeypatch):
     from mopple_hoard.skillbank.routes import bank_of
     sync(bank_of(client.app).store, tmp_path)
     assert "seis" in page()
+
+
+def test_what_an_agent_kept_is_put_away_and_brought_back(tmp_path, monkeypatch):
+    monkeypatch.setenv("MOPPLE_SOURCES_REFRESH", "0")
+    monkeypatch.setenv("MOPPLE_VECTOR_FILLER", "0")
+    client = TestClient(create_app(tmp_path))
+    head = {"Authorization": "Bearer " + (tmp_path / "mcp-token").read_text().strip(), "X-Agent-Session": "s2", "X-Agent-Id": "helper"}
+
+    def post(path, body):
+        answer = client.post(path, json=body, headers=head)
+        assert answer.status_code == 200, answer.text
+        return answer.json()
+
+    def shown(uri):
+        return client.get("/api/store/item_page", params={"uri": uri, "scope_mode": "all"}).status_code == 200
+
+    kept = post("/api/agent/call", {"name": "mopple_keep", "arguments": {"text": "La cena es el jueves.", "title": "Cena"}})
+    kept = (kept.get("result") or kept)["kept"]["uri"]
+    said = post("/api/agent/call", {"name": "mopple_note", "arguments": {"uri": "hoard://cicero/deck/1", "text": "Falta la portada."}})
+    said = (said.get("result") or said)["note"]["uri"]
+    assert shown(kept) and shown(said)
+    back = post("/api/agent/changes/apply", {"op": "op-1", "select": {"session": "s2"}})
+    assert back["ok"], back
+    assert not shown(kept) and not shown(said)
+    ids = [c["id"] for c in client.get("/api/agent/changes", headers=head).json()["changes"] if c.get("what") == "undo"]
+    post("/api/agent/changes/apply", {"op": "op-2", "select": {"ids": ids}})
+    assert shown(kept) and shown(said)
