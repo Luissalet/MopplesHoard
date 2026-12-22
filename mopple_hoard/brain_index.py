@@ -15,6 +15,7 @@ import time
 from hashlib import sha256
 from pathlib import Path
 
+from .brain.db import clean_text
 from .hoard_link.fam_materials import uri_of
 from .store._records import dump
 
@@ -46,6 +47,8 @@ def _digest(title, text, meta, links=()):
 
 
 def _put(store, known, uri, kind, title, text, meta, *, when=None):
+    title, text = clean_text(title), clean_text(text)
+    meta = {**meta, "aliases": [clean_text(a) for a in meta.get("aliases") or []]} if "aliases" in meta else meta
     digest = _digest(title, text, meta)
     if known.pop(uri, None) == digest:
         return False
@@ -119,7 +122,7 @@ def _copy_note(store, owner, row, links, before, people):
     from .brain import entities, notes
 
     note = notes.read_note(owner, row["path"])
-    uri, text = note_uri(row["path"]), str(note["user_zone"] or "").strip()
+    uri, text = note_uri(row["path"]), clean_text(note["user_zone"]).strip()
     origin = str((note["frontmatter"] or {}).get("from") or "")
     meta = {"path": row["path"], "tags": note["tags"], **({"from": origin} if origin.startswith("hoard://") else {})}
     wanted = {(note_uri(path), "wikilink") for path in links}
@@ -154,8 +157,11 @@ def sync(store, data_dir) -> dict:
         people = {entity_uri(e["id"]) for e in found}
         for entity in found:
             aliases = [str(a) for a in entity.get("aliases") or [] if str(a).strip()]
-            written += _put(store, known, entity_uri(entity["id"]), "entity", entity["name"], entity.get("summary") or "",
-                            {"type": entity.get("type") or "other", "aliases": aliases})
+            try:
+                written += _put(store, known, entity_uri(entity["id"]), "entity", entity["name"], entity.get("summary") or "",
+                                {"type": entity.get("type") or "other", "aliases": aliases})
+            except ValueError:                  # one that cannot be copied does not keep the rest out of the library
+                log.warning("entity %s was not copied to the memory", entity["id"], exc_info=True)
         gone = list(known)
         known = _known(store, NOTE)
         rows = _own_notes(owner)
@@ -170,9 +176,12 @@ def sync(store, data_dir) -> dict:
                 continue
             try:
                 new, digest = _copy_note(store, owner, row, links, before, people)
-            except (FileNotFoundError, ValueError):
+            except FileNotFoundError:           # it went away meanwhile, and its copy goes too
                 if before is not None:
                     known[uri] = before
+                continue
+            except ValueError:                  # it is still in the vault: the copy there was stays
+                log.warning("note %s was not copied to the memory", path, exc_info=True)
                 continue
             written += new
             if stamp:

@@ -344,6 +344,14 @@ def graph(owner: str, *, center: Optional[str] = None, depth: int = 1,
 
 # ── writes ───────────────────────────────────────────────────────────────
 
+def changed_since(owner: str, path: str, before: str) -> bool:
+    """Whether the person's part of the note is no longer the one `before` (the whole file, as it was read) has."""
+    now = vault._read(vault.abs_path(str(owner or ""), path))
+    if now is None:
+        return False
+    return render.user_zone_of(fm.split(now)[1]).strip() != render.user_zone_of(fm.split(before)[1]).strip()
+
+
 def write_note(owner: str, path: str, content: str) -> Dict[str, Any]:
     owner = str(owner or "")
     rel_path = vault.validate_path(path)
@@ -558,6 +566,8 @@ def restore(owner: str, trash_id: str) -> Dict[str, Any]:
         ).fetchone()
     if not row:
         raise ValueError(f"unknown trash id {trash_id}")
+    if row["restored_at"] and not row["source"]:      # pressed twice, or from two windows: one note comes back, not two
+        raise ValueError("that note was already brought back")
     source = row["source"] or ""
     effect = row["effect"] or ""
 

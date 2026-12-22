@@ -32,6 +32,62 @@ def test_a_file_is_read_into_passages(tmp_path, monkeypatch):
     assert not (tmp_path.parent / "garantía.txt").exists()
 
 
+def test_a_text_without_paragraphs_is_still_cut_into_passages(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch)
+    lines = "\n".join(f"línea {n} del registro" for n in range(4000))
+    kept = c.post("/api/keep/file", params={"name": "r" * 400 + ".txt"}, content=lines.encode()).json()
+    page = c.get("/api/store/item_page", params={"uri": kept["uri"], "scope_mode": "all"}).json()
+    assert kept["passages"] > 40 and all(len(chunk["text"]) <= 2700 for chunk in page["chunks"])
+    one = c.post("/api/keep/file", params={"name": "uno.txt"}, content=b"x" * 9000).json()
+    assert one["passages"] == 5
+
+
+def test_what_a_pdf_leaves_in_the_clipboard_is_kept_and_does_not_stop_the_library(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch)
+    store = bank_of(c.app).store
+    kept = c.post("/api/keep", json={"text": "Del pdf\x00 copiado", "title": "Pegado"})
+    assert kept.status_code == 200 and c.post("/api/keep", content=b'{"text": "medio \\ud83d emoji"}', headers={"Content-Type": "application/json"}).status_code == 200
+    c.post("/api/brain/entities", json={"name": "Nulo", "type": "person", "summary": "a\x00b"})
+    c.post("/api/brain/note", json={"title": "Después", "content": "sigue entrando"})
+    sync(store, tmp_path)
+    titles = {hit["title"] for hit in c.post("/api/store/recall", json={"query": "sigue copiado"}).json()["hits"]}
+    assert {"Pegado", "Después"} <= titles
+
+
+def test_a_note_that_cannot_be_copied_keeps_the_copy_it_had(tmp_path, monkeypatch):
+    from mopple_hoard import brain_index
+    c = client(tmp_path, monkeypatch)
+    store = bank_of(c.app).store
+    uri = c.post("/api/keep", json={"text": "la llave está en el patio", "title": "Llave"}).json()["uri"]
+    sync(store, tmp_path)
+
+    def broken(*_args):
+        raise ValueError("no")
+    monkeypatch.setattr(brain_index, "_copy_note", broken)
+    monkeypatch.setattr(brain_index, "_READ", {})
+    brain_index.sync(store, tmp_path)
+    assert store.get_item(uri, scope_mode="all")["title"] == "Llave"
+
+
+def test_a_name_too_long_is_said_and_a_note_comes_back_from_the_trash_once(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch)
+    assert c.put("/api/brain/note", json={"path": "n" * 300 + ".md", "content": "x"}).status_code == 400
+    c.put("/api/brain/note", json={"path": "V/uno.md", "content": "x"})
+    trash = c.delete("/api/brain/note", params={"path": "V/uno.md"}).json()["trash_id"]
+    assert [c.post(f"/api/brain/trash/{trash}/restore").status_code for _ in range(2)] == [200, 400]
+    assert [n["path"] for n in c.get("/api/brain/tree").json()["notes"] if n["path"].startswith("V/")] == ["V/uno.md"]
+
+
+def test_two_windows_do_not_write_over_each_other(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch)
+    put = lambda text, **more: c.put("/api/brain/note", json={"path": "V/uno.md", "content": text, **more})
+    read = put("# uno\n").json()["note"]["content"]
+    assert put("# uno\n\nde la otra ventana\n", before=read).status_code == 200
+    assert put("# uno\n\nde esta\n", before=read).status_code == 409
+    assert "de la otra" in c.get("/api/brain/note", params={"path": "V/uno.md"}).json()["content"]
+    assert put("# uno\n\nde esta\n").status_code == 200
+
+
 def test_nothing_to_keep_says_why(tmp_path, monkeypatch):
     answer = client(tmp_path, monkeypatch).post("/api/keep", json={"text": "  "})
     assert answer.status_code == 422 and isinstance(answer.json()["detail"], str)

@@ -1,7 +1,8 @@
 import { ChevronRight, Eye, FilePenLine, Save, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Dialog, EmptyState, IconButton, Skeleton } from '../../components';
-import { composeNoteContent, writeNote, type NoteSummary, type ReadNote } from '../../adapters/brain';
+import { ApiError } from '../../adapters/api';
+import { composeNoteContent, loadNote, writeNote, type NoteSummary, type ReadNote } from '../../adapters/brain';
 import { activeWikiAutocomplete, applyWikiAutocomplete, fuzzySearch, type TitleIndex } from '../../lib/wikilinks';
 import { NoteMarkdown } from './NoteMarkdown';
 import { Properties } from './Properties';
@@ -68,12 +69,21 @@ export function NoteView({
   const [autocomplete, setAutocomplete] = useState<{ start: number; end: number; query: string } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  const base = useRef('');
   useEffect(() => {
-    setDraft(note?.userZone ?? '');
+    base.current = note?.userZone ?? '';
+    setDraft(base.current);
     setFrontmatterPatch({});
     setSaveError(null);
     setAutocomplete(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note?.path]);
+  // The same note with another text (a proposal kept, a reload): what nobody has touched here follows it.
+  useEffect(() => {
+    const before = base.current;
+    base.current = note?.userZone ?? '';
+    setDraft((now) => (now === before ? base.current : now));
+  }, [note?.userZone]);
 
   const frontmatter = useMemo(() => ({ ...(note?.frontmatter ?? {}), ...frontmatterPatch }), [note?.frontmatter, frontmatterPatch]);
   const dirty = Boolean(note) && mode === 'edit' && (draft !== note!.userZone || Object.keys(frontmatterPatch).length > 0);
@@ -82,14 +92,29 @@ export function NoteView({
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
 
-  async function save() {
-    if (!note || !dirty || saving) return;
+  const elsewhere = saveError instanceof ApiError && saveError.status === 409;
+
+  async function openTheOther() {
+    if (!note) return;
+    try {
+      const now = await loadNote(note.path);
+      setDraft(now.userZone);
+      setFrontmatterPatch({});
+      setSaveError(null);
+      onSaved(now);
+    } catch (e) {
+      setSaveError(e);
+    }
+  }
+
+  async function save(over = false) {
+    if (!note || !dirty || saving || (elsewhere && !over)) return;
     setSaving(true);
     setSaveError(null);
     try {
       // only the keys the person changed are rewritten in the file's YAML
       const content = composeNoteContent(note, draft, frontmatterPatch);
-      const outcome = await writeNote(note.path, content);
+      const outcome = await writeNote(note.path, content, over ? undefined : note.content);
       setFrontmatterPatch({});
       onSaved(outcome.note);
     } catch (e) {
@@ -197,7 +222,14 @@ export function NoteView({
           <IconButton icon={Trash2} label={t('Delete this note')} size="sm" onClick={() => setConfirmDelete(true)} testId="brain-delete" />
         </div>
         {!note.editable && <p className="fs-notice" data-tone="warning">{t('This note is read-mostly: only its free annotation is editable, if any.')}</p>}
-        {saveError != null && <p className="fs-notice" data-tone="danger">{String((saveError as Error)?.message ?? saveError)}</p>}
+        {elsewhere && (
+          <p className="fs-notice" data-tone="warning" role="alert" data-testid="brain-elsewhere">
+            {t('This note was changed in another window or by an agent.')}{' '}
+            <Button size="sm" label={t('Keep mine')} onClick={() => void save(true)} testId="brain-keep-mine" />{' '}
+            <Button size="sm" label={t('Open the other')} onClick={() => void openTheOther()} testId="brain-open-other" />
+          </p>
+        )}
+        {saveError != null && !elsewhere && <p className="fs-notice" data-tone="danger">{String((saveError as Error)?.message ?? saveError)}</p>}
       </header>
 
       <Properties note={{ ...note, frontmatter }} onChange={(patch) => setFrontmatterPatch((cur) => ({ ...cur, ...patch }))} />

@@ -12,11 +12,22 @@ from hashlib import sha256
 from pathlib import Path
 from urllib.parse import unquote
 
+from .brain.db import clean_text
 from .brain_index import entity_uri, note_uri
 from .hoard_link.fam_materials import uri_of
 from .store._records import reference
 
 MAX_PASSAGE = 1800
+
+
+def _cut(text, size) -> list[str]:
+    """Pieces of ``size`` at most, cut at a line end or a space where there is one."""
+    out = []
+    while len(text) > size:
+        at = max(text.rfind("\n", size // 2, size), 0) or max(text.rfind(" ", size // 2, size), 0) or size
+        out.append(text[:at])
+        text = text[at:].lstrip("\n ")
+    return [*out, text]
 
 
 def _title(value, text="") -> str:
@@ -29,7 +40,7 @@ def _passages(parts) -> list[dict]:
     """Passages of a comfortable size with a locator of their own each."""
     out, seen = [], {}
     for part in parts:
-        text, place = str(part["text"]).strip(), str(part.get("locator") or "texto")
+        text, place = clean_text(part["text"]).strip(), clean_text(part.get("locator")) or "texto"
         pieces = [text]
         if len(text) > MAX_PASSAGE * 1.5:
             pieces, buffer = [], ""
@@ -37,6 +48,9 @@ def _passages(parts) -> list[dict]:
                 if buffer and len(buffer) + len(block) > MAX_PASSAGE:
                     pieces.append(buffer.strip())
                     buffer = ""
+                if len(block) > MAX_PASSAGE * 1.5:          # a log, a table, verse: nowhere to cut but its lines
+                    *whole, block = _cut(block, MAX_PASSAGE)
+                    pieces += whole
                 buffer += (" " if buffer else "") + block
             if buffer.strip():
                 pieces.append(buffer.strip())
@@ -52,6 +66,7 @@ def keep_note(data_dir, *, title="", text="", origin="", quote=None, folder="Not
     """A vault note. ``quote`` is ``{uri, title, text, locator?}``; ``origin`` the address it comes from."""
     from .brain import host, notes
 
+    title, text = clean_text(title), clean_text(text)
     if quote:
         origin = str(quote.get("uri") or origin or "")
         place = f", {quote['locator']}" if quote.get("locator") else ""

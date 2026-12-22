@@ -52,6 +52,7 @@ The rules the sync lives by:
 
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import re
@@ -226,10 +227,15 @@ def _stat(path: str) -> Optional[Tuple[int, int]]:
 
 
 def _atomic_write(path: str, text: str) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = f"{path}.tmp{uuid.uuid4().hex[:8]}"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(db.clean_text(text))
+    except OSError as exc:
+        if exc.errno == errno.ENAMETOOLONG or getattr(exc, "winerror", None) in (123, 206):
+            raise VaultPathError("that name is too long for a file") from exc
+        raise
     os.replace(tmp, path)
 
 

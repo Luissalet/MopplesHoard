@@ -13,11 +13,17 @@ async function send(body: BodyInit, query = '', type = 'application/json'): Prom
   return data as Kept;
 }
 
+/** What was being written when the dialog was closed without keeping it; it is there the next time. */
+const UNFINISHED = 'mopple-keep-unfinished';
+function unfinished(): { text?: string; title?: string } {
+  try { return JSON.parse(window.sessionStorage.getItem(UNFINISHED) ?? '{}'); } catch { return {}; }
+}
+
 /** Keep something in the memory: a text, a web address, or a file that is dropped or chosen. */
 export function KeepDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
-  const [text, setText] = useState('');
-  const [title, setTitle] = useState('');
+  const [text, setText] = useState(() => unfinished().text ?? '');
+  const [title, setTitle] = useState(() => unfinished().title ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [over, setOver] = useState(false);
@@ -31,11 +37,19 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
     return () => before?.focus?.();
   }, []);
 
+  useEffect(() => {
+    try {
+      if (text || title) window.sessionStorage.setItem(UNFINISHED, JSON.stringify({ text, title }));
+      else window.sessionStorage.removeItem(UNFINISHED);
+    } catch { /* private mode */ }
+  }, [text, title]);
+
   async function keep(work: () => Promise<Kept>) {
     setBusy(true);
     setError('');
     try {
       const kept = await work();
+      try { window.sessionStorage.removeItem(UNFINISHED); } catch { /* private mode */ }
       onClose();
       navigate(itemHref(kept.uri));
     } catch (reason) {

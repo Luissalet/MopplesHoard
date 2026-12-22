@@ -318,8 +318,9 @@ export interface WriteOutcome {
   applied: Record<string, unknown>;
 }
 
-export async function writeNote(path: string, content: string): Promise<WriteOutcome> {
-  const raw = obj(await send(`${BASE}/note`, 'PUT', { path, content }));
+/** `before` is the file as it was read: when somebody else has written the note since, the answer is a 409. */
+export async function writeNote(path: string, content: string, before?: string): Promise<WriteOutcome> {
+  const raw = obj(await send(`${BASE}/note`, 'PUT', { path, content, ...(before === undefined ? {} : { before }) }));
   return { note: readNoteFrom(raw.note ?? raw), applied: obj(raw.applied) };
 }
 

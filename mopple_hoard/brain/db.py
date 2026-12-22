@@ -167,6 +167,16 @@ def sha(text: Any) -> str:
     return hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()
 
 
+def clean_text(text: Any) -> str:
+    """What a file and the memory can hold: no NUL (text copied from a PDF brings them) and no half of an emoji."""
+    text = str(text or "").replace("\x00", "")
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        text = text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    return text
+
+
 def fold(text: Any) -> str:
     """Case- and accent-insensitive key: 'Cáceres ' -> 'caceres'."""
     raw = unicodedata.normalize("NFKD", str(text or ""))

@@ -405,6 +405,9 @@ def setup_brain_routes() -> APIRouter:
         if not path or content is None:
             raise HTTPException(status_code=400, detail="path and content are required")
         try:
+            if payload.get("before") is not None and await asyncio.to_thread(
+                    notes.changed_since, _owner(request), path, str(payload["before"])):
+                raise HTTPException(status_code=409, detail="This note was changed in another window or by an agent.")
             return await asyncio.to_thread(notes.write_note, _owner(request), path, str(content))
         except vault.VaultPathError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
