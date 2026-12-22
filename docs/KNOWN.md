@@ -10,7 +10,7 @@ the vault, uses no model and takes a few milliseconds.
 | `uri` | `hoard://` address of the thing |
 | `title`, `text` | What is on screen, also unsaved. Without `text` the memory's own copy is read |
 | `scope` | `{sphere, project?, world?}`; by default the sphere of the thing, or every one when the memory does not hold it |
-| `parts` | Some of `names`, `facts`, `differs`, `links`, `mentions`, `ahead`, `notes`; all by default |
+| `parts` | Some of `names`, `facts`, `differs`, `links`, `mentions`, `ahead`, `notes`, `prefers`; all by default |
 | `exclude_app` | Leave out passages of this app (the one asking) |
 | `format` (tool) | `markdown`: a dossier with its sources. Also `GET /api/known/markdown?uri=` |
 
@@ -29,6 +29,8 @@ The answer:
 - `mentions`: passages of other items about the same names or words.
 - `ahead`: items dated from now on that name it.
 - `notes`: notes filed about it.
+- `prefers` (only in the tool, for an agent about to change the thing): what the person usually keeps and discards there. The Hub
+  learns it from their decisions about proposed changes; without a Hub it is left out.
 
 `POST /api/known/note {uri, text}` (`mopple_note`) files a note in the scope of that thing. `POST /api/known/settle {label, value,
 uris, source}` (`mopple_settle`) records which value of a figure holds as a ratified fact `figure:<label>` of those things; from then

@@ -561,6 +561,7 @@ def markdown(found, lang="es") -> str:
     section("Quién y qué" if es else "Who and what", [
         f"- **{n['name']}**. {n['line']}" + (" " + "; ".join(fact(f) for f in n["facts"]) + "." if n["facts"] else "") for n in found.get("names") or []])
     section("Por delante" if es else "Ahead", [f"- {day(a['date'], lang)}: {a['title']}. {a['line']}" for a in found.get("ahead") or []])
+    section("Lo que se conserva y se descarta aquí" if es else "What is kept and discarded here", [f"- {line}" for line in found.get("prefers") or []])
     section("Notas" if es else "Notes", [f"- {n['text']}" for n in found.get("notes") or []])
     section("De dónde sale y qué salió" if es else "Where it comes from and what came of it", [f"- {r['label']}: {place(r)}" for r in found.get("links") or []])
     section("También aparece en" if es else "Also in", [f"- {place(m)}\n  > {m.get('quote') or ''}" for m in found.get("mentions") or []])

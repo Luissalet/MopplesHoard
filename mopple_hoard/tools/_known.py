@@ -34,6 +34,13 @@ class EntitySave(Arguments):
     mentions: list[str] = Field([], description="Notes that name it: note:<path>")
 
 
+def _usual(uri: str, lang: str) -> list[str]:
+    """What the person keeps and discards when somebody changes this thing: the Hub learns it from their decisions."""
+    from ..hoard_link import fam_taste
+    said = fam_taste.brief(uri, lang=lang, timeout=1.0) if uri else None
+    return [line[2:] for line in said["text"].splitlines() if line.startswith("- ")] if said else []
+
+
 def known(context, args):
     from ..known import markdown
     from ._caller import caller
@@ -41,6 +48,10 @@ def known(context, args):
     if args.exclude_app is None and caller.get() not in ("", "faustus", "hoardhub", "mopple"):
         args.exclude_app = caller.get()
     found = ask(context.store, context.data_dir, args)
+    if not args.parts or "prefers" in args.parts:
+        usual = _usual(args.uri, args.lang)
+        if usual:
+            found["prefers"] = usual
     if args.format == "markdown":
         return {"ok": True, "title": found["title"], "markdown": markdown(found, args.lang), "took_ms": found["took_ms"]}
     return found
@@ -69,7 +80,7 @@ def entity_save(context, args):
 
 
 TOOLS = (
-    ("mopple_known", "What is already known about a thing or a text: names, facts, clashes, links, notes / Qué se sabe ya de algo", Known, known),
+    ("mopple_known", "What is already known about a thing or a text: names, facts, clashes, links, notes, how the person wants it / Qué se sabe ya de algo", Known, known),
     ("mopple_note", "File a note about a thing of any app; it shows wherever that thing is open / Apuntar algo sobre una cosa", NoteWrite, note),
     ("mopple_settle", "Say which of two clashing figures holds / Decir qué dato vale cuando dos no cuadran", SettleWrite, settle),
     ("mopple_keep", "Keep a text, passage, file, page or contact in the memory / Guardar algo en la memoria", Keep, keep),

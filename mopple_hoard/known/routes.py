@@ -13,7 +13,7 @@ from ..hoard_link import fam_known
 from ..store.routes import Scope, get_store
 
 router = APIRouter(prefix="/api/known", tags=["known"])
-Part = Literal["names", "facts", "differs", "links", "mentions", "ahead", "notes"]
+Part = Literal["names", "facts", "differs", "links", "mentions", "ahead", "notes", "prefers"]
 
 
 class KnownRead(BaseModel):

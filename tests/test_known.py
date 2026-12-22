@@ -180,3 +180,23 @@ def test_the_copy_of_the_vault_follows_a_write(tmp_path, monkeypatch):
                 break
             time.sleep(0.1)
         assert hits[0]["title"] == "Receta de pan"
+
+
+def test_an_agent_also_reads_what_the_person_keeps_there(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from mopple_hoard import known as module
+    from mopple_hoard.hoard_link import fam_taste
+    from mopple_hoard.tools import _known
+
+    asked = []
+    monkeypatch.setattr(fam_taste, "brief", lambda uri, **kw: asked.append(uri) or {"text": "Cabecera\n- No añadas adverbios en -mente (descartó 18 de 20)", "preferences": ["P"]})
+    monkeypatch.setattr(_known, "ask", lambda *a: {"ok": True, "title": "La casa", "took_ms": 1})
+    context = SimpleNamespace(store=None, data_dir=tmp_path)
+    found = _known.known(context, _known.Known(uri="hoard://writer/chapter/7"))
+    assert found["prefers"] == ["No añadas adverbios en -mente (descartó 18 de 20)"] and asked == ["hoard://writer/chapter/7"]
+    text = _known.known(context, _known.Known(uri="hoard://writer/chapter/7", format="markdown"))["markdown"]
+    assert "## Lo que se conserva y se descarta aquí\n\n- No añadas adverbios" in text
+    assert "prefers" not in _known.known(context, _known.Known(uri="hoard://writer/chapter/7", parts=["facts"]))
+    monkeypatch.setattr(fam_taste, "brief", lambda uri, **kw: None)
+    assert "prefers" not in _known.known(context, _known.Known(uri="hoard://writer/chapter/7")) and "prefers" not in module.PARTS
