@@ -105,12 +105,14 @@ def build(path):
     return store
 
 
-def _steady(value):
-    """The same answer on every machine: the last digits of a score depend on the processor and the SQLite build."""
+def _steady(value, places=6):
+    """The same answer on every machine: the last digits of a score depend on the processor and the SQLite build. A
+    similarity is worked out in single precision, whose seventh digit already changes: with thousands of them some
+    always fall on the other side of a rounding to six."""
     if isinstance(value, float):
-        return round(value, 6)
+        return round(value, places)
     if isinstance(value, dict):
-        return {k: _steady(v) for k, v in value.items()}
+        return {k: _steady(v, 2 if k == "similarity" else 6) for k, v in value.items()}
     return [_steady(v) for v in value] if isinstance(value, (list, tuple)) else value
 
 
