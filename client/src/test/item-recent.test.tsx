@@ -56,6 +56,21 @@ describe('item page', () => {
     expect(metaText(['a', 1])).toBe('["a",1]');
   });
 
+  it('says whose something is, and of somebody of a world what the apps have made', async () => {
+    mockFetch({ '/api/store/item_page': PAGE });
+    view = await mount(itemRoutes(), '/item?uri=hoard%3A%2F%2Fkafka%2Fdocument%2F7');
+    await settle();
+    expect(q('[data-testid=item-made-from]').getAttribute('uri')).toBe('hoard://kafka/document/7');
+    expect(document.querySelectorAll('script[src="/api/family/world.js"]').length).toBe(1);
+    view.unmount();
+    const uri = 'hoard://writer/character/9';
+    mockFetch({ '/api/store/item_page': { ...PAGE, item: { ...PAGE.item, uri, kind: 'character', title: 'Nerea' } } });
+    view = await mount(itemRoutes(), `/item?uri=${encodeURIComponent(uri)}`);
+    await settle();
+    expect(q('[data-testid=item-world]').getAttribute('uri')).toBe(uri);
+    expect(document.querySelector('[data-testid=item-made-from]')).toBeNull();
+  });
+
   it('shows the item, jumps to its fragment and offers its app and its URI', async () => {
     const calls = mockFetch({
       '/api/store/item_page': PAGE,

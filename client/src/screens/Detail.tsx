@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { itemHref, loadItemPage, type ItemPage, type Scope } from '../adapters/mopple';
 import { Known } from '../components/Known';
 import { Proposals } from '../components/Proposals';
+import { World } from '../components/World';
 import { FamilyText } from '../components/FamilyLinks';
 import { t } from '../i18n';
 import { readableLocator } from '../lib/locator';
@@ -72,6 +73,7 @@ export function Detail({ uri, locator, scope }: { uri: string; locator?: string;
       {size > LONG && <button type="button" className="h-btn h-btn-0 h-btn-s mp-d__more" onClick={() => setWhole(!whole)}>{t(whole ? 'Show less' : 'Read it all')}</button>}
       <Proposals uri={card.uri} root="#mp-detail-text" onApplied={() => setAgain((n) => n + 1)} />
       <Known uri={card.uri} title={card.title} textFrom="#mp-detail-text" />
+      <World uri={card.uri} />
       <AddToReadingList key={`${card.uri}|${locator ?? ''}`} entry={{ uri: card.uri, title: card.title, scope: card.scope, locator, revision }} />
     </article>
   );

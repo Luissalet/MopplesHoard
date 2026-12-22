@@ -19,6 +19,7 @@ import { readableLocator } from '../lib/locator';
 import { FamilyLink, FamilyText, useFamilyLinks } from '../components/FamilyLinks';
 import { Known } from '../components/Known';
 import { Proposals } from '../components/Proposals';
+import { World } from '../components/World';
 import { appName, kindName } from '../lib/names';
 import { absoluteTime, relativeTime } from '../lib/time';
 import { AddToReadingList } from './AddToReadingList';
@@ -418,6 +419,7 @@ export function ItemScreen() {
       </div>
       <aside className="h-panel mp-item__side">
         <Known uri={card.uri} title={card.title} textFrom="#mp-item-text" parts="differs,facts,names,ahead,notes" />
+        <World uri={card.uri} />
         <section className="mp-item__data">
           <h2>{t('Data')}</h2>
           <dl className="mp-kv" data-testid="item-dates">

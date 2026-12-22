@@ -1415,6 +1415,7 @@ export async function begin(p, { things = null, into = p.into, args = null } = {
   const list = things || (p.with ? [asThing(p.with)] : p.loose ? [asThing(p.loose)] : []); const asks = p.asks || [];
   if (p.act === 'convert') { const route = { id: p.id.replace(/^route:/, ''), to: p.gives, to_label: p.gives_label, does: p.does, asks }; take(route, list, into?.uri); return; }
   if (p.act === 'ask') { askFaustus(list, p.text || both(p.does)); return; }
+  if (p.act === 'shortcut') { shortcut(p.id.replace(/^shortcuts:/, ''), list, p.does); return; }
   if (p.act === 'open') {
     if (!info.hub && String(p.path || '').startsWith('#')) { location.hash = p.path; return; }
     const at = await ask('/api/can/start', { method: 'POST', body: { id: 'open', app: p.app, path: p.path || '', ...(p.path ? {} : { uri: list[0]?.uri || p.uri }) } }); if (at.mode === 'url' && at.url) window.open(at.url, '_blank', 'noopener'); return;
@@ -1499,7 +1500,7 @@ export function palette({ things = null, query = '', form = null, into = null, o
       movable.length > 0 && !isOff('tray') && !on[0].tray && { id: 'tray', title: t('toTray'), icon: 'tray', keywords: 'bandeja guardar llevar mover tray keep carry move', run: () => tray.add(on) },
       one && one.uri && { id: 'copy', title: t('copy'), icon: 'copy', keywords: 'copiar enlace direccion copy link address', run: () => copy(one.uri) },
       ...(one ? formats.map((f) => ({ id: 'save:' + f, title: t('save', nameOf(f)), icon: 'save', keywords: `guardar descargar exportar bajar save download export ${f} ${ALSO[bare(f)] || ''}`, weight: -4, quiet: true, run: () => saveAs(one, f) })) : []));
-    const listed = new Set(found.map((r) => r.uri)); for (const list of fromProviders.values()) out.push(...list.filter((r) => !(r.thing?.uri && listed.has(r.thing.uri))));
+    const listed = new Set(found.map((r) => r.uri)); for (const list of fromProviders.values()) out.push(...list.filter((r) => !(r.thing?.uri && listed.has(r.thing.uri)) && !out.some((o) => o.plan?.act === 'shortcut' && r.id === 'shortcut:' + o.plan.id.replace(/^shortcuts:/, ''))));
     for (const a of apps) if (a.id !== info.app) out.push({ id: 'app-' + a.id, group: t('goto'), title: shortName(a.name), icon: mark(a.id), detail: both(a.tagline || a.short || ''), keywords: `${a.id} ${allWords(a.description || '')} app`, weight: -2, quiet: on.length > 0, run: () => openApp(a.id) });
     out.push(...found);
     if (text && !text.startsWith('>')) out.push({ id: 'ask-text', title: t('askQ', text), icon: 'faustus', always: true, weight: /^¿|\?$/.test(text) ? 60 : -90, run: () => askFaustus(on, text) }, on.some((x) => x.uri || g.prepare) && { id: 'night-text', title: t('tonightQ', text), icon: 'moon', always: true, weight: -91, run: () => tonight(on, text) });
@@ -1558,7 +1559,7 @@ export function palette({ things = null, query = '', form = null, into = null, o
       const find = () => ask('/api/find', { method: 'POST', body: { q: text, limit: 8 }, signal: mine.signal }).catch((error) => { if (error.status === 404) return ask(`/api/things?limit=8&q=${q(text)}`, { signal: mine.signal }); throw error; });
       const put = (d) => {
         lastFound = { q: text, uris: (d.things || []).map((x) => x.uri), at: Date.now() };
-        const list = (d.things || []).map((x) => foundRow(asThing(x), x.summary, x.updated, { weight: Math.round((x.score || 0) * 20), ...(x.found?.text ? { piece: x.found } : {}) })); found = [...list, ...found.filter((r) => r.deep && !list.some((x) => x.uri === r.uri))];
+        const list = (d.things || []).map((x, i) => foundRow(asThing(x), x.summary, x.updated, { weight: d.named && !i ? 66 : Math.round((x.score || 0) * 20), ...(x.found?.text ? { piece: x.found } : {}) })); found = [...list, ...found.filter((r) => r.deep && !list.some((x) => x.uri === r.uri))];
         if (d.meaning === 'loading' && !put.again) { put.again = true; load(new Promise((resolve) => { setTimeout(resolve, 1000); }).then(() => (mine.signal.aborted ? d : find())), put); }
         // Little found: what no list has reached yet is asked to each app's own search.
         if (list.length < 3 && !put.deep && !isOff('search')) { put.deep = true; load(ask('/api/search', { method: 'POST', body: { q: text, limit: 6 }, signal: mine.signal }), (deep) => {
@@ -1889,7 +1890,13 @@ async function shortcutsFor(things, signal) {
   const one = things[0]; const key = one ? one.uri : ''; const had = kept.get(key); if (had && Date.now() - had.at < 20000) return had.list;
   const list = (await ask(`/api/shortcuts/buttons?place=palette${one ? `&uri=${q(one.uri)}&type=${q(one.type || '')}` : ''}`, { signal })).buttons || []; kept.set(key, { at: Date.now(), list }); return list;
 }
-provide('shortcuts', async (text, things, signal) => (await shortcutsFor(things, signal)).map((b) => ({ id: 'shortcut:' + b.id, group: { es: 'Atajos', en: 'Shortcuts' }, title: b.name, detail: b.does, icon: b.icon === 'play' ? 'go' : b.icon, weight: 7, keywords: 'atajo shortcut automatismo', run: () => shortcut(b.id, things, b.name) })));
+const WHEN = /^(cuando|cada|si|todos los|todas las|(de|los) (lunes|martes|miércoles|jueves|viernes|sábados?|domingos?)|when(ever)?|every|each|if|on (mon|tues|wednes|thurs|fri|satur|sun)days?)\s/i;
+/** «cuando guarde una receta, pásala al recetario»: it is put together, kept switched off and opened. */
+async function build(text) {
+  const note = toast({ es: 'Montando el atajo', en: 'Building the shortcut' }[lang()], { progress: 0.3, ms: 0 });
+  try { const made = await ask('/api/shortcuts/write', { method: 'POST', body: { text, lang: lang(), save: true } }); note.close(); if (made.url) { if (new URL(made.url).origin === location.origin) location.href = made.url; else window.open(made.url, '_blank', 'noopener'); } } catch (error) { note.close(); complain(error); }
+}
+provide('shortcuts', async (text, things, signal) => [...(text.length > 14 && WHEN.test(text) ? [{ id: 'build', title: { es: 'Montar un atajo con eso', en: 'Build a shortcut from that' }, detail: '', icon: 'plus', always: true, weight: 90, run: () => build(text) }] : []), ...(await shortcutsFor(things, signal)).map((b) => ({ id: 'shortcut:' + b.id, group: { es: 'Atajos', en: 'Shortcuts' }, title: b.name, detail: b.does, icon: b.icon === 'play' ? 'go' : b.icon, weight: 7, keywords: 'atajo shortcut automatismo', run: () => shortcut(b.id, things, b.name) }))]);
 /** shortcut('sc-1a2b', things) runs one now and follows it to its end. */
 export async function shortcut(id, things = [], name = '') {
   const list = (Array.isArray(things) ? things : [things]).map(asThing).filter((x) => x && x.uri); const title = both(name) || t('working'); const note = toast(title, { progress: 0.05, ms: 0 });
