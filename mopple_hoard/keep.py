@@ -10,6 +10,7 @@ import re
 import shutil
 from hashlib import sha256
 from pathlib import Path
+from urllib.parse import unquote
 
 from .brain_index import entity_uri, note_uri
 from .hoard_link.fam_materials import uri_of
@@ -156,10 +157,12 @@ def keep_entity(data_dir, *, name, type="other", aliases=(), summary="", relatio
 
 def keep(store, data_dir, **fields) -> dict:
     """Keep one of ``text``, ``quote``, ``path``, ``url`` or ``contact``; what comes back can be opened at once."""
-    from .brain_index import sync
+    from .brain_index import NOTE, sync, sync_note
 
     kept = _keep(store, data_dir, **fields)
-    if kept["kind"] in ("note", "entity"):
+    if kept["kind"] == "note" and kept["uri"].startswith(NOTE):
+        sync_note(store, data_dir, unquote(kept["uri"][len(NOTE):]))
+    elif kept["kind"] in ("note", "entity"):
         sync(store, data_dir)
     return kept
 

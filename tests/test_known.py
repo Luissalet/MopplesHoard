@@ -201,6 +201,59 @@ def test_a_pass_cut_half_way_does_not_lose_the_links_between_notes(tmp_path, mon
     assert linked() == ["La isla.md", "Marta.md"]
 
 
+def test_a_pass_reads_only_what_changed_and_still_follows_the_links(tmp_path, monkeypatch):
+    import os
+
+    from mopple_hoard.brain import notes
+    from mopple_hoard.store import Store
+    monkeypatch.setenv("MOPPLE_SOURCES_REFRESH", "0")
+    app = create_app(tmp_path)
+    with TestClient(app) as client:
+        app.state.brain_index.stop()                # the app's own passes would be counted too
+        app.state.brain_index._thread.join(10)
+        for title, text in (("El faro", "Véase [[La isla]]."), ("Marta", "Fontanera."), ("Puerto", "Con [[Marta]].")):
+            client.post("/api/brain/note", json={"title": title, "content": text})
+        store = Store(tmp_path / "again.db")
+        read, real = [], notes.read_note
+        monkeypatch.setattr(notes, "read_note", lambda owner, path: read.append(path) or real(owner, path))
+
+        def passes():
+            read.clear()
+            return sync(store, tmp_path)
+
+        a_while_ago = time.time() - 60
+
+        def age():
+            for path in tmp_path.rglob("*.md"):
+                os.utime(path, (a_while_ago, a_while_ago))
+
+        age()
+        assert passes()["written"] >= 3 and len(read) == 3
+        assert passes()["written"] == 0 and read == []
+        client.post("/api/brain/note", json={"title": "La isla", "content": "Al norte."})
+        age()
+        passes()
+        assert sorted(p.rsplit("/", 1)[-1] for p in read) == ["El faro.md", "La isla.md"], "the new one, and the one that pointed at it"
+        assert passes()["written"] == 0 and read == []
+        with store._transaction(write=True) as conn:
+            conn.execute("DELETE FROM items WHERE title = 'Marta'")
+        assert passes()["written"] == 1 and [p.rsplit("/", 1)[-1] for p in read] == ["Marta.md"], "a copy that is missing is made again"
+        next(tmp_path.rglob("Marta.md")).unlink()
+        assert passes()["removed"] == 1
+
+
+def test_a_note_just_kept_is_copied_alone(tmp_path, monkeypatch):
+    from mopple_hoard import brain_index, keep
+    from mopple_hoard.store import Store
+    monkeypatch.setenv("MOPPLE_SOURCES_REFRESH", "0")
+    with TestClient(create_app(tmp_path)) as client:
+        client.post("/api/brain/note", json={"title": "Marta", "content": "Fontanera."})
+    store = Store(tmp_path / "again.db")
+    monkeypatch.setattr(brain_index, "sync", lambda *a, **k: pytest.fail("keeping a note does not wait for the whole vault"))
+    kept = keep.keep(store, tmp_path, text="El grifo del faro gotea.", title="Grifo")
+    assert store.get_item(kept["uri"], scope_mode="all")["title"] == "Grifo"
+
+
 def test_the_copy_of_the_vault_follows_a_write(tmp_path, monkeypatch):
     monkeypatch.setenv("MOPPLE_SOURCES_REFRESH", "0")
     app = create_app(tmp_path)
