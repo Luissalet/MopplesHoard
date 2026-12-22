@@ -61,6 +61,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
+from ..hoard_link.atomic import replace_with_retry
 from . import db, frontmatter as fm, render
 
 logger = logging.getLogger(__name__)
@@ -203,12 +204,21 @@ def _decode(raw: bytes) -> Tuple[str, bool]:
         return raw.decode("utf-8", errors="replace"), False
 
 
+def _too_long(exc: OSError) -> bool:
+    """A name no file can have. Windows says it as an invalid argument, or as a file that is not there in a folder that is."""
+    return exc.errno == errno.ENAMETOOLONG or getattr(exc, "winerror", None) in (123, 206) or (os.name == "nt" and exc.errno in (errno.EINVAL, errno.ENOENT))
+
+
 def _read_checked(path: str) -> Tuple[Optional[str], bool]:
     try:
         with open(path, "rb") as fh:
             raw = fh.read()
     except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
         return None, True
+    except OSError as exc:
+        if _too_long(exc):
+            return None, True
+        raise
     return _decode(raw)
 
 
@@ -233,10 +243,10 @@ def _atomic_write(path: str, text: str) -> None:
         with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(db.clean_text(text))
     except OSError as exc:
-        if exc.errno == errno.ENAMETOOLONG or getattr(exc, "winerror", None) in (123, 206):
+        if _too_long(exc):
             raise VaultPathError("that name is too long for a file") from exc
         raise
-    os.replace(tmp, path)
+    replace_with_retry(tmp, path)
 
 
 def _title_from_path(rel_path: str) -> str:

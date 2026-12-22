@@ -72,6 +72,7 @@ def test_a_note_that_cannot_be_copied_keeps_the_copy_it_had(tmp_path, monkeypatc
 def test_a_name_too_long_is_said_and_a_note_comes_back_from_the_trash_once(tmp_path, monkeypatch):
     c = client(tmp_path, monkeypatch)
     assert c.put("/api/brain/note", json={"path": "n" * 300 + ".md", "content": "x"}).status_code == 400
+    assert c.get("/api/brain/note", params={"path": "n" * 300 + ".md"}).status_code == 404
     c.put("/api/brain/note", json={"path": "V/uno.md", "content": "x"})
     trash = c.delete("/api/brain/note", params={"path": "V/uno.md"}).json()["trash_id"]
     assert [c.post(f"/api/brain/trash/{trash}/restore").status_code for _ in range(2)] == [200, 400]
