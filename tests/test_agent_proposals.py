@@ -51,6 +51,20 @@ def test_what_an_agent_kept_is_put_away_and_brought_back(tmp_path, monkeypatch):
     said = post("/api/agent/call", {"name": "mopple_note", "arguments": {"uri": "hoard://cicero/deck/1", "text": "Falta la portada."}})
     said = (said.get("result") or said)["note"]["uri"]
     assert shown(kept) and shown(said)
+    page = tmp_path / "acta.md"
+    page.write_text("# Acta\n\nLa reunión se cerró sin acuerdo sobre la fecha de entrega.\n", encoding="utf-8")
+
+    def library(session):
+        answer = client.post("/api/agent/call", json={"name": "mopple_keep", "arguments": {"path": str(page), "title": "Acta"}}, headers={**head, "X-Agent-Session": session}).json()
+        return (answer.get("result") or answer)["kept"]["uri"]
+
+    paper = library("s3")
+    assert library("s4") == paper                                    # already there: taking the second one back leaves it
+    post("/api/agent/changes/apply", {"op": "op-4", "select": {"session": "s4"}})
+    assert shown(paper)
+    post("/api/agent/changes/apply", {"op": "op-3", "select": {"session": "s3"}})
+    assert not shown(paper)
+    assert library("s5") == paper and shown(paper)                   # kept again, it is shown again
     back = post("/api/agent/changes/apply", {"op": "op-1", "select": {"session": "s2"}})
     assert back["ok"], back
     assert not shown(kept) and not shown(said)

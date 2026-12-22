@@ -11,7 +11,13 @@ from .hoard_link.fam_proposals import MISSING
 from .store._reading_lists import PREFIX as LISTS
 from .store._reading_lists import reading_lists
 
-MADE = {"mopple_keep": "note", "mopple_note": "note"}      # the tools that make a note: taking one back puts the note away
+def _kept(result, _arguments):
+    """What ``mopple_keep`` made: a document that was already in the library is not its doing."""
+    kept = result.get("kept") or {}
+    return ("document" if kept.get("created") else "") if kept.get("kind") == "document" else "note"
+
+
+MADE = {"mopple_keep": _kept, "mopple_note": "note"}       # the tools that make a note or a document: taking one back puts it away
 LABELS = {"text": "Texto", "title": "Título", "name": "Nombre", "type": "Clase", "summary": "Resumen", "aliases": "Otros nombres"}
 
 
@@ -47,16 +53,31 @@ def load_note(memory, ident):
     return {"text": note["user_zone"]}
 
 
+def _put_away(memory, kind, ref, value):
+    """An item of the store: put away where it can be brought back from, or brought back."""
+    store, uri = memory.store_of(), fam_materials.uri_of("mopple", kind, ref.id)
+    item = store.get_item(uri, scope_mode="all", include_silenced=True)
+    if item is None:
+        raise AppError("not_found", "That is not there any more.")
+    (store.silence if value is MISSING else store.restore)(uri, scope=item["scope"], by_app="mopple")
+
+
+def load_document(memory, ident):
+    item = _stored(memory, "document", ident)
+    return item and {"title": item["title"], "text": str(item["text"] or "")[:600]}
+
+
+def apply_document(memory, ref, value):
+    if ref.parts:
+        raise AppError("unsupported", "A document of the library is kept or put away whole.")
+    _put_away(memory, "document", ref, value)
+
+
 def _whole_note(memory, ref, value):
     """The note itself: put away where it can be brought back from, or brought back as it was."""
     store = memory.store_of()
     if not ref.id.endswith(".md"):
-        uri = fam_materials.uri_of("mopple", "note", ref.id)
-        item = store.get_item(uri, scope_mode="all", include_silenced=True)
-        if item is None:
-            raise AppError("not_found", "That note is not there any more.")
-        (store.silence if value is MISSING else store.restore)(uri, scope=item["scope"], by_app="mopple")
-        return
+        return _put_away(memory, "note", ref, value)
     from .brain import host, notes
     from .brain_index import sync
     with memory.vault():
@@ -264,6 +285,8 @@ def build(app, store_of):
 
     proposals.kind("note", load=load_note, apply=apply_note, whole=True, label=_label, title=lambda ctx, i: title(ctx, "note", i),
                    url=lambda i, path: f"/brain?note={_q(i, safe='')}" if i.endswith(".md") else f"/item?uri={_q('hoard://mopple/note/' + i, safe='')}")
+    proposals.kind("document", load=load_document, apply=apply_document, whole=True, label=_label, title=lambda ctx, i: title(ctx, "document", i),
+                   url=lambda i, path: f"/item?uri={_q('hoard://mopple/document/' + i, safe='')}")
     proposals.kind("memory", load=load_memory, apply=apply_memory, label=_label, url=lambda i, path: f"/item?uri={_q('hoard://mopple/memory/' + i, safe='')}")
     proposals.kind("entity", load=load_entity, apply=apply_entity, label=_label, url=lambda i, path: f"/item?uri={_q(entity_uri(i), safe='')}")
     proposals.kind("reading-list", load=load_list, apply=apply_list, label=_label, url=lambda i, path: f"/reading-lists?list={_q(i, safe='')}")

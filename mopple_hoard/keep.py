@@ -73,6 +73,15 @@ def keep_note(data_dir, *, title="", text="", origin="", quote=None, folder="Not
     return {"uri": note_uri(note["path"]), "kind": "note", "title": note["title"], "path": note["path"]}
 
 
+def _document(store, uri, *args) -> bool:
+    """Write a document and say whether it is new. One that had been put away is shown again when it is kept again."""
+    new = store.get_item(uri, scope_mode="all") is None
+    store.add_document(uri, *args, by_app="mopple")
+    if new and store.get_item(uri, scope_mode="all") is None:
+        store.restore(uri, by_app="mopple")
+    return new
+
+
 def keep_file(store, data_dir, path, *, title="", origin="") -> dict:
     """A document of the library, read into passages. The file is copied, so the original may move or go."""
     from .skillbank._draft import _read_file
@@ -91,9 +100,9 @@ def keep_file(store, data_dir, path, *, title="", origin="") -> dict:
     if not copy.exists():
         shutil.copyfile(source, copy)
     title = _title(title or source.stem)
-    store.add_document(uri, title, {"file": copy.name, "name": source.name, **({"uri": origin} if origin else {})}, chunks, by_app="mopple")
+    new = _document(store, uri, title, {"file": copy.name, "name": source.name, **({"uri": origin} if origin else {})}, chunks)
     _about(store, uri, origin)
-    return {"uri": uri, "kind": "document", "title": title, "passages": len(chunks)}
+    return {"uri": uri, "kind": "document", "title": title, "passages": len(chunks), "created": new}
 
 
 def keep_page(store, url, *, title="", origin="") -> dict:
@@ -118,9 +127,9 @@ def keep_page(store, url, *, title="", origin="") -> dict:
     title = _title(title or found.get("title") or address)
     uri = uri_of("mopple", "document", sha256(address.encode()).hexdigest()[:20])
     chunks = _passages(parts)
-    store.add_document(uri, title, {"url": address, **({"uri": origin} if origin else {})}, chunks, by_app="mopple")
+    new = _document(store, uri, title, {"url": address, **({"uri": origin} if origin else {})}, chunks)
     _about(store, uri, origin)
-    return {"uri": uri, "kind": "document", "title": title, "passages": len(chunks), "url": address}
+    return {"uri": uri, "kind": "document", "title": title, "passages": len(chunks), "url": address, "created": new}
 
 
 def _about(store, uri, origin):
