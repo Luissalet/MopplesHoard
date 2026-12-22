@@ -34,7 +34,7 @@ Mopple es el servicio local de memoria y conocimiento de la familia Hoard. Cada 
 
 ## Arranque local
 
-Usa Python 3.11 o posterior. En Windows, `Start.cmd` da estos pasos y arranca la app.
+Usa Python 3.11 o posterior y Node.js 22 para compilar la interfaz. En Windows, `Start.cmd` da estos pasos y arranca la app.
 
 Windows:
 
@@ -43,6 +43,8 @@ git clone https://github.com/Luissalet/MopplesHoard.git
 cd MopplesHoard
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
+npm --prefix client ci
+npm --prefix client run build
 .venv\Scripts\python -m mopple_hoard   # http://127.0.0.1:5255
 ```
 
@@ -53,6 +55,8 @@ git clone https://github.com/Luissalet/MopplesHoard.git
 cd MopplesHoard
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
+npm --prefix client ci
+npm --prefix client run build
 .venv/bin/python -m mopple_hoard   # http://127.0.0.1:5255
 ```
 
