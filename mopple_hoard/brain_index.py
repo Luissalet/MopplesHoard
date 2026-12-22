@@ -39,8 +39,12 @@ def _known(store, prefix):
             (prefix, prefix + "\U0010ffff"))}
 
 
+def _digest(title, text, meta, links=()):
+    return sha256(dump([title, text, meta, *map(list, sorted(links))]).encode()).hexdigest()[:24]
+
+
 def _put(store, known, uri, kind, title, text, meta, *, when=None):
-    digest = sha256(dump([title, text, meta]).encode()).hexdigest()[:24]
+    digest = _digest(title, text, meta)
     if known.pop(uri, None) == digest:
         return False
     store.put_item(uri, kind, title, text, meta={**meta, "indexed": digest}, valid_from=when, by_app="mopple")
@@ -87,10 +91,10 @@ def sync(store, data_dir) -> dict:
             uri, text = note_uri(row["path"]), str(note["user_zone"] or "").strip()
             origin = str((note["frontmatter"] or {}).get("from") or "")
             meta = {"path": row["path"], "tags": note["tags"], **({"from": origin} if origin.startswith("hoard://") else {})}
-            if not _put(store, known, uri, "note", note["title"], text, meta):
-                continue
-            written += 1
             wanted = {(note_uri(link["path"]), "wikilink") for link in note["links"] if link["path"] in paths and link["path"] != row["path"]}
+            digest = _digest(note["title"], text, meta, wanted)
+            if known.pop(uri, None) == digest:
+                continue
             named = entities.entities_in_text(owner, f"{note['title']}\n{text}", limit=40)
             wanted |= {(entity_uri(e["id"]), "mentions") for e in named if e and e["id"] in by_id}
             _links(store, uri, wanted)
@@ -99,6 +103,9 @@ def sync(store, data_dir) -> dict:
                     store.link(uri, origin, "about", by_app="mopple")
                 except ValueError:                  # the thing lives in another scope: the note still says where it came from
                     pass
+            # last, with the digest: a pass cut half way (the app closed, no power) finds this note unfinished and does it again
+            store.put_item(uri, "note", note["title"], text, meta={**meta, "indexed": digest}, by_app="mopple")
+            written += 1
         gone += list(known)
     for uri in gone:
         store.delete_item(uri, by_app="mopple", force=True)

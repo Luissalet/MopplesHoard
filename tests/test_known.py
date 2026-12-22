@@ -169,6 +169,37 @@ def test_proposed_changes_are_kept_discarded_and_undone(app, client, store, tmp_
     assert client.get(f"/api/brain/entities/{ident}").json()["relations"] == []
 
 
+def test_a_pass_cut_half_way_does_not_lose_the_links_between_notes(tmp_path, monkeypatch):
+    from urllib.parse import unquote
+
+    from mopple_hoard import brain_index
+    from mopple_hoard.store import Store
+    monkeypatch.setenv("MOPPLE_SOURCES_REFRESH", "0")
+    app = create_app(tmp_path)
+    with TestClient(app) as client:
+        client.post("/api/brain/note", json={"title": "El faro", "content": "Véase [[Marta]] y [[La isla]]."})
+        client.post("/api/brain/note", json={"title": "Marta", "content": "Fontanera."})
+    store = Store(tmp_path / "again.db")
+
+    def linked():
+        with store._transaction() as conn:
+            return sorted(unquote(row["to_uri"]).rsplit("/", 1)[-1] for row in conn.execute("SELECT to_uri FROM edges WHERE rel = 'wikilink'"))
+
+    link = store.link
+    monkeypatch.setattr(store, "link", lambda *a, **k: (_ for _ in ()).throw(OSError("no power")))
+    with pytest.raises(OSError):
+        brain_index.sync(store, tmp_path)
+    assert linked() == []
+    monkeypatch.setattr(store, "link", link)
+    brain_index.sync(store, tmp_path)
+    assert linked() == ["Marta.md"]
+    assert brain_index.sync(store, tmp_path)["written"] == 0
+    with TestClient(create_app(tmp_path)) as client:       # a note that did not exist when it was first linked
+        client.post("/api/brain/note", json={"title": "La isla", "content": "Al norte."})
+    brain_index.sync(store, tmp_path)
+    assert linked() == ["La isla.md", "Marta.md"]
+
+
 def test_the_copy_of_the_vault_follows_a_write(tmp_path, monkeypatch):
     monkeypatch.setenv("MOPPLE_SOURCES_REFRESH", "0")
     app = create_app(tmp_path)
