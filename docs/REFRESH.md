@@ -242,7 +242,7 @@ tokens, configuration, session histories, anything not on the list or secret-lik
  "trees": [{"from": "<snapshot folder>/agents", "as": ".", "suffixes": [".md", ".json"]}],
  "source_path": ".",
  "prepare": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-             "E:\\Development\\IA\\HoardData\\mopple-refresh\\pull-agents.ps1"]}
+             "C:\\Hoards\\mopple-refresh\\pull-agents.ps1"]}
 ```
 
 The importer reconciles: the destination's rows under `hoard://agents/note/` and `hoard://agents/document/` written
