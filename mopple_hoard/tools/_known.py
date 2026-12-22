@@ -80,7 +80,7 @@ def entity_save(context, args):
 
 
 TOOLS = (
-    ("mopple_known", "What is already known about a thing or a text: names, facts, clashes, links, notes, how the person wants it / Qué se sabe ya de algo", Known, known),
+    ("mopple_known", "What is known about a thing or text: names, facts, clashes, notes, how it is wanted / Qué se sabe de algo", Known, known),
     ("mopple_note", "File a note about a thing of any app; it shows wherever that thing is open / Apuntar algo sobre una cosa", NoteWrite, note),
     ("mopple_settle", "Say which of two clashing figures holds / Decir qué dato vale cuando dos no cuadran", SettleWrite, settle),
     ("mopple_keep", "Keep a text, passage, file, page or contact in the memory / Guardar algo en la memoria", Keep, keep),

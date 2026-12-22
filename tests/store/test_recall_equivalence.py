@@ -105,8 +105,17 @@ def build(path):
     return store
 
 
+def _steady(value):
+    """The same answer on every machine: the last digits of a score depend on the processor and the SQLite build."""
+    if isinstance(value, float):
+        return round(value, 6)
+    if isinstance(value, dict):
+        return {k: _steady(v) for k, v in value.items()}
+    return [_steady(v) for v in value] if isinstance(value, (list, tuple)) else value
+
+
 def _digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:24]
+    return hashlib.sha256(json.dumps(_steady(value), sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:24]
 
 
 def cases(store):
