@@ -29,12 +29,12 @@ export async function settle(ms = 0): Promise<void> {
 
 type Handler = (url: string, init?: RequestInit) => unknown;
 
-/** Replace fetch with a router of path -> JSON body (or a status number for an error). With `only`, the calls to other paths are answered and not listed. */
-export function mockFetch(routes: Record<string, unknown>, only = '') {
+/** Replace fetch with a router of path -> JSON body (or a status number for an error). */
+export function mockFetch(routes: Record<string, unknown>) {
   const calls: { url: string; init?: RequestInit }[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (!only || url.split('?')[0] === only) calls.push({ url, init });
+    calls.push({ url, init });
     const key = Object.keys(routes).find((k) => url.split('?')[0] === k);
     if (!key) return new Response(JSON.stringify({ detail: 'Not Found' }), { status: 404 });
     const value = routes[key];

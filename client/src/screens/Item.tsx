@@ -17,10 +17,6 @@ import {
 } from '../adapters/mopple';
 import { readableLocator } from '../lib/locator';
 import { FamilyLink, FamilyText, useFamilyLinks } from '../components/FamilyLinks';
-import { Known } from '../components/Known';
-import { Proposals } from '../components/Proposals';
-import { World } from '../components/World';
-import { appName, kindName } from '../lib/names';
 import { absoluteTime, relativeTime } from '../lib/time';
 import { AddToReadingList } from './AddToReadingList';
 import { CaptureNote, type Citation, type NoteDraft } from './CaptureNote';
@@ -55,7 +51,7 @@ function When({ label, stamp, testId }: { label: string; stamp: string; testId: 
         <time dateTime={stamp} title={stamp}>
           {absoluteTime(stamp)}
         </time>
-        <span className="fs-muted">{relativeTime(stamp)}</span>
+        <span className="fs-muted"> · {relativeTime(stamp)}</span>
       </dd>
     </div>
   );
@@ -71,7 +67,7 @@ function Links({ title, links, scope, testId }: { title: string; links: ItemLink
       <ul className="mp-item__linklist">
         {links.map((link) => (
           <li key={`${link.rel} ${link.uri}`}>
-            <span className="mp-item__rel">{t(link.rel)}</span>
+            <span className="fs-chip">{t(link.rel)}</span>
             {link.external ? (
               <FamilyLink uri={link.uri} scope={scope}>{link.title}</FamilyLink>
             ) : (
@@ -79,7 +75,7 @@ function Links({ title, links, scope, testId }: { title: string; links: ItemLink
                 {link.title}
               </Link>
             )}
-            <span className="fs-muted">{[link.kind && kindName(link.kind).toLowerCase(), appName(link.app || appOf(link.uri))].filter(Boolean).join(', ')}</span>
+            <span className="fs-muted">{link.kind ? `${t(link.kind)} · ` : ''}{link.app || appOf(link.uri)}</span>
           </li>
         ))}
       </ul>
@@ -88,7 +84,7 @@ function Links({ title, links, scope, testId }: { title: string; links: ItemLink
 }
 
 /** «Open in its app»: where the hub says the owning app shows this item (its exact place or its home page). */
-export function OpenInApp({ uri, locator, app }: { uri: string; locator: string; app: string }) {
+function OpenInApp({ uri, locator, app }: { uri: string; locator: string; app: string }) {
   const [target, setTarget] = useState<OpenTarget | null>(null);
   useEffect(() => {
     if (app === 'mopple') return;
@@ -288,27 +284,31 @@ export function ItemScreen() {
 
   function draftFrom(text: string, anchor?: string) {
     setDraft({
-      title: anchor ? `${card.title}, ${readableLocator(anchor)}` : card.title,
+      title: anchor ? `${card.title} · ${readableLocator(anchor)}` : card.title,
       text,
       source: { kind: 'citation', uri: card.uri, locator: anchor ?? null, revision: currentRevision, scope: card.scope },
     });
   }
 
-  const metaEntries = Object.entries(page.meta).filter(([key, v]) => key !== 'indexed' && metaText(v) !== '' && metaText(v) !== '[]');
+  const metaEntries = Object.entries(page.meta).filter(([, v]) => metaText(v) !== '');
   return (
-    <section key={`${card.uri}|${page.revision}`} ref={linksRef} className="mp-item" data-testid="item" data-state="ready">
-      <div className="mp-item__main">
-        <header className="mp-item__head" tabIndex={-1} ref={headerRef}>
-          <p className="mp-sr" role="status">{t('Opened from the family: {title}', { title: card.title })}</p>
-          <p className="mp-item__crumbs">
-            <Link to={returnToLibrary}>{t(returnToLibrary.startsWith('/recent') ? 'News' : 'Library')}</Link>
-            {origin?.readingList && <> / <Link to={origin.readingList}>{origin.readingListName || t('Reading list')}</Link></>}
-          </p>
-          <h1 data-testid="item-title" data-proposal-path="title">{card.title}</h1>
-          <p className="mp-item__of">
-            <span data-testid="item-app">{appName(card.app)}</span>, <span data-testid="item-kind">{kindName(card.kind).toLowerCase()}</span>, <span data-testid="item-scope-chip">{scopeText(card.scope)}</span>
-            <span className="mp-sr" data-change={card.change} data-testid="item-change">{card.change === 'new' ? t('New') : t('Changed')}</span>
-          </p>
+    <section key={`${card.uri}|${page.revision}`} ref={linksRef} className="mp-screen mp-item" data-testid="item" data-state="ready">
+      <header className="mp-item__head" tabIndex={-1} ref={headerRef}>
+        <p className="mp-sr" role="status">{t('Opened from the family: {title}', { title: card.title })}</p>
+        <p className="mp-item__crumbs fs-muted">
+          <Link to={returnToLibrary}>{t('Library')}</Link> / <Link to="/recent">{t('News')}</Link>
+          {origin?.readingList && <> / <Link to={origin.readingList}>{origin.readingListName || t('Reading list')}</Link></>}
+        </p>
+        <h1 className="hoard-display" data-testid="item-title">{card.title}</h1>
+        <p className="mp-item__chips">
+          <span className="fs-chip" data-testid="item-kind">{t(card.kind)}</span>
+          <span className="fs-chip" data-testid="item-app">{card.app}</span>
+          <span className="fs-chip" data-testid="item-scope-chip">{scopeText(card.scope)}</span>
+          <span className="fs-chip mp-change" data-change={card.change} data-testid="item-change">
+            {card.change === 'new' ? t('New') : t('Changed')}
+          </span>
+        </p>
+        <code className="mp-item__uri" data-testid="item-uri">{card.uri}</code>
         {page.scopeInferred && (
           <p className="fs-notice" data-tone="info" role="status" data-testid="item-scope-inferred">
             {t('Shown in the scope where it lives: {scope}', { scope: scopeText(card.scope) })}
@@ -320,7 +320,7 @@ export function ItemScreen() {
             <Link to={itemHref(card.uri, card.scope, locator, currentRevision)}>{t('Open current revision')}</Link>
           </p>
         )}
-          <div className="mp-item__actions">
+        <div className="mp-item__actions">
           {!viewingOldRevision && <OpenInApp uri={card.uri} locator={locator} app={card.app} />}
           <CopyUri uri={card.uri} />
           {!viewingOldRevision && <Button size="sm" label={t('Save as note')}
@@ -334,32 +334,64 @@ export function ItemScreen() {
             event.preventDefault();
             focusSection('related-in-family');
           }}>{t('Related ({n})', { n: relatedCount })}</a>}
-          </div>
-        </header>
+        </div>
+        <AddToReadingList key={`${card.uri}|${locator}|${revision}`} entry={{
+          uri: card.uri, title: card.title, scope: card.scope, locator, revision: revision || currentRevision,
+        }} />
+        {!viewingOldRevision && <ProjectReference key={`${card.uri}|${locator}|${scopeKey}`}
+          uri={card.uri} locator={locator} scope={card.scope} />}
+      </header>
 
-        {draft && <div ref={draftBox} data-testid="item-note-draft">
-          <CaptureNote key={draft.source.locator ?? ''} draft={draft} />
-        </div>}
-        <Proposals uri={card.uri} root=".mp-item__main" onApplied={() => setRetry((n) => n + 1)} />
-        <div id="mp-item-text" data-look="content">
+      {draft && <div ref={draftBox} data-testid="item-note-draft">
+        <CaptureNote key={draft.source.locator ?? ''} draft={draft} />
+      </div>}
+      {picker}
+      <dl className="mp-kv mp-item__dates" data-testid="item-dates">
+        <When label={t('Valid from')} stamp={card.validFrom} testId="item-valid-from" />
+        <When label={t('Valid until')} stamp={card.validTo} testId="item-valid-to" />
+        <When label={t('Recorded')} stamp={card.recordedFrom} testId="item-recorded" />
+        {card.createdAt !== card.recordedFrom && <When label={t('First recorded')} stamp={card.createdAt} testId="item-created" />}
+        {card.byApp && card.byApp !== card.app && (
+          <div>
+            <dt>{t('Written by')}</dt>
+            <dd>{card.byApp}</dd>
+          </div>
+        )}
+      </dl>
+
+      {metaEntries.length > 0 && (
+        <section data-testid="item-meta">
+          <h2>{t('Metadata')}</h2>
+          <dl className="mp-kv">
+            {metaEntries.map(([key, value]) => (
+              <div key={key}>
+                <dt>{t(key)}</dt>
+                <dd>{metaText(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
       {!viewingOldRevision && page.text.trim() && (
         <section data-testid="item-text">
-          <p className="mp-item__text" data-proposal-path="text"><FamilyText text={page.text} scope={card.scope} /></p>
+          <h2>{t('Text')}</h2>
+          <p className="mp-item__text"><FamilyText text={page.text} scope={card.scope} /></p>
         </section>
       )}
 
       {citation && typeof citation.uri === 'string' && (
         <p data-testid="item-citation">
-          {t('Source')}: <Link to={itemHref(citation.uri, citation.scope, citation.locator, citation.revision ?? undefined)}>
-            {t('Open cited source')}{citation.locator && ` (${readableLocator(citation.locator)})`}
+          {t('Source')} · <Link to={itemHref(citation.uri, citation.scope, citation.locator, citation.revision ?? undefined)}>
+            {t('Open cited source')}{citation.locator && ` · ${readableLocator(citation.locator)}`}
           </Link>
-          {appOf(citation.uri) !== 'mopple' && <>, <FamilyLink uri={citation.uri} locator={citation.locator}>
+          {appOf(citation.uri) !== 'mopple' && <> · <FamilyLink uri={citation.uri} locator={citation.locator}>
             {t('Open in its app')}
           </FamilyLink></>}
         </p>
       )}
       {typeof page.source === 'string' && page.source !== card.uri && page.source.startsWith('hoard://') && (
-        <p>{t('Source')}: <FamilyLink uri={page.source}>{page.source}</FamilyLink></p>
+        <p>{t('Source')} · <FamilyLink uri={page.source}>{page.source}</FamilyLink></p>
       )}
       {!viewingOldRevision && locator && !current && (
         <p className="fs-notice" data-tone="warning" role="status" data-testid="item-locator-missing">
@@ -385,7 +417,7 @@ export function ItemScreen() {
                   fragmentRefs.current[fragment.locator] = el;
                 }}
                 tabIndex={-1}
-                className="mp-fragment"
+                className="mp-fragment hoard-card"
                 data-current={fragment.locator === locator || undefined}
                 aria-current={fragment.locator === locator ? 'location' : undefined}
                 data-testid="item-fragment"
@@ -410,57 +442,17 @@ export function ItemScreen() {
           </ol>
         </section>
       )}
-        </div>
+
       <Links title={t('Links to')} links={page.outgoing} scope={card.scope} testId="item-outgoing" />
       <Links title={t('Linked from')} links={page.incoming} scope={card.scope} testId="item-incoming" />
       <RevisionLineage key={`${card.uri}|${revision}|${scopeKey}`} uri={card.uri} scope={card.scope}
         locator={locator} revision={revision} currentRevision={currentRevision} />
-        <RelatedItems key={`${card.uri}|${scopeKey}`} uri={card.uri} scope={card.scope} onCount={setRelatedCount} />
-      </div>
-      <aside className="h-panel mp-item__side">
-        <Known uri={card.uri} title={card.title} textFrom="#mp-item-text" parts="differs,facts,names,ahead,notes" />
-        <World uri={card.uri} />
-        <section className="mp-item__data">
-          <h2>{t('Data')}</h2>
-          <dl className="mp-kv" data-testid="item-dates">
-        <When label={t('Valid from')} stamp={card.validFrom} testId="item-valid-from" />
-        <When label={t('Valid until')} stamp={card.validTo} testId="item-valid-to" />
-        <When label={t('Recorded')} stamp={card.recordedFrom} testId="item-recorded" />
-        {card.createdAt !== card.recordedFrom && <When label={t('First recorded')} stamp={card.createdAt} testId="item-created" />}
-        {card.byApp && card.byApp !== card.app && (
-          <div>
-            <dt>{t('Written by')}</dt>
-            <dd>{card.byApp}</dd>
-          </div>
-        )}
-          </dl>
-          {metaEntries.length > 0 && (
-            <dl className="mp-kv" data-testid="item-meta">
-            {metaEntries.map(([key, value]) => (
-              <div key={key}>
-                <dt>{t(key)}</dt>
-                <dd>{metaText(value)}</dd>
-              </div>
-            ))}
-            </dl>
-          )}
-          {page.factCount > 0 && (
-            <p className="fs-muted" data-testid="item-facts">
-              {tn(page.factCount, '{n} dated fact about this item', '{n} dated facts about this item')}
-            </p>
-          )}
-          <code className="mp-item__uri" data-testid="item-uri">{card.uri}</code>
-        </section>
-        <section className="mp-item__data">
-          <h2>{t('Take it to')}</h2>
-        <AddToReadingList key={`${card.uri}|${locator}|${revision}`} entry={{
-          uri: card.uri, title: card.title, scope: card.scope, locator, revision: revision || currentRevision,
-        }} />
-        {!viewingOldRevision && <ProjectReference key={`${card.uri}|${locator}|${scopeKey}`}
-          uri={card.uri} locator={locator} scope={card.scope} />}
-          <details><summary>{t('See it from another scope')}</summary>{picker}</details>
-        </section>
-      </aside>
+      {page.factCount > 0 && (
+        <p className="fs-muted" data-testid="item-facts">
+          {tn(page.factCount, '{n} dated fact about this item', '{n} dated facts about this item')}
+        </p>
+      )}
+      <RelatedItems key={`${card.uri}|${scopeKey}`} uri={card.uri} scope={card.scope} onCount={setRelatedCount} />
     </section>
   );
 }

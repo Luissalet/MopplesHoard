@@ -1,22 +1,24 @@
-/* Recall quality and the skill drafts tab. */
-.mp-quality__new, .mp-drafts__new { display: grid; gap: var(--hoard-3); padding: 0 0 var(--hoard-3); }
-.mp-drafts__path { display: grid; gap: 3px; font-size: var(--hoard-f1); color: var(--hoard-tinta-3); }
-.mp-drafts__path :is(input, select, textarea) { width: 100%; }
-.mp-drafts__sources { list-style: none; margin: 0; padding: 0; display: grid; max-height: 220px; overflow: auto; }
-.mp-drafts__sources label { display: flex; gap: 6px; align-items: baseline; cursor: pointer; min-height: 24px; }
-.mp-drafts__body { width: 100%; font-family: var(--hoard-mono) !important; font-size: 12px !important; }
-.mp-quality__run { display: grid; gap: var(--hoard-3); align-content: start; min-width: 0; }
-.mp-quality__run h2 { margin: 0; }
-.mp-quality__table { border-collapse: collapse; width: 100%; }
-.mp-quality__table th { font-weight: 500; font-size: var(--hoard-f1); color: var(--hoard-tinta-3); }
-.mp-quality__table th, .mp-quality__table td { text-align: left; padding: 5px var(--hoard-2); border-bottom: 1px solid var(--hoard-linea-suave); vertical-align: top; overflow-wrap: anywhere; }
-.mp-quality__table td[data-bad], .mp-quality__table tr[data-bad] td:first-child, .mp-quality__table tr[data-verdict='worse'] td:last-child, .mp-quality__changed li[data-verdict='worse'] { color: var(--hoard-peligro-tinta); }
-.mp-quality__table tr[data-verdict='better'] td:last-child, .mp-quality__changed li[data-verdict='better'] { color: var(--hoard-bien); }
-.mp-quality__questions .fs-chip { margin: 0 4px 4px 0; }
-.mp-quality__questions .fs-chip[data-tone='good'] { color: var(--hoard-bien); }
-.mp-quality__questions .fs-chip[data-tone='bad'] { color: var(--hoard-peligro-tinta); }
-.mp-quality__row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; }
-.mp-quality__del { background: none; border: 0; color: var(--hoard-tinta-3); cursor: pointer; min-width: var(--hoard-alto); min-height: var(--hoard-alto); }
-.mp-quality__changed { margin: 6px 0 0; padding-left: 18px; }
-@media (max-width: 760px) { .mp-quality__run { overflow-x: auto; } }
-.mp-quality__left > *, .mp-quality__new > * { min-width: 0; }
+/* Recall quality screen and the skill drafts tab. */
+.mp-quality { height: 100%; box-sizing: border-box; grid-template-rows: auto 1fr; }
+.mp-quality__new, .mp-drafts__new { display: grid; gap: 10px; padding: 14px; }
+.mp-quality__new p, .mp-drafts__new p, .mp-drafts__new h3 { margin: 0; }
+.mp-drafts__path { display: grid; gap: 4px; font-size: 0.85rem; color: var(--hoard-muted, inherit); }
+.mp-drafts__path input, .mp-drafts__path select, .mp-drafts__path textarea { width: 100%; box-sizing: border-box; }
+.mp-drafts__sources { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow: auto; }
+.mp-drafts__sources label { display: flex; gap: 6px; align-items: baseline; cursor: pointer; }
+.mp-drafts__body { width: 100%; box-sizing: border-box; font-family: var(--hoard-font-mono); font-size: 0.85rem; }
+.mp-quality__run { display: grid; gap: 12px; align-content: start; }
+.mp-quality__run h2 { margin: 0; font-size: 1.2rem; }
+.mp-quality__table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+.mp-quality__table th, .mp-quality__table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--hoard-border); vertical-align: top; }
+.mp-quality__table td[data-bad], .mp-quality__table tr[data-bad] td:first-child { color: var(--hoard-danger, #d9534f); }
+.mp-quality__table tr[data-verdict='better'] td:last-child { color: var(--hoard-success, #3c9a5f); }
+.mp-quality__table tr[data-verdict='worse'] td:last-child { color: var(--hoard-danger, #d9534f); }
+.mp-quality__questions .fs-chip { margin: 0 4px 4px 0; display: inline-block; }
+.mp-quality__questions .fs-chip[data-tone='good'] { outline: 1px solid var(--hoard-success, #3c9a5f); }
+.mp-quality__questions .fs-chip[data-tone='bad'] { outline: 1px solid var(--hoard-danger, #d9534f); }
+.mp-quality__row { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; }
+.mp-quality__del { background: none; border: 0; color: var(--hoard-muted, inherit); cursor: pointer; }
+.mp-quality__changed { margin: 6px 0 0; padding-left: 18px; font-size: 0.85rem; }
+.mp-quality__changed li[data-verdict='worse'] { color: var(--hoard-danger, #d9534f); }
+.mp-quality__changed li[data-verdict='better'] { color: var(--hoard-success, #3c9a5f); }

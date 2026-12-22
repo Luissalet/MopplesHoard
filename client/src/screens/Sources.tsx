@@ -137,9 +137,9 @@ function VectorsCard({ vectors, error }: { vectors: VectorCoverage | null; error
       <Coverage label="Fragments" table={vectors.chunks} model={model} />
       <p className="mp-vectors__filler fs-muted" data-testid="vectors-filler">
         {filler
-          ? t('Background filler: {status}, {n} embedded since start', { status: t(FILLER_STATUS[filler.status] ?? (filler.status || 'idle')), n: filler.embedded.toLocaleString(locale()) })
+          ? t('Background filler: {status} · {n} embedded since start', { status: t(FILLER_STATUS[filler.status] ?? (filler.status || 'idle')), n: filler.embedded.toLocaleString(locale()) })
           : t('Background filler: off in this instance')}
-        {filler?.error && `, ${filler.error}`}
+        {filler?.error && ` · ${filler.error}`}
       </p>
     </div>
   );
@@ -237,12 +237,12 @@ function RefreshPanel() {
     <div className="mp-refresh" data-testid="refresh">
       <p className="fs-muted" data-testid="refresh-background">
         {bg
-          ? t('Background refresher: {status}, last wake {when}', {
+          ? t('Background refresher: {status} · last wake {when}', {
               status: t(bg.status),
               when: bg.lastWake ? relativeTime(bg.lastWake) : t('not yet'),
             })
           : t('Background refresher: off in this instance')}
-        {status.running && `, ${t('a refresh is running')}`}
+        {status.running && ` · ${t('a refresh is running')}`}
       </p>
       {notice && (
         <p className="fs-notice" data-tone={notice.tone === 'warning' ? 'warning' : undefined} role="status" data-testid="refresh-notice">
@@ -295,7 +295,7 @@ function RefreshPanel() {
                       <span className="mp-table__cell">
                         <span className="mp-table__name">{source.name}</span>
                         <span className="fs-muted mp-table__sub">
-                          {source.source !== source.name && `${source.source}, `}
+                          {source.source !== source.name && `${source.source} · `}
                           {tn(source.everyHours, 'every {n} hour', 'every {n} hours')}
                         </span>
                       </span>

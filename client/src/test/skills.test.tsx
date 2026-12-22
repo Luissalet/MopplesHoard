@@ -47,7 +47,7 @@ describe('Skills', () => {
     view = await mount(<SkillsScreen />);
     await settle();
     expect(q('[data-testid="skills-stats"]').textContent).toContain('2 skills');
-    expect(q('[data-testid="skills-stats"]').title).toContain('no embedding model');
+    expect(q('[data-testid="skills-stats"]').textContent).toContain('no embedding model');
     expect(all('[data-testid="skill-row"]')).toHaveLength(2);
 
     await click(q('[data-testid="tag-web"]'));
@@ -60,7 +60,7 @@ describe('Skills', () => {
     expect(q('[data-testid="skill-detail"]').textContent).toContain('Licence not checked');
     expect(q('[data-testid="skill-body"]').textContent).toContain('Read the diff.');
     expect(q('[data-testid="skill-shelve"]')).toBeTruthy();
-    expect(q('[data-testid="skill-review"]').textContent).toContain('4/5, Clear steps.');
+    expect(q('[data-testid="skill-review"]').textContent).toContain('4/5 · Clear steps.');
   });
 
   it('recommends for a need, explains why, records feedback and reports a gap', async () => {

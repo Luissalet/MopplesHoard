@@ -12,7 +12,6 @@ import {
   type ReviewOption,
 } from '../../adapters/brainReview';
 import { locale, t } from '../../i18n';
-import { relName } from '../../lib/names';
 
 /**
  * What needs the owner's eye: facts that contradict each other (a relation
@@ -88,7 +87,7 @@ export function ReviewPanel({ onOpenNote, onOpenEntity, onChanged }: { onOpenNot
             </span>
           )}
           <span className="fs-muted">
-            {' '}· {fmt(o.validFrom)} — {o.validUntil ? fmt(o.validUntil) : t('now')}, {o.method === 'llm' ? t('filed by an agent') : t('read from the text')}
+            {' '}· {fmt(o.validFrom)} — {o.validUntil ? fmt(o.validUntil) : t('now')} · {o.method === 'llm' ? t('filed by an agent') : t('read from the text')}
           </span>
         </div>
         {editingThis ? (
@@ -127,7 +126,7 @@ export function ReviewPanel({ onOpenNote, onOpenEntity, onChanged }: { onOpenNot
             <CalendarClock size={12} aria-hidden="true" /> {item.state === 'expired' ? t('Expired {date}', { date: fmt(item.expiresAt) }) : t('Expires {date}', { date: fmt(item.expiresAt) })}
           </span>
           {item.ratified && <span className="fs-badge fs-brain__ratified"><BadgeCheck size={12} aria-hidden="true" /> {t('Ratified')}</span>}
-          <span className="fs-muted">, {item.kind === 'note' ? t('note') : t('fact')}</span>
+          <span className="fs-muted"> · {item.kind === 'note' ? t('note') : t('fact')}</span>
         </div>
         <div className="fs-brain__review-actions">
           <Button variant="secondary" size="sm" icon={RefreshCw} label={t('Renew 90 days')} loading={busy === `renew:${item.ref}`} onClick={() => void resolve(item.ref, 'renew', { until: inDays(90) })} testId="brain-review-renew" />
@@ -144,7 +143,7 @@ export function ReviewPanel({ onOpenNote, onOpenEntity, onChanged }: { onOpenNot
       <header className="fs-brain__review-head">
         <h3>{t('Review')}</h3>
         <span className="fs-muted" data-testid="brain-review-counts">
-          {t('{a} contradictions, {b} expired, {c} expiring soon, {d} ratified', { a: counts.contradictions, b: counts.expired, c: counts.soon, d: counts.ratified })}
+          {t('{a} contradictions · {b} expired · {c} expiring soon · {d} ratified', { a: counts.contradictions, b: counts.expired, c: counts.soon, d: counts.ratified })}
         </span>
         <Button variant="ghost" size="sm" icon={RefreshCw} label={t('Refresh')} onClick={() => void reload()} />
       </header>
@@ -158,7 +157,7 @@ export function ReviewPanel({ onOpenNote, onOpenEntity, onChanged }: { onOpenNot
         <article key={c.id} className="fs-brain__review-card" data-settled={c.settledByRatification || undefined} data-testid="brain-review-contradiction">
           <header>
             <button type="button" className="fs-brain__link-item" onClick={() => onOpenEntity(c.entity.id)}>{c.entity.name}</button>
-            <span className="fs-brain__rel-verb"> {relName(c.rel)}</span>
+            <span className="fs-brain__rel-verb"> {c.rel.replace(/_/g, ' ')}</span>
             {c.settledByRatification && <span className="fs-badge fs-brain__ratified"><BadgeCheck size={12} aria-hidden="true" /> {t('Settled by a ratified fact')}</span>}
           </header>
           <ul className="fs-brain__review-options">{c.options.map((o) => renderOption(c, o))}</ul>

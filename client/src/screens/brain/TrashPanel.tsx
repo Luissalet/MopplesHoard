@@ -50,7 +50,7 @@ export function TrashPanel({ onClose, onRestored }: { onClose: () => void; onRes
                 <div>
                   <strong>{item.title}</strong>
                   <p className="fs-muted">
-                    {item.path}, {item.effect}, {new Date(item.deletedAt).toLocaleString(locale())}
+                    {item.path} · {item.effect} · {new Date(item.deletedAt).toLocaleString(locale())}
                   </p>
                 </div>
                 <IconButton icon={RotateCcw} label={t('Restore')} size="sm" onClick={() => void restore(item.id)} disabled={busy === item.id} testId={`brain-restore-${item.id}`} />

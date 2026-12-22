@@ -56,21 +56,6 @@ describe('item page', () => {
     expect(metaText(['a', 1])).toBe('["a",1]');
   });
 
-  it('says whose something is, and of somebody of a world what the apps have made', async () => {
-    mockFetch({ '/api/store/item_page': PAGE });
-    view = await mount(itemRoutes(), '/item?uri=hoard%3A%2F%2Fkafka%2Fdocument%2F7');
-    await settle();
-    expect(q('[data-testid=item-made-from]').getAttribute('uri')).toBe('hoard://kafka/document/7');
-    expect(document.querySelectorAll('script[src="/api/family/world.js"]').length).toBe(1);
-    view.unmount();
-    const uri = 'hoard://writer/character/9';
-    mockFetch({ '/api/store/item_page': { ...PAGE, item: { ...PAGE.item, uri, kind: 'character', title: 'Nerea' } } });
-    view = await mount(itemRoutes(), `/item?uri=${encodeURIComponent(uri)}`);
-    await settle();
-    expect(q('[data-testid=item-world]').getAttribute('uri')).toBe(uri);
-    expect(document.querySelector('[data-testid=item-made-from]')).toBeNull();
-  });
-
   it('shows the item, jumps to its fragment and offers its app and its URI', async () => {
     const calls = mockFetch({
       '/api/store/item_page': PAGE,
@@ -154,7 +139,7 @@ describe('news', () => {
   });
 
   it('lists the news by day, filters by app and opens each item', async () => {
-    const calls = mockFetch({ '/api/store/recent': (_: string, init?: RequestInit) => RECENT(JSON.parse(String(init?.body))) }, '/api/store/recent');
+    const calls = mockFetch({ '/api/store/recent': (_: string, init?: RequestInit) => RECENT(JSON.parse(String(init?.body))) });
     view = await mount(<RecentScreen />);
     await settle();
     const first = JSON.parse(String(calls[0].init?.body));
@@ -164,7 +149,7 @@ describe('news', () => {
     expect(all('[data-testid="recent-item-link"]').map((a) => a.getAttribute('href'))).toEqual([
       '/item?uri=hoard%3A%2F%2Fwriter%2Fnote%2Fa&sphere=personal', '/item?uri=hoard%3A%2F%2Fkafka%2Fdocument%2Fb&sphere=personal',
     ]);
-    expect(q('[data-testid="recent-item-when"]').textContent).toMatch(/^\d{1,2}:\d\d$|^\d{1,2} [A-Z][a-z]{2}/);
+    expect(q('[data-testid="recent-item-when"]').textContent).toBe('1 h ago');
     expect(q('[data-testid="recent-summary"]').textContent).toContain('2 items');
     setInput(q('[data-testid="recent-group"]') as HTMLSelectElement, 'app');
     await settle();
@@ -192,8 +177,7 @@ describe('library results', () => {
     await settle();
     expect(q('[data-testid="library-hit-link"]').getAttribute('href')).toBe('/item?uri=hoard%3A%2F%2Fwriter%2Fnote%2Fa&locator=p2&sphere=work');
     const date = q('[data-testid="library-hit-date"]');
-    expect(date.getAttribute('title')).toContain('2 d ago');
-    expect(date.textContent).toMatch(/^\d{1,2} [A-Z][a-z]{2}/);
+    expect(date.textContent).toBe('2 d ago');
     expect(date.getAttribute('title')).toContain('Recorded');
   });
 });

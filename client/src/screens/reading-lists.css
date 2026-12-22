@@ -1,21 +1,18 @@
-.mp-reading-lists__entry { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hoard-1) var(--hoard-4); }
-.mp-reading-lists__entry { border-bottom: 1px solid var(--hoard-linea-suave); padding-block: var(--hoard-2); }
-.mp-reading-lists__revision { overflow-wrap: anywhere; min-width: 0; }
-.mp-reading-lists a, .mp-list-add a { overflow-wrap: anywhere; }
-.mp-list-add .mp-filters { margin-block: var(--hoard-2); }
-.mp-reading-lists__import-form { display: grid; gap: var(--hoard-2); max-width: 36rem; justify-items: start; }
-.mp-reading-lists__import-form label { display: grid; gap: 3px; width: 100%; color: var(--hoard-tinta-3); }
-.mp-reading-lists__copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hoard-2); margin-block-end: var(--hoard-2); }
-.mp-reading-lists__copy textarea, .mp-reading-lists__omitted { width: 100%; min-width: 0; overflow-wrap: anywhere; }
-.mp-reading-lists__all { padding: var(--hoard-1); }
-.mp-reading-lists__all > :not(nav) { margin: var(--hoard-2); }
-.mp-app .mp-reading-lists__nav a { text-decoration: none; color: var(--hoard-tinta); }
-.mp-reading-lists__nav a[aria-current='page'] { background: var(--hoard-elegido); }
-.mp-reading-lists .mp-split__detail { display: grid; gap: var(--hoard-3); align-content: start; }
-.mp-reading-lists .mp-split__detail > section { display: grid; gap: var(--hoard-3); max-width: 860px; }
-.mp-reading-lists .mp-split__detail > section > * { min-width: 0; }
-.mp-reading-lists .mp-split__detail > section > .fs-btn { justify-self: start; }
-.mp-reading-lists h2 { margin: 0; font-size: var(--hoard-f4); line-height: 26px; }
-.mp-reading-lists__copy { margin: 0; }
-.mp-reading-lists__entry > a:first-child { flex: 1 1 260px; font-weight: 500; text-decoration: none; }
-.mp-reading-lists__back { font-size: var(--hoard-f1); color: var(--hoard-tinta-3) !important; }
+.mp-reading-lists__nav, .mp-reading-lists__entry { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+.mp-reading-lists__entry { border-block-start: 1px solid var(--hoard-border); padding-block: 8px; }
+.mp-reading-lists__revision { overflow-wrap: anywhere; min-inline-size: 0; }
+.mp-reading-lists a, .mp-list-add a { color: var(--hoard-accent); overflow-wrap: anywhere; }
+.mp-list-add > summary { cursor: pointer; min-block-size: 32px; width: fit-content; }
+.mp-list-add .mp-filters { margin-block: 8px; }
+
+.mp-reading-lists__import { margin-block: 0 16px; }
+.mp-reading-lists__import > summary { cursor: pointer; min-block-size: 32px; width: fit-content; }
+.mp-reading-lists__import-form { display: grid; gap: 8px; max-inline-size: 36rem; justify-items: start; }
+.mp-reading-lists__import-form label { display: grid; gap: 4px; inline-size: 100%; }
+.mp-reading-lists__import-form textarea { resize: vertical; }
+.mp-reading-lists__copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-block-end: 8px; }
+
+.mp-reading-lists__nav a[aria-current='page'] { font-weight: 600; }
+
+.mp-reading-lists__copy textarea, .mp-reading-lists__omitted { inline-size: 100%; min-inline-size: 0; overflow-wrap: anywhere; }
+.mp-reading-lists__omitted > summary { cursor: pointer; }

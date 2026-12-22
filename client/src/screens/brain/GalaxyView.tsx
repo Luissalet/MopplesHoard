@@ -387,7 +387,7 @@ export function GalaxyView({ onOpenEntity }: { onOpenEntity: (entityId: string) 
       </div>
 
       {galaxy.warnings.length > 0 && (
-        <p className="fs-notice" data-tone="warning"><AlertTriangle size={12} aria-hidden="true" /> {galaxy.warnings.join(', ')}</p>
+        <p className="fs-notice" data-tone="warning"><AlertTriangle size={12} aria-hidden="true" /> {galaxy.warnings.join(' · ')}</p>
       )}
 
       {total === 0 ? (

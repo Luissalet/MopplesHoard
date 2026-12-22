@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { ReadNote } from '../../adapters/brain';
 import { locale, t } from '../../i18n';
-import { kindName } from '../../lib/names';
 
 /**
  * The note's frontmatter, as a table: every key the vault stores, and — for
@@ -34,7 +33,7 @@ function readableDate(v: unknown): string {
 
 export function Properties({ note, onChange }: { note: ReadNote; onChange: (patch: Record<string, unknown>) => void }) {
   const fm = note.frontmatter;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const editable = note.editable && (note.kind === 'memory' || note.kind === 'entity');
   const otherKeys = Object.keys(fm).filter((k) => !['id', 'source', 'kind', 'tags', 'aliases', 'valid_from', 'valid_until', 'type', 'pinned'].includes(k) && fm[k] !== undefined && fm[k] !== null && fm[k] !== '');
 
@@ -51,11 +50,11 @@ export function Properties({ note, onChange }: { note: ReadNote; onChange: (patc
                   {editable ? (
                     <select value={String(fm.type ?? '')} onChange={(e) => onChange({ type: e.target.value })}>
                       {MEMORY_TYPES.map((tp) => (
-                        <option key={tp} value={tp}>{kindName(tp)}</option>
+                        <option key={tp} value={tp}>{tp}</option>
                       ))}
                     </select>
                   ) : (
-                    fm.type ? kindName(String(fm.type)) : '—'
+                    String(fm.type ?? '—')
                   )}
                 </td>
               </tr>
@@ -87,11 +86,11 @@ export function Properties({ note, onChange }: { note: ReadNote; onChange: (patc
                   {editable ? (
                     <select value={String(fm.type ?? '')} onChange={(e) => onChange({ type: e.target.value })}>
                       {ENTITY_TYPES.map((tp) => (
-                        <option key={tp} value={tp}>{kindName(tp)}</option>
+                        <option key={tp} value={tp}>{tp}</option>
                       ))}
                     </select>
                   ) : (
-                    fm.type ? kindName(String(fm.type)) : '—'
+                    String(fm.type ?? '—')
                   )}
                 </td>
               </tr>

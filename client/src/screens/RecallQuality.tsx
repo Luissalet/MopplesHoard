@@ -61,7 +61,7 @@ function RunDetail({ id }: { id: string }) {
   return (
     <article className="mp-quality__run" data-testid="quality-run">
       <h2 className="hoard-display">{run.label || run.id}</h2>
-      <p className="fs-muted">{when(run.at)}, {run.model ? t('Model {model}', { model: run.model }) : t('No embedding model')}</p>
+      <p className="fs-muted">{when(run.at)} · {run.model ? t('Model {model}', { model: run.model }) : t('No embedding model')}</p>
       <SummaryTable summary={summary} />
       <div className="mp-tabs" role="tablist">
         {MODES.filter((m) => run.modes[m]).map((m) => (
@@ -203,9 +203,9 @@ export function RecallQualityScreen() {
                 <input type="checkbox" aria-label={t('Tick to compare')} checked={picked.includes(r.id)} onChange={() => toggle(r.id)} />
                 <button type="button" className="mp-skill hoard-card" aria-current={current === r.id} onClick={() => { setCurrent(r.id); setComparison(null); }}>
                   <span className="mp-skill__head"><strong>{r.label || r.id}</strong></span>
-                  <span className="mp-skill__meta fs-muted">{when(r.at)}, {r.model ?? t('No embedding model')}</span>
+                  <span className="mp-skill__meta fs-muted">{when(r.at)} · {r.model ?? t('No embedding model')}</span>
                   <span className="mp-skill__desc">
-                    MRR {r.summary.hybrid?.mrr?.toFixed(2) ?? '—'}, Hit@5 {r.summary.hybrid?.hit5 != null ? `${Math.round(r.summary.hybrid.hit5 * 100)}%` : '—'}, {t('leaks')} {(r.summary.hybrid?.other_sphere ?? 0) + (r.summary.hybrid?.forbidden ?? 0)}
+                    MRR {r.summary.hybrid?.mrr?.toFixed(2) ?? '—'} · Hit@5 {r.summary.hybrid?.hit5 != null ? `${Math.round(r.summary.hybrid.hit5 * 100)}%` : '—'} · {t('leaks')} {(r.summary.hybrid?.other_sphere ?? 0) + (r.summary.hybrid?.forbidden ?? 0)}
                   </span>
                 </button>
                 <button type="button" className="mp-quality__del" aria-label={t('Delete run')} onClick={() => void api.deleteRun(r.id).then(load)}><Trash2 size={14} /></button>

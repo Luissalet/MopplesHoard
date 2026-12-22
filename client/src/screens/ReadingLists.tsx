@@ -3,10 +3,8 @@ import { Link, useLocation, useSearchParams } from 'react-router';
 import { itemHref } from '../adapters/mopple';
 import { listHref, listRequest, type ListSummary, type ReadingList } from '../adapters/readingLists';
 import { Button, EmptyState } from '../components';
-import { narrow, rowKeys } from '../components/Rows';
 import { FamilyLink } from '../components/FamilyLinks';
 import { t, tn } from '../i18n';
-import { Proposals } from '../components/Proposals';
 import { readableLocator } from '../lib/locator';
 import { absoluteTime } from '../lib/time';
 import { ProjectReference } from './ProjectReference';
@@ -20,10 +18,8 @@ function revisionLabel(value: string) {
 export function ReadingLists() {
   const [params, setParams] = useSearchParams();
   const returnToLibrary = useLocation().state?.library ?? '/library';
-  const asked = params.get('list') ?? '';
+  const id = params.get('list') ?? '';
   const [lists, setLists] = useState<ListSummary[]>([]);
-  // The first list is open already where there is room for it.
-  const id = asked || (narrow() ? '' : lists[0]?.id ?? '');
   const [list, setList] = useState<ReadingList | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -73,38 +69,33 @@ export function ReadingLists() {
   }
 
   return (
-    <section className="mp-split mp-reading-lists" data-testid="reading-lists" data-open={asked ? '' : undefined}>
-      <div className="mp-split__list">
-        <h1 className="mp-sr">{t('Reading lists')}</h1>
-        <form className="h-herr" onSubmit={create}>
-          <input className="h-campo" name="name" required aria-label={t('List name')} placeholder={t('New list')} />
-          <Button type="submit" label={t('Create')} aria-label={t('Create reading list')} loading={saving} />
-        </form>
-        <div className="h-rueda mp-reading-lists__all">
-      {!!lists.length && <nav aria-label={t('Reading lists')} className="mp-reading-lists__nav" onKeyDown={rowKeys}>
-        {lists.map(option => <Link key={option.id} className="h-fila" data-row="" to={listHref(option.id)}
-          data-hoard-thing={`hoard://mopple/reading-list/${encodeURIComponent(option.id)}`} aria-current={option.id === id ? 'page' : undefined}>
-          <span className="h-crece">{option.name}</span> <small>{option.count}</small>
+    <section className="mp-screen mp-reading-lists" data-testid="reading-lists">
+      <header className="mp-screen__head">
+        <h1 className="hoard-display">{t('Reading lists')}</h1>
+        <Link to={returnToLibrary}>{t('Library')}</Link>
+      </header>
+      <form className="mp-filters" onSubmit={create}>
+        <label>{t('List name')} <input name="name" required /></label>
+        <Button type="submit" size="sm" label={t('Create reading list')} loading={saving} />
+      </form>
+      {(!id || list?.id === id) && <ReferenceImport key={id} list={id ? list : null} saving={saving} change={change} />}
+      {loading && <p role="status">{t('Loading reading lists…')}</p>}
+      {error && <p role="alert">{error} <button type="button" onClick={() => setReload(value => value + 1)}>{t('Retry')}</button></p>}
+      {!!lists.length && <nav aria-label={t('Reading lists')} className="mp-reading-lists__nav">
+        {lists.map(option => <Link key={option.id} to={listHref(option.id)} aria-current={option.id === id ? 'page' : undefined}>
+          {option.name} <span className="fs-muted">({option.count})</span>
         </Link>)}
       </nav>}
       {!loading && !error && !list && !lists.length && !id && <EmptyState
         title={t('No reading lists yet.')} body={t('Create a list or add a source from its item page.')} />}
-      {(!id || list?.id === id) && <ReferenceImport key={id} list={id ? list : null} saving={saving} change={change} />}
-        </div>
-      </div>
-      <div className="mp-split__detail">
-        {asked && <Link className="mp-reading-lists__back" to={narrow() ? '/reading-lists' : returnToLibrary}>{t(narrow() ? 'Reading lists' : 'Library')}</Link>}
-      {loading && <p role="status">{t('Loading reading lists…')}</p>}
-      {error && <p role="alert">{error} <button type="button" onClick={() => setReload(value => value + 1)}>{t('Retry')}</button></p>}
       {!loading && !error && !list && id && <p role="status">{t('Reading list not found.')}</p>}
       {!loading && list && list.id === id && <section data-testid="reading-list-detail">
-        <h2 data-proposal-path="name">{list.name}</h2>
-        <Proposals key={list.id} uri={`hoard://mopple/reading-list/${encodeURIComponent(list.id)}`} root=".mp-reading-lists" onApplied={() => setReload(value => value + 1)} />
+        <h2>{list.name}</h2>
         {!!list.entries.length && <ReferenceCopy key={list.id} list={list} />}
         {!!list.entries.length && <ProjectReference key={list.entries.map(entry => entry.id).join('-')} listId={list.id} />}
         {!list.entries.length && <p className="fs-muted">{t('This list has no sources yet.')}</p>}
-        <ul className="mp-list" data-proposal-path="entries">
-          {list.entries.map(entry => <li className="mp-reading-lists__entry" key={entry.id} data-proposal-path={`entries/${encodeURIComponent(entry.id)}`}>
+        <ul className="mp-list">
+          {list.entries.map(entry => <li className="mp-reading-lists__entry" key={entry.id}>
             <Link to={itemHref(entry.uri, entry.scope, entry.locator, entry.revision ?? undefined)}
               state={{readingList: listHref(id), readingListName: list.name}}>{entry.title}</Link>
             {entry.locator && <span className="fs-muted">{readableLocator(entry.locator)}</span>}
@@ -120,7 +111,6 @@ export function ReadingLists() {
         <Button size="sm" variant="ghost" label={t('Delete reading list')} disabled={saving}
           onClick={() => void change({action: 'delete', id})} />
       </section>}
-      </div>
     </section>
   );
 }
@@ -257,7 +247,7 @@ function ReferenceCopy({ list }: { list: ReadingList }) {
         return <li key={id}>
           {entry ? <Link to={itemHref(entry.uri, entry.scope, entry.locator, entry.revision ?? undefined)}
             state={{readingList: listHref(list.id), readingListName: list.name}}>
-            {title}{entry.locator && ', ' + readableLocator(entry.locator)}
+            {title}{entry.locator && ' · ' + readableLocator(entry.locator)}
           </Link> : title} — {omission(reason)}
         </li>;
       })}</ul>

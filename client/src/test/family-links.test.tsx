@@ -59,28 +59,36 @@ describe('family links', () => {
     expect(q('[data-testid="item-scope-inferred"]')).toBeNull();
   });
 
-  it('a library result opens in its own app from the detail beside the list, through the store when the script is absent', async () => {
+  it('library results draw the URI as a family link, and open it through the store when the script is absent', async () => {
     const calls = mockFetch({
       '/api/store/recall': {
         hits: [{ uri: 'hoard://writer/note/a', kind: 'note', title: 'Plan', snippet: 'plan', by_app: 'writer', locator: 'p2', why: {},
           scope: { sphere: 'personal', project: null, world: null }, valid_from: now, recorded_from: now }],
         mode: 'text', vector_status: 'available', offset: 0, total: 1, has_more: false, terms: { used: ['plan'], dropped: [], too_short: [] }, freshness: {},
       },
-      '/api/store/item_page': { ...WORK_PAGE, item: { ...WORK_PAGE.item, uri: 'hoard://writer/note/a', kind: 'note', title: 'Plan', app: 'writer' } },
       '/api/store/open': { ok: true, url: 'http://127.0.0.1:5300/#/notes/a', app: 'writer', exact: true, state: 'running' },
     });
     view = await mount(<LibraryScreen />);
     setInput(q('[data-testid="library-query"]') as HTMLInputElement, 'plan');
     await act(async () => (q('form[role="search"]') as HTMLFormElement).requestSubmit());
     await settle();
-    const row = q('[data-testid="library-hit"]');
-    expect(row.dataset.hoardThing).toBe('hoard://writer/note/a');
-    const link = q('[data-testid="detail"] [data-testid="item-open-link"]') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('http://127.0.0.1:5300/#/notes/a');
+    expect(all('.mp-hit code').length).toBe(0);
+    const link = q('[data-testid="library-hit-uri"]') as HTMLAnchorElement;
+    expect(link.className).toBe('hoard-uri');
+    expect(link.dataset.hoardUri).toBe('hoard://writer/note/a');
+    expect(link.dataset.hoardLocator).toBe('p2');
+    expect(link.textContent).toBe('writer \u00b7 Plan');
+    const tab = { opener: {}, location: { href: '' } };
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => tab as unknown as Window);
+    await act(async () => link.click());
+    await settle();
+    expect(opened).toHaveBeenCalledTimes(1);
     expect(calls.find((c) => c.url.startsWith('/api/store/open'))?.url).toBe('/api/store/open?uri=hoard%3A%2F%2Fwriter%2Fnote%2Fa&locator=p2');
+    expect(tab.location.href).toBe('http://127.0.0.1:5300/#/notes/a');
+    expect(tab.opener).toBeNull();
   });
 
-  it('each row of the news names its thing, so the family can preview, drag and open it', async () => {
+  it('news draws each URI as a family link', async () => {
     mockFetch({
       '/api/store/recent': {
         items: [{ uri: 'hoard://writer/note/a', title: 'Plan', kind: 'note', app: 'writer', by_app: 'writer', scope: { sphere: 'personal' },
@@ -91,8 +99,8 @@ describe('family links', () => {
     });
     view = await mount(<RecentScreen />);
     await settle();
-    const row = q('[data-testid="recent-item"]');
-    expect(row.dataset.hoardThing).toBe('hoard://writer/note/a');
-    expect(row.dataset.hoardTitle).toBe('Plan');
+    const link = q('[data-testid="recent-item-uri"]') as HTMLAnchorElement;
+    expect(link.dataset.hoardUri).toBe('hoard://writer/note/a');
+    expect(link.textContent).toBe('writer \u00b7 Plan');
   });
 });

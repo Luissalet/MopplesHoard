@@ -2,10 +2,9 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { AlertTriangle, Archive, BookMarked, Check, Plus, RefreshCw, Search, Sprout, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
 import { Button, EmptyState, Skeleton } from '../components';
 import * as api from '../adapters/skills';
-import { narrow } from '../components/Rows';
 import type { AppView, FamilyApp, Filters, Gap, Skill, SkillSummary, Source, Stats, Suggested, TagCount } from '../adapters/skills';
 import { NoteMarkdown } from './brain/NoteMarkdown';
-import { locale, t, tn, useLang } from '../i18n';
+import { t, tn, useLang } from '../i18n';
 import { ProcedureExamples } from './ProcedureExamples';
 import { SkillDrafts } from './SkillDrafts';
 import './skills.css';
@@ -52,7 +51,7 @@ export function whyLine(skill: SkillSummary): string {
   if (why.matched_tags.length) parts.push(`${t('tags')}: ${why.matched_tags.join(', ')}`);
   if (why.matched_terms.length) parts.push(`${t('words')}: ${why.matched_terms.join(', ')}`);
   if (why.signals.meaning) parts.push(t('close in meaning'));
-  return parts.join(', ');
+  return parts.join(' · ');
 }
 
 function SkillRow({ skill, current, onOpen }: { skill: SkillSummary; current: boolean; onOpen: () => void }) {
@@ -68,7 +67,7 @@ function SkillRow({ skill, current, onOpen }: { skill: SkillSummary; current: bo
         <span className="mp-skill__desc">{skill.description}</span>
         <span className="mp-skill__meta fs-muted">
           {skill.source_label}
-          {whyLine(skill) && `, ${whyLine(skill)}`}
+          {whyLine(skill) && ` · ${whyLine(skill)}`}
         </span>
       </button>
     </li>
@@ -117,16 +116,16 @@ function Detail({ slug, need, onChanged }: { slug: string; need: string; onChang
           <span className="mp-badge" data-tone={skill.state}>{t(STATE_LABEL[skill.state])}</span>
           <span>{t('Trust')} {percent(skill.trust)}</span>
           <span>{tn(skill.uses, 'used {n} time', 'used {n} times')}</span>
-          <span>{skill.helpful} <ThumbsUp size={12} aria-label={t('helpful')} />, {skill.unhelpful} <ThumbsDown size={12} aria-label={t('not helpful')} /></span>
+          <span>{skill.helpful} <ThumbsUp size={12} aria-label={t('helpful')} /> · {skill.unhelpful} <ThumbsDown size={12} aria-label={t('not helpful')} /></span>
           <span>{skill.source_label}</span>
-          <span data-reuse={skill.reuse}>{skill.license || t('no licence found')}, {t(REUSE_LABEL[skill.reuse])}</span>
+          <span data-reuse={skill.reuse}>{skill.license || t('no licence found')} · {t(REUSE_LABEL[skill.reuse])}</span>
           {skill.origin_url && <a className="fs-link" href={skill.origin_url} target="_blank" rel="noreferrer">{t('Original')}</a>}
         </p>
         {skill.review && (
           <p className="fs-muted" data-testid="skill-review">
             {t('First reading by the local model')}: {skill.review.quality}/5
-            {!skill.review.procedure && `, ${t('not a procedure')}`}
-            {skill.review.reason && `, ${skill.review.reason}`}
+            {!skill.review.procedure && ` · ${t('not a procedure')}`}
+            {skill.review.reason && ` · ${skill.review.reason}`}
           </p>
         )}
         {skill.flags.length > 0 && (
@@ -186,8 +185,6 @@ function Find({ stats, onChanged }: { stats: Stats | null; onChanged: () => void
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [facet, setFacet] = useState('domain');
-  // The first one is open already where there is room beside the list.
-  const shown = open || (narrow() ? '' : items?.[0]?.slug ?? '');
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -293,18 +290,18 @@ function Find({ stats, onChanged }: { stats: Stats | null; onChanged: () => void
         )}
         <p className="fs-muted" data-testid="skills-count">
           {asked ? tn(total, '{n} suggestion', '{n} suggestions') : tn(total, '{n} skill', '{n} skills')}
-          {asked && <>, <button type="button" className="fs-link" onClick={() => { setAsked(''); setNeed(''); }}>{t('Back to the whole bank')}</button></>}
+          {asked && <> · <button type="button" className="fs-link" onClick={() => { setAsked(''); setNeed(''); }}>{t('Back to the whole bank')}</button></>}
         </p>
         {items === null && !error && <Skeleton label={t('Loading skills')} count={6} />}
         {items !== null && items.length === 0 && !asked && (
           <EmptyState title={t('No skills here')} body={stats && stats.skills === 0 ? t('Add a source in the Sources tab to fill the bank.') : t('Nothing matches these filters.')} />
         )}
         <ul className="mp-list" data-testid="skills-list">
-          {(items ?? []).map((skill) => <SkillRow key={skill.slug} skill={skill} current={shown === skill.slug} onOpen={() => setOpen(skill.slug)} />)}
+          {(items ?? []).map((skill) => <SkillRow key={skill.slug} skill={skill} current={open === skill.slug} onOpen={() => setOpen(skill.slug)} />)}
         </ul>
       </div>
       <div className="mp-skills__right">
-        {shown ? <Detail key={shown} slug={shown} need={asked} onChanged={onChanged} /> : null}
+        {open ? <Detail slug={open} need={asked} onChanged={onChanged} /> : <EmptyState title={t('Pick a skill')} body={t('Its procedure, tags and record appear here.')} />}
       </div>
     </div>
   );
@@ -384,9 +381,9 @@ function Sources({ stats, onChanged }: { stats: Stats | null; onChanged: () => v
             <div>
               <strong>{s.label}</strong> <span className="fs-chip">{s.kind === 'github' ? t('Repository') : t('Folder')}</span>
               <p className="fs-muted">
-                <code>{s.location}</code>, {tn(s.skills, '{n} skill', '{n} skills')}, {s.license || t('no licence found')}
-                {s.last_scan && `, ${t('read')} ${new Date(s.last_scan).toLocaleString(locale())}`}
-                {typeof s.last_result.error === 'string' && `, ${t('failed')}: ${s.last_result.error}`}
+                <code>{s.location}</code> · {tn(s.skills, '{n} skill', '{n} skills')} · {s.license || t('no licence found')}
+                {s.last_scan && ` · ${t('read')} ${new Date(s.last_scan).toLocaleString()}`}
+                {typeof s.last_result.error === 'string' && ` · ${t('failed')}: ${s.last_result.error}`}
               </p>
             </div>
             <div className="mp-source__actions">
@@ -482,7 +479,7 @@ function Apps({ onChanged }: { onChanged: () => void }) {
               {view.suggested.map((skill) => (
                 <li key={skill.slug} className="mp-source hoard-card" data-testid="app-suggested">
                   <div>
-                    <strong>{skill.name}</strong> <span className="fs-muted">{t(STATE_LABEL[skill.state])}, {skill.source_label}</span>
+                    <strong>{skill.name}</strong> <span className="fs-muted">{t(STATE_LABEL[skill.state])} · {skill.source_label}</span>
                     <p className="fs-muted">{skill.description}</p>
                   </div>
                   {skill.assignable
@@ -514,7 +511,7 @@ function Gaps({ onChanged }: { onChanged: () => void }) {
         <li key={gap.need} className="mp-source hoard-card" data-testid="gap-row">
           <div>
             <strong>{gap.need}</strong>
-            <p className="fs-muted">{tn(gap.hits, 'asked {n} time', 'asked {n} times')}{gap.app && `, ${gap.app}`}{gap.best_slug && `, ${t('closest')}: ${gap.best_slug}`}</p>
+            <p className="fs-muted">{tn(gap.hits, 'asked {n} time', 'asked {n} times')}{gap.app && ` · ${gap.app}`}{gap.best_slug && ` · ${t('closest')}: ${gap.best_slug}`}</p>
           </div>
           <Button size="sm" variant="ghost" icon={X} label={t('Dismiss')} onClick={() => api.closeGap(gap.need).then(() => { load(); onChanged(); }).catch((err: unknown) => setError(reason(err)))} />
         </li>
@@ -540,9 +537,10 @@ export function SkillsScreen() {
       <header className="mp-screen__head">
         <h1 className="hoard-display">{t('Skills')}</h1>
         {stats && (
-          <span className="fs-muted" data-testid="skills-stats" title={stats.meaning_search ? undefined : t('search by words and tags (no embedding model)')}>
-            {tn(stats.skills, '{n} skill', '{n} skills')}, {stats.shelved} {t('shelved')}, {stats.candidates} {t('candidates')}, {stats.tags} {t('tags')}
-            {stats.flagged > 0 && `, ${stats.flagged} ${t('flagged')}`}
+          <span className="fs-muted" data-testid="skills-stats">
+            {tn(stats.skills, '{n} skill', '{n} skills')} · {stats.shelved} {t('shelved')} · {stats.candidates} {t('candidates')} · {stats.tags} {t('tags')}
+            {stats.flagged > 0 && ` · ${stats.flagged} ${t('flagged')}`}
+            {!stats.meaning_search && ` · ${t('search by words and tags (no embedding model)')}`}
           </span>
         )}
         <div className="mp-tabs" role="tablist">

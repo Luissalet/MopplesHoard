@@ -5,7 +5,6 @@ import { Button } from '../components';
 import { FamilyLink } from '../components/FamilyLinks';
 import { t } from '../i18n';
 import { readableLocator } from '../lib/locator';
-import { appName, kindName } from '../lib/names';
 
 interface RelatedItem {
   uri: string;
@@ -52,7 +51,8 @@ export function RelatedItems({ uri, scope, onCount }: { uri: string; scope: Scop
             <li key={item.uri}>
               {item.external ? <span>{item.title}</span> : <Link to={itemHref(item.uri, scope, item.locator)}>{item.title}</Link>}
               <span className="fs-muted">
-                {[appName(item.app), item.kind && kindName(item.kind).toLowerCase(), item.locator && readableLocator(item.locator), t(item.reason === 'linked' ? 'Linked' : 'Text match').toLowerCase()].filter(Boolean).join(', ')}
+                {item.app}{item.kind && ` · ${t(item.kind)}`}{item.locator && ` · ${readableLocator(item.locator)}`}
+                {` · ${t(item.reason === 'linked' ? 'Linked' : 'Text match')}`}
               </span>
               <FamilyLink uri={item.uri} scope={scope} locator={item.locator} testId="related-open">{t('Open in its app')}</FamilyLink>
             </li>

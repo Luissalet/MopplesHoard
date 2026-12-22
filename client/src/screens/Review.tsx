@@ -11,7 +11,9 @@ export function ReviewScreen() {
   const navigate = useNavigate();
   return (
     <section className="mp-screen" data-testid="review">
-      <h1 className="mp-sr">{t('Review')}</h1>
+      <header className="mp-screen__head">
+        <h1 className="hoard-display">{t('Review')}</h1>
+      </header>
       <ReviewPanel
         onOpenNote={(path) => navigate(`/brain?note=${encodeURIComponent(path)}`)}
         onOpenEntity={(id) => navigate(`/entities?id=${encodeURIComponent(id)}`)}

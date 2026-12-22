@@ -7,7 +7,6 @@ import { itemHref } from '../adapters/mopple';
 import { Button, EmptyState, Skeleton } from '../components';
 import { MemoryWait, useFailure } from '../components/MemoryPulse';
 import { t, tn } from '../i18n';
-import { appName, kindName } from '../lib/names';
 import { absoluteTime, relativeTime } from '../lib/time';
 import './impact.css';
 
@@ -43,6 +42,7 @@ export function revisionText(revision: string): string {
   return bare.length > 14 ? `${bare.slice(0, 10)}…` : bare;
 }
 
+const appName = (app: string) => app.charAt(0).toUpperCase() + app.slice(1);
 
 function projectTitle(group: ImpactProject): string {
   if (group.name) return group.name;
@@ -72,9 +72,9 @@ function Work({ work, onUpdated }: { work: ImpactWork; onUpdated: () => void }) 
       <span className="mp-impact__state" data-state={work.state} title={t(WHY[work.state])}>{t(STATE[work.state])}</span>
       <div className="mp-impact__what">
         <strong>{href ? <Link to={href}>{work.title}</Link> : work.title}</strong>
-        <span className="fs-muted">{kindName(work.kind)}, {appName(work.app)}</span>
+        <span className="fs-muted">{t(work.kind)} · {work.app}</span>
         <p>{t(RELATION[work.relation] ?? 'Made from {source}', { source: `«${work.via.title}»` })}
-          {work.depth > 1 && <span className="fs-muted">, {t('{n} steps away', { n: work.depth })}</span>}</p>
+          {work.depth > 1 && <span className="fs-muted"> · {t('{n} steps away', { n: work.depth })}</span>}</p>
         {work.state === 'update' && work.used_revision && work.source_revision && work.used_revision !== work.source_revision && (
           <p className="fs-muted">{t('Used {used}; now it is {now}', {
             used: revisionText(work.used_revision), now: revisionText(work.source_revision) })}</p>
@@ -111,11 +111,11 @@ function Stale() {
           <li key={source.uri} className="mp-hit hoard-card">
             <div className="mp-hit__head">
               <Link className="mp-hit__title" to={`/impact?uri=${encodeURIComponent(source.uri)}`}>{source.title}</Link>
-              <span className="fs-muted">{kindName(source.kind)}, {appName(source.app)}</span>
+              <span className="fs-muted">{t(source.kind)} · {source.app}</span>
             </div>
             <p className="mp-hit__meta fs-muted">
               {tn(source.works, '{n} work to look at', '{n} works to look at')}
-              {source.changed_at && `, ${t('changed {when}', { when: relativeTime(source.changed_at) })}`}
+              {source.changed_at && ` · ${t('changed {when}', { when: relativeTime(source.changed_at) })}`}
             </p>
           </li>
         ))}
@@ -177,7 +177,7 @@ export function ImpactScreen() {
       <header className="mp-screen__head"><h1 className="hoard-display">{t('Impact')}</h1></header>
       <form className="mp-filters" onSubmit={submit}>
         <label className="mp-filters__query">{t('File, title or address')}
-          <input value={text} onChange={event => setText(event.target.value)} placeholder="hoard://…, informe.xlsx" data-testid="impact-query" /></label>
+          <input value={text} onChange={event => setText(event.target.value)} placeholder="hoard://… · informe.xlsx" data-testid="impact-query" /></label>
         <Button type="submit" variant="primary" icon={Search} label={t('See what depends on it')} testId="impact-go" />
       </form>
 
@@ -192,7 +192,7 @@ export function ImpactScreen() {
           <ul className="mp-list">
             {found.candidates.map(item => <li key={item.uri} className="mp-hit hoard-card">
               <div className="mp-hit__head"><Link className="mp-hit__title" to={`/impact?uri=${encodeURIComponent(item.uri)}`}>{item.title}</Link>
-                <span className="fs-muted">{kindName(item.kind)}, {appName(item.app)}</span></div>
+                <span className="fs-muted">{t(item.kind)} · {item.app}</span></div>
             </li>)}
           </ul>
         </section>
@@ -201,8 +201,8 @@ export function ImpactScreen() {
       {impact && <>
         <section className="mp-impact__source hoard-card" data-testid="impact-source">
           <h2>{impact.source.in_memory ? <Link to={itemHref(impact.source.uri)}>{impact.source.title}</Link> : impact.source.title}</h2>
-          <p className="fs-muted">{kindName(impact.source.kind)}, {appName(impact.source.app)}
-            {impact.source.changed_at && <>, {t('changed {when}', { when: relativeTime(impact.source.changed_at) })}</>}</p>
+          <p className="fs-muted">{t(impact.source.kind)} · {impact.source.app}
+            {impact.source.changed_at && <> · {t('changed {when}', { when: relativeTime(impact.source.changed_at) })}</>}</p>
           {impact.source.state === 'replaced' && <p className="fs-notice" data-tone="warning">
             {impact.source.replaced_by
               ? <>{t('Another item took its place:')} <Link to={`/impact?uri=${encodeURIComponent(impact.source.replaced_by.uri)}`}>{impact.source.replaced_by.uri}</Link></>
@@ -212,8 +212,8 @@ export function ImpactScreen() {
             {impact.source.versions.map(version => <li key={version.revision}>
               <button type="button" className="fs-chip" title={version.revision} aria-pressed={revision === version.revision}
                 data-state={version.state} onClick={() => patch({ revision: revision === version.revision ? '' : version.revision })}>
-                {revisionText(version.revision)}, {version.state === 'current' ? t('current version') : t('replaced version')}
-                {version.works > 0 && `, ${tn(version.works, '{n} work', '{n} works')}`}
+                {revisionText(version.revision)} · {version.state === 'current' ? t('current version') : t('replaced version')}
+                {version.works > 0 && ` · ${tn(version.works, '{n} work', '{n} works')}`}
               </button>
             </li>)}
           </ul>}
@@ -230,7 +230,7 @@ export function ImpactScreen() {
         </section>
         {projects.map(group => (
           <section key={`${group.sphere}|${group.project}`} data-testid="impact-project">
-            <h2>{projectTitle(group)} <span className="fs-muted">{t(group.sphere)}, {tn(group.works.length, '{n} work', '{n} works')}</span></h2>
+            <h2>{projectTitle(group)} <span className="fs-muted">{t(group.sphere)} · {tn(group.works.length, '{n} work', '{n} works')}</span></h2>
             <ul className="mp-impact__works">
               {group.works.map(work => <Work key={work.uri} work={work} onUpdated={() => setRetry(retry + 1)} />)}
             </ul>

@@ -21,7 +21,6 @@ import {
   type Transform,
 } from './graphSim';
 import { t, tn } from '../../i18n';
-import { kindName } from '../../lib/names';
 import { CanvasActions } from './CanvasActions';
 
 /**
@@ -54,7 +53,7 @@ function prefersReducedMotion(): boolean {
 
 export function GraphView({ center, onOpenNote, onOpenEntity, onVaultChanged, compact = false }: { center?: string; onOpenNote: (path: string) => void; onOpenEntity: (id: string) => void; onVaultChanged?: () => void; compact?: boolean }) {
   const [scope, setScope] = useState<GraphScope>('notes');
-  const [local, setLocal] = useState(Boolean(center) && center !== 'Home.md');
+  const [local, setLocal] = useState(Boolean(center));
   const [depth, setDepth] = useState(2);
   const [graph, setGraph] = useState<BrainGraph | null>(null);
   const [loading, setLoading] = useState(true);
@@ -70,7 +69,7 @@ export function GraphView({ center, onOpenNote, onOpenEntity, onVaultChanged, co
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    setLocal(Boolean(center) && center !== 'Home.md');
+    setLocal(Boolean(center));
   }, [center]);
 
   useEffect(() => {
@@ -379,7 +378,7 @@ export function GraphView({ center, onOpenNote, onOpenEntity, onVaultChanged, co
         {KIND_ORDER.filter((k) => counts[k]).map((kind) => (
           <button key={kind} type="button" className="fs-brain__legend-item" data-kind={kind} data-off={off.has(kind) || undefined} onClick={() => toggleKind(kind)}>
             <span className="fs-brain__legend-dot" data-kind={kind} aria-hidden="true" />
-            {kindName(kind)} <b>{counts[kind]}</b>
+            {kind} <b>{counts[kind]}</b>
           </button>
         ))}
       </div>

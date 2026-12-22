@@ -57,7 +57,7 @@ function pagedRecall(total: number) {
 
 describe('Library search modes', () => {
   it('pages through the whole list with the exact total', async () => {
-    const calls = mockFetch({ '/api/store/recall': pagedRecall(45) }, '/api/store/recall');
+    const calls = mockFetch({ '/api/store/recall': pagedRecall(45) });
     view = await mount(<LibraryScreen />);
     setInput(q('[data-testid="library-query"]') as HTMLInputElement, 'river');
     await submit();
@@ -85,7 +85,7 @@ describe('Library search modes', () => {
   });
 
   it('asks again from the first page when the match or the order changes', async () => {
-    const calls = mockFetch({ '/api/store/recall': pagedRecall(45) }, '/api/store/recall');
+    const calls = mockFetch({ '/api/store/recall': pagedRecall(45) });
     view = await mount(<LibraryScreen />);
     setInput(q('[data-testid="library-query"]') as HTMLInputElement, 'river delta');
     await submit();
@@ -103,12 +103,11 @@ describe('Library search modes', () => {
   });
 
   it('does not search when a view option changes before the first search', async () => {
-    const calls = mockFetch({ '/api/store/recall': pagedRecall(3) }, '/api/store/recall');
+    const calls = mockFetch({ '/api/store/recall': pagedRecall(3) });
     view = await mount(<LibraryScreen />);
     setInput(q('[data-testid="library-match"]') as HTMLSelectElement, 'text');
     await click('[data-testid="library-granularity-passage"]');
     expect(calls).toHaveLength(0);
-    await settle();
     expect(q('[data-testid="empty-state"]').textContent).toContain('Nothing searched yet');
   });
 
@@ -142,7 +141,7 @@ describe('Library search modes', () => {
           ],
         };
       },
-    }, '/api/store/recall');
+    });
     view = await mount(<LibraryScreen />);
     setInput(q('[data-testid="library-query"]') as HTMLInputElement, 'deposit');
     await submit();
@@ -197,7 +196,7 @@ describe('Library search modes', () => {
 
   it('offers a retry after a failure and lists the apps seen for the app filter', async () => {
     let fail = true;
-    const calls = mockFetch({ '/api/store/recall': (url: string, init?: RequestInit) => (fail ? 500 : pagedRecall(2)(url, init)) }, '/api/store/recall');
+    const calls = mockFetch({ '/api/store/recall': (url: string, init?: RequestInit) => (fail ? 500 : pagedRecall(2)(url, init)) });
     view = await mount(<LibraryScreen />);
     setInput(q('[data-testid="library-query"]') as HTMLInputElement, 'x');
     await submit();
@@ -251,7 +250,7 @@ describe('Sources: refresh and vectors', () => {
     await settle();
 
     const notes = q('[data-testid="refresh-row-notes"]');
-    expect(notes.textContent).toContain('agents, every 12 hours');
+    expect(notes.textContent).toContain('agents · every 12 hours');
     expect(notes.querySelector('[data-testid="refresh-result"]')?.textContent).toBe('complete');
     expect(notes.textContent).toContain('4.2 s');
     expect(notes.querySelector('[data-testid="refresh-counts"]')?.textContent).toBe('+12~3−1');
@@ -270,7 +269,7 @@ describe('Sources: refresh and vectors', () => {
     expect(q('[data-testid="vectors-items"]').textContent).toContain('old:768 (20)');
     expect(q('[data-testid="vectors-items"] [role="progressbar"]').getAttribute('aria-valuenow')).toBe('75');
     expect(q('[data-testid="vectors-chunks"]').textContent).toContain('100 of 400');
-    expect(q('[data-testid="vectors-filler"]').textContent).toContain('running, 32 embedded since start');
+    expect(q('[data-testid="vectors-filler"]').textContent).toContain('running · 32 embedded since start');
   });
 
   it('asks before a refresh, forces only that source and follows it until it ends', async () => {
@@ -347,7 +346,7 @@ describe('helpers', () => {
   it('reads locators the way a person says them', () => {
     expect(readableLocator('page:7')).toBe('page 7');
     expect(readableLocator('p-0123456789abcdef-0')).toBe('paragraph 1');
-    expect(readableLocator('ord:2/chunk:x1/page:9')).toBe('page 9, part 3');
+    expect(readableLocator('ord:2/chunk:x1/page:9')).toBe('page 9 · part 3');
     expect(readableLocator('s4')).toBe('transcript segment 5');
     expect(readableLocator('L3:1-L8:2')).toBe('lines 3–8');
     expect(readableLocator('text:0-1200')).toBe('text, characters 0–1200');
