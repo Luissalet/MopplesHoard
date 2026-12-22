@@ -96,7 +96,8 @@ def _read_file(path: Path, prefix: str = "") -> list[dict]:
     data = path.read_bytes()
     suffix = path.suffix.lower()
     if suffix in (".md", ".markdown", ".txt"):
-        text = data.decode("utf-8", "replace")
+        from ..hoard_link.docs.textclean import decode_text
+        text = decode_text(data)
         sections, current, title = [], [], "inicio"
         for line in text.splitlines():
             heading = re.match(r"^#{1,4}\s+(.+)", line)
@@ -120,6 +121,8 @@ def _read_file(path: Path, prefix: str = "") -> list[dict]:
             out.append({"locator": prefix + place, "text": _clean(unit["text"])})
     if not out and _clean(read.get("text")):
         out.append({"locator": prefix + "texto", "text": _clean(read["text"])})
+    if not out and suffix == ".pdf" and any("no PDF library" in str(note) for note in read.get("notes") or []):
+        raise ValueError("PDF files cannot be read here: install pypdfium2 in Mopple's environment.")
     return out
 
 

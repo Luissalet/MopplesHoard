@@ -44,3 +44,27 @@ def test_a_new_name_is_recognised_as_soon_as_it_reaches_the_library(tmp_path, mo
     sync(bank_of(c.app).store, tmp_path)
     known = c.post("/api/known", json={"uri": "hoard://x/note/1", "text": "Llamar a Bruno Sanz"}).json()
     assert [n["name"] for n in known["names"]] == ["Bruno Sanz"]
+
+
+def _pdf(text):
+    body = b"BT /F1 12 Tf 60 760 Td (" + text.encode("latin-1") + b") Tj ET"
+    parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+             b"<</Length %d>>stream\n" % len(body) + body + b"\nendstream", b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>"]
+    out, at = b"%PDF-1.4\n", []
+    for n, part in enumerate(parts, 1):
+        at.append(len(out))
+        out += b"%d 0 obj" % n + part + b"endobj\n"
+    end = len(out)
+    return out + b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % p for p in at) + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % end
+
+
+def test_a_pdf_is_read_and_a_document_gives_back_its_headings(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch)
+    kept = c.post("/api/keep/file", params={"name": "contrato.pdf"}, content=_pdf("La renta es de 820 euros al mes.")).json()
+    page = c.get("/api/store/item_page", params={"uri": kept["uri"], "scope_mode": "all"}).json()
+    assert "820 euros" in page["chunks"][0]["text"]
+    text = "# Muros\n\nDos veranos.\n\n## Con cal\n\nDeja pasar el vapor.\n"
+    note = c.post("/api/keep/file", params={"name": "muros.md"}, content=text.encode()).json()
+    token = {"Authorization": "Bearer " + (tmp_path / "mcp-token").read_text().strip()} if (tmp_path / "mcp-token").exists() else {}
+    got = c.get("/api/family/material", params={"uri": note["uri"], "type": "text/markdown"}, headers=token).json()["text"]
+    assert "## Con cal\n\nDeja pasar el vapor." in got

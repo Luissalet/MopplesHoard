@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from .brain_index import ENTITY
@@ -19,6 +20,19 @@ _TYPES = {"person": ("Persona", "Person"), "project": ("Proyecto", "Project"), "
 
 def _line(text, size=160):
     return " ".join(str(text or "").replace("#", " ").replace("[[", "").replace("]]", "").replace("**", "").split())[:size]
+
+
+def headed(chunks, title="") -> str:
+    """The passages with the headings they were under (their place in the document), without pages or repeats."""
+    out, last = [], title
+    for chunk in chunks:
+        place = re.sub(r" \(\d+\)$", "", str(chunk.get("locator") or "")).strip()
+        if place and place != last and not re.fullmatch(r"(p|pág|page|parte|part|section|slide|sheet|texto|inicio)\.?( \d+)?", place, re.I) \
+                and not str(chunk["text"]).lstrip("# ").startswith(place):
+            out.append(f"## {place}")
+        last = place or last
+        out.append(str(chunk["text"]))
+    return "\n\n".join(out)
 
 
 def note_markdown(text) -> str:
@@ -178,7 +192,7 @@ class Shelf:
             file = self._file(item)
             if type_ == "document/pdf":
                 return fm.file(file, type_) if file is not None and file.suffix == ".pdf" else None
-            return fm.content(f"# {item['title']}\n\n" + "\n\n".join(c["text"] for c in page["chunks"]) + "\n")
+            return fm.content(f"# {item['title']}\n\n" + headed(page["chunks"], item["title"]) + "\n")
         body = note_markdown(item["text"]).strip()
         return fm.content(f"# {item['title']}\n\n{body}\n" if not body.startswith("# ") else body + "\n")
 
