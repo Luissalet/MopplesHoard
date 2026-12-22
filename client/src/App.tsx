@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Brain, ClipboardCheck, Clock, Database, Gauge, GraduationCap, Library as LibraryIcon, Menu, Network, Plus, SunMoon, Users, Waypoints } from 'lucide-react';
+import { BookOpen, Brain, ClipboardCheck, Clock, Database, Gauge, GraduationCap, Library as LibraryIcon, Menu, Mic, Network, Plus, SunMoon, Users, Waypoints } from 'lucide-react';
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { getJson } from './adapters/api';
 import { setupGestures } from './lib/gestures';
@@ -112,6 +112,7 @@ export function Shell() {
         <b className="mp-brand">Mopple</b>
         <span className="h-crece" />
         <button type="button" className="h-btn mp-keepbtn" onClick={() => setKeeping(true)} data-testid="keep-open"><Plus size={15} aria-hidden /><span>{t('Keep')}</span></button>
+        <button type="button" className="h-btn h-btn-0 h-btn-i mp-talk" data-hoard-talk="" title={t('Talk')} aria-label={t('Talk')}><Mic size={16} aria-hidden /></button>
         <button type="button" className="h-btn h-btn-0 h-btn-i" onClick={flipTheme} title={t('Light or dark')} aria-label={t('Light or dark')}><SunMoon size={16} aria-hidden /></button>
         <label className="mp-lang">
           <span className="mp-sr">{t('Language')}</span>

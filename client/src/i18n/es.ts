@@ -58,6 +58,7 @@ export const es: Record<string, string> = {
   'More': 'Más',
   'Main sections': 'Secciones principales',
   'Light or dark': 'Claro u oscuro',
+  'Talk': 'Hablar',
   'Keep': 'Guardar',
   'Keep in the memory': 'Guardar en la memoria',
   'A text, a web address or a dropped file': 'Un texto, una dirección web o un fichero que sueltes aquí',

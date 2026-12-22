@@ -10,6 +10,9 @@ html, body, #root { height: 100%; margin: 0; }
 /* Bar, sections, status */
 .mp-brand { font-weight: 600; margin-inline-end: var(--hoard-3); }
 .mp-lang .h-sel { width: 104px; }
+/* On a phone there is no Ctrl K to hold: this is where one talks. */
+.mp-talk { touch-action: none; }
+@media (pointer: fine) { .mp-talk { display: none; } }
 .mp-nav section + section { margin-top: var(--hoard-3); }
 .mp-nav h2 { margin: 0; padding: 4px 8px; font-size: var(--hoard-f0); line-height: 16px; font-weight: 500; color: var(--hoard-tinta-3); }
 .mp-nav a.h-fila { text-decoration: none; }
