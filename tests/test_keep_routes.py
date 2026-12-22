@@ -68,3 +68,5 @@ def test_a_pdf_is_read_and_a_document_gives_back_its_headings(tmp_path, monkeypa
     token = {"Authorization": "Bearer " + (tmp_path / "mcp-token").read_text().strip()} if (tmp_path / "mcp-token").exists() else {}
     got = c.get("/api/family/material", params={"uri": note["uri"], "type": "text/markdown"}, headers=token).json()["text"]
     assert "## Con cal\n\nDeja pasar el vapor." in got
+    formats = {t["uri"]: t["formats"] for t in c.get("/api/family/things", params={"kind": "document"}, headers=token).json()["things"]}
+    assert formats[note["uri"]] == ["text/markdown"] and formats[kept["uri"]] == ["document/pdf", "text/markdown"]

@@ -73,7 +73,7 @@ class Shelf:
         with self.store_of()._transaction() as conn:
             found = conn.execute(f"""
                 SELECT i.uri, i.kind, i.title, substr(i.text, 1, 400) AS text, i.meta, i.project, i.created_at, i.recorded_from,
-                       d.revision, (SELECT count(*) FROM chunks c WHERE c.document_uri = i.uri) AS passages,
+                       d.revision, (SELECT s.payload FROM sources s WHERE s.uri = d.source_uri) AS file, (SELECT count(*) FROM chunks c WHERE c.document_uri = i.uri) AS passages,
                        CASE i.kind WHEN 'document' THEN (SELECT substr(c.text, 1, 300) FROM chunks c WHERE c.document_uri = i.uri
                                                          ORDER BY c.ordinal LIMIT 1) END AS opening
                 FROM items i LEFT JOIN documents d ON d.uri = i.uri
@@ -87,7 +87,8 @@ class Shelf:
             ref = fm.parse_uri(row["uri"])
             out.append(fm.thing(row["kind"], ref.id, row["title"], updated=row["recorded_from"], created=row["created_at"],
                                 revision=meta.get("indexed") or row["revision"], summary=summary, project=row["project"] or None,
-                                matched=bool(q.text)))
+                                matched=bool(q.text), **({"formats": ["text/markdown"]} if row["kind"] == "document"
+                                                         and '.pdf"' not in str(row["file"] or "").lower() else {})))
         return [{**r, "project": {"uri": "", "title": r["project"]}} if r["project"] else r for r in out]
 
     def _lists(self, q):
