@@ -50,6 +50,7 @@ body { background: var(--hoard-deep); color: var(--hoard-text); font-family: var
   .mp-nav { flex-direction: row; align-items: center; overflow-x: auto; min-width: 0; position: relative; }
   .mp-nav ul { display: flex; }
   .mp-nav__brand { display: none; }
+  .mp-nav__link { white-space: nowrap; }   /* a label on two or three lines made the bar taller than its buttons */
   .mp-nav__lang { margin: 0 0 0 auto; }
   .mp-split { grid-template-columns: 1fr; }
 }
