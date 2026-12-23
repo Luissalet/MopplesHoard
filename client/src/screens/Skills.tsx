@@ -57,7 +57,7 @@ export function whyLine(skill: SkillSummary): string {
 
 function SkillRow({ skill, current, onOpen }: { skill: SkillSummary; current: boolean; onOpen: () => void }) {
   return (
-    <li>
+    <li data-hoard-thing={`hoard://mopple/skill/${encodeURIComponent(skill.slug)}`} data-hoard-type="text" data-hoard-title={skill.name}>
       <button type="button" className="mp-skill hoard-card" aria-current={current} onClick={onOpen} data-testid="skill-row">
         <span className="mp-skill__head">
           <strong>{skill.name}</strong>

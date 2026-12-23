@@ -64,7 +64,7 @@ export function EntitiesScreen() {
         ) : (
           <ul className="mp-list" data-testid="entities-list">
             {items.map((e) => (
-              <li key={e.id}>
+              <li key={e.id} data-hoard-thing={`hoard://mopple/entity/${e.id}`} data-hoard-type="text" data-hoard-title={e.name}>
                 <button type="button" className="mp-row" aria-current={e.id === selected} onClick={() => setParams({ id: e.id })} data-testid="entity-row">
                   <strong>{e.name}</strong>
                   <span className="fs-chip">{t(e.type)}</span>

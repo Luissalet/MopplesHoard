@@ -82,7 +82,7 @@ export function ReadingLists() {
       {loading && <p role="status">{t('Loading reading lists…')}</p>}
       {error && <p role="alert">{error} <button type="button" onClick={() => setReload(value => value + 1)}>{t('Retry')}</button></p>}
       {!!lists.length && <nav aria-label={t('Reading lists')} className="mp-reading-lists__nav">
-        {lists.map(option => <Link key={option.id} to={listHref(option.id)} aria-current={option.id === id ? 'page' : undefined}>
+        {lists.map(option => <Link key={option.id} to={listHref(option.id)} data-hoard-thing={`hoard://mopple/reading-list/${encodeURIComponent(option.id)}`} data-hoard-title={option.name} aria-current={option.id === id ? 'page' : undefined}>
           {option.name} <span className="fs-muted">({option.count})</span>
         </Link>)}
       </nav>}
@@ -95,7 +95,7 @@ export function ReadingLists() {
         {!!list.entries.length && <ProjectReference key={list.entries.map(entry => entry.id).join('-')} listId={list.id} />}
         {!list.entries.length && <p className="fs-muted">{t('This list has no sources yet.')}</p>}
         <ul className="mp-list">
-          {list.entries.map(entry => <li className="mp-reading-lists__entry" key={entry.id}>
+          {list.entries.map(entry => <li className="mp-reading-lists__entry" key={entry.id} data-hoard-thing={entry.uri} data-hoard-title={entry.title}>
             <Link to={itemHref(entry.uri, entry.scope, entry.locator, entry.revision ?? undefined)}
               state={{readingList: listHref(id), readingListName: list.name}}>{entry.title}</Link>
             {entry.locator && <span className="fs-muted">{readableLocator(entry.locator)}</span>}

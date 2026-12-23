@@ -212,7 +212,7 @@ function Hit({ hit, passages, preview, onPreview, asOf }: {
   const location = useLocation();
   const why = whyText(hit.why);
   return (
-    <li className="mp-hit hoard-card" data-testid="library-hit" data-granularity={passages ? 'passage' : 'document'}>
+    <li className="mp-hit hoard-card" data-hoard-thing={hit.uri} data-hoard-title={hit.title} data-testid="library-hit" data-granularity={passages ? 'passage' : 'document'}>
       <div className="mp-hit__head">
         <Link to={itemHref(hit.uri, hit.scope, hit.locator)} state={{ library: location.pathname + location.search }} className="mp-hit__title" data-testid="library-hit-link">
           {hit.title}

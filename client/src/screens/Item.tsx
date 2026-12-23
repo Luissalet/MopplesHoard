@@ -299,7 +299,7 @@ export function ItemScreen() {
           <Link to={returnToLibrary}>{t('Library')}</Link> / <Link to="/recent">{t('News')}</Link>
           {origin?.readingList && <> / <Link to={origin.readingList}>{origin.readingListName || t('Reading list')}</Link></>}
         </p>
-        <h1 className="hoard-display" data-testid="item-title">{card.title}</h1>
+        <h1 className="hoard-display" data-testid="item-title" data-hoard-thing={card.uri} data-hoard-title={card.title} data-hoard-drag="off">{card.title}</h1>
         <p className="mp-item__chips">
           <span className="fs-chip" data-testid="item-kind">{t(card.kind)}</span>
           <span className="fs-chip" data-testid="item-app">{card.app}</span>

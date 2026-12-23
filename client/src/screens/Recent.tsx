@@ -49,7 +49,7 @@ export function runsOf(items: ItemCard[]): { key: string; items: ItemCard[] }[] 
 
 function Row({ item }: { item: ItemCard }) {
   return (
-    <li className="mp-hit hoard-card mp-recent__item" data-testid="recent-item" data-change={item.change}>
+    <li className="mp-hit hoard-card mp-recent__item" data-hoard-thing={item.uri} data-hoard-title={item.title} data-testid="recent-item" data-change={item.change}>
       <div className="mp-hit__head">
         <Link to={itemHref(item.uri, item.scope)} className="mp-hit__title" data-testid="recent-item-link">
           {item.title}
