@@ -69,4 +69,7 @@ button.mp-app[aria-current='true'] { outline: 2px solid var(--hoard-accent); }
   .mp-skillscreen > *, .mp-skills > *, .mp-skills__left > * { min-width: 0; }
   .mp-skillscreen .mp-tabs { margin-left: 0; flex-wrap: wrap; }
   .mp-skillscreen .mp-filters { flex-wrap: wrap; }
+  /* the whole screen scrolls as one, so the list is not squeezed to nothing inside its own box */
+  .mp-skillscreen { height: auto; }
+  .mp-skills__left, .mp-skills__right { overflow: visible; }
 }
