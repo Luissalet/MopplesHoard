@@ -104,6 +104,7 @@
 }
 
 .mp-capture[open] { border-block-end: 1px solid var(--hoard-border); padding-bottom: 8px; }
+.mp-capture[data-over] { outline: 1px dashed var(--hoard-accent); outline-offset: 4px; }
 .mp-capture > summary { cursor: pointer; min-block-size: 32px; width: fit-content; }
 .mp-capture__text { grid-column: 1 / -1; }
 

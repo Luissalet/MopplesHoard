@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { itemHref } from '../adapters/mopple';
 import { Button } from '../components';
@@ -37,6 +37,32 @@ export function KeepSomething() {
     return send(`/file?${query}`, chosen, 'application/octet-stream');
   });
 
+  // A file let go anywhere on this page is kept, as if chosen here.
+  const [over, setOver] = useState(false);
+  const panel = useRef<HTMLDetailsElement>(null);
+  const take = useRef(upload);
+  take.current = upload;
+  useEffect(() => {
+    const files = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes('Files'));
+    const dragover = (event: DragEvent) => { if (files(event) && !event.defaultPrevented) { event.preventDefault(); setOver(true); } };
+    const dragleave = (event: DragEvent) => { if (!event.relatedTarget) setOver(false); };
+    const drop = (event: DragEvent) => {
+      setOver(false);
+      if (!files(event) || event.defaultPrevented) return;
+      event.preventDefault();
+      if (panel.current) panel.current.open = true;
+      take.current(event.dataTransfer?.files[0]);
+    };
+    window.addEventListener('dragover', dragover);
+    window.addEventListener('dragleave', dragleave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', dragover);
+      window.removeEventListener('dragleave', dragleave);
+      window.removeEventListener('drop', drop);
+    };
+  }, []);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     const said = text.trim();
@@ -44,7 +70,7 @@ export function KeepSomething() {
   }
 
   return (
-    <details className="mp-capture" data-testid="keep">
+    <details className="mp-capture" data-testid="keep" ref={panel} data-over={over || undefined}>
       <summary>{t('Keep a text, page or file')}</summary>
       <form className="mp-lineage-form" onSubmit={submit}>
         <label className="mp-capture__text">{t('Text or address')} <textarea rows={4} value={text} onChange={(event) => setText(event.target.value)} disabled={busy} data-testid="keep-text" /></label>
