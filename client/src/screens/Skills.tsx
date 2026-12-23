@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 import { AlertTriangle, Archive, BookMarked, Check, Plus, RefreshCw, Search, Sprout, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
 import { Button, EmptyState, Skeleton } from '../components';
 import * as api from '../adapters/skills';
@@ -181,7 +182,20 @@ function Find({ stats, onChanged }: { stats: Stats | null; onChanged: () => void
   const [items, setItems] = useState<SkillSummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [served, setServed] = useState(true);
-  const [open, setOpen] = useState('');
+  // A skill's own address (/skills?skill=<slug>) opens it.
+  const linked = useSearchParams()[0].get('skill') ?? '';
+  const [open, setOpen] = useState(linked);
+  const shown = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!linked) return;
+    setOpen(linked);
+    // On a narrow screen the procedure sits under the whole list.
+    if (!window.matchMedia?.('(max-width: 900px)').matches) return;
+    shown.current?.scrollIntoView?.();
+    // Only down: whatever is wider than the screen stays where it was.
+    const main = shown.current?.closest('.mp-main');
+    if (main) main.scrollLeft = 0;
+  }, [linked, items === null]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [facet, setFacet] = useState('domain');
@@ -300,7 +314,7 @@ function Find({ stats, onChanged }: { stats: Stats | null; onChanged: () => void
           {(items ?? []).map((skill) => <SkillRow key={skill.slug} skill={skill} current={open === skill.slug} onOpen={() => setOpen(skill.slug)} />)}
         </ul>
       </div>
-      <div className="mp-skills__right">
+      <div className="mp-skills__right" ref={shown}>
         {open ? <Detail slug={open} need={asked} onChanged={onChanged} /> : <EmptyState title={t('Pick a skill')} body={t('Its procedure, tags and record appear here.')} />}
       </div>
     </div>

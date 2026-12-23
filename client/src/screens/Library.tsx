@@ -37,6 +37,7 @@ import { metadataInput, searchFromParams, searchParams } from '../lib/librarySea
 import { ResultPreview } from './ResultPreview';
 import { SavedSearches } from './SavedSearches';
 import { CaptureNote } from './CaptureNote';
+import { KeepSomething } from './KeepSomething';
 import { t, tn } from '../i18n';
 import './library.css';
 
@@ -662,7 +663,7 @@ export function LibraryScreen() {
       <header className="mp-screen__head">
         <h1 className="hoard-display">{t('Library')}</h1>
       </header>
-      <div className="mp-library-tools"><CaptureNote /><SavedSearches current={result ? asked : null} /><Link to="/reading-lists">{t('Reading lists')}</Link></div>
+      <div className="mp-library-tools"><CaptureNote /><KeepSomething /><SavedSearches current={result ? asked : null} /><Link to="/reading-lists">{t('Reading lists')}</Link></div>
       <form className="mp-filters" onSubmit={submit} role="search">
         <label className="mp-filters__query">
           <span className="mp-sr">{t('Search')}</span>

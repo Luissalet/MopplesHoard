@@ -984,4 +984,10 @@ export const es: Record<string, string> = {
   'memory': 'recuerdo',
   'table': 'tabla',
   'report': 'informe',
+  'Keep a text, page or file': 'Guardar un texto, una página o un archivo',
+  'Text or address': 'Texto o dirección',
+  'Title (optional)': 'Título (opcional)',
+  'Choose a file': 'Elegir archivo',
+  'Keep the page': 'Guardar la página',
+  'Keep': 'Guardar',
 };
