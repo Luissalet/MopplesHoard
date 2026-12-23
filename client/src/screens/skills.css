@@ -63,3 +63,10 @@ button.mp-app[aria-current='true'] { outline: 2px solid var(--hoard-accent); }
 .mp-join__evidence code { display: block; margin-block: 6px; white-space: normal; }
 .mp-join__evidence time { display: block; margin-top: 6px; font-size: .8rem; }
 .mp-join .mp-source__actions { flex-wrap: wrap; align-items: center; max-width: 100%; }
+/* A phone: nothing may be wider than the screen, so the columns can shrink and the tabs and filters wrap. */
+@media (max-width: 480px) {
+  .mp-skillscreen, .mp-skills, .mp-skills__left { grid-template-columns: minmax(0, 1fr); }
+  .mp-skillscreen > *, .mp-skills > *, .mp-skills__left > * { min-width: 0; }
+  .mp-skillscreen .mp-tabs { margin-left: 0; flex-wrap: wrap; }
+  .mp-skillscreen .mp-filters { flex-wrap: wrap; }
+}
