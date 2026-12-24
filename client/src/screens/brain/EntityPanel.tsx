@@ -132,7 +132,7 @@ export function EntityPanel({ entityId, onChanged }: { entityId: string; onChang
   return (
     <section className="fs-brain__entity" data-testid="brain-entity-panel">
       <header className="fs-brain__entity-head">
-        <span className="fs-badge">{profile.entity.type}</span>
+        <span className="fs-badge">{t(profile.entity.type)}</span>
         {profile.entity.aliases.length > 0 && <span className="fs-muted">{profile.entity.aliases.join(', ')}</span>}
         <Button variant="ghost" size="sm" label={profile.entity.hidden ? t('Unhide') : t('Hide')} onClick={() => void toggleHidden()} />
         <RatifyButton

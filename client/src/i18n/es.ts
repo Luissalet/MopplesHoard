@@ -990,4 +990,11 @@ export const es: Record<string, string> = {
   'Choose a file': 'Elegir archivo',
   'Keep the page': 'Guardar la página',
   'Keep': 'Guardar',
+  'person': 'persona',
+  'place': 'lugar',
+  'organization': 'organización',
+  'tool': 'herramienta',
+  'event': 'suceso',
+  'concept': 'concepto',
+  'other': 'otra cosa',
 };
