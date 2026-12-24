@@ -1,4 +1,5 @@
 import { ChevronRight, Eye, FilePenLine, Save, Trash2 } from 'lucide-react';
+import { Proposals, noteUri } from '../../components/Proposals';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Dialog, EmptyState, IconButton, Skeleton } from '../../components';
 import { composeNoteContent, writeNote, type NoteSummary, type ReadNote } from '../../adapters/brain';
@@ -35,6 +36,7 @@ export function NoteView({
   onDirtyChange,
   onDeleted,
   onRenamed,
+  onApplied,
   saveToken,
   focusToken,
 }: {
@@ -51,6 +53,8 @@ export function NoteView({
   onDirtyChange: (dirty: boolean) => void;
   onDeleted: () => void;
   onRenamed: (newTitle: string) => void;
+  /** A proposed change was kept or undone: the note on disk is another one now. */
+  onApplied: () => void;
   saveToken: number;
   focusToken: number;
 }) {
@@ -200,7 +204,8 @@ export function NoteView({
 
       {mode === 'read' ? (
         <div className="fs-brain__reading">
-          <NoteMarkdown body={note.userZone} index={titleIndex} onOpenNote={onOpenNote} onCreateNote={onCreateNote} />
+          <Proposals key={note.path} uri={noteUri(note.path)} root=".fs-brain__reading" onApplied={onApplied} />
+          <div data-proposal-path="text"><NoteMarkdown body={note.userZone} index={titleIndex} onOpenNote={onOpenNote} onCreateNote={onCreateNote} /></div>
           {note.generated.trim() && (
             <div className="fs-brain__generated" data-testid="brain-generated-zone">
               <p className="fs-brain__generated-label">{t('Generated — replaced on the next sync')}</p>

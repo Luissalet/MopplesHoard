@@ -320,6 +320,7 @@ export function BrainScreen() {
                   reloadTags();
                 }}
                 onDirtyChange={setDirty}
+                onApplied={() => { if (activePath) void loadNote(activePath).then(setNote); reloadTags(); }}
                 onDeleted={() => {
                   if (!activePath) return;
                   void deleteNote(activePath).then(() => {

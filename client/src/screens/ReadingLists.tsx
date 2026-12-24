@@ -4,6 +4,7 @@ import { itemHref } from '../adapters/mopple';
 import { listHref, listRequest, type ListSummary, type ReadingList } from '../adapters/readingLists';
 import { Button, EmptyState } from '../components';
 import { FamilyLink } from '../components/FamilyLinks';
+import { Proposals } from '../components/Proposals';
 import { t, tn } from '../i18n';
 import { readableLocator } from '../lib/locator';
 import { absoluteTime } from '../lib/time';
@@ -90,12 +91,13 @@ export function ReadingLists() {
         title={t('No reading lists yet.')} body={t('Create a list or add a source from its item page.')} />}
       {!loading && !error && !list && id && <p role="status">{t('Reading list not found.')}</p>}
       {!loading && list && list.id === id && <section data-testid="reading-list-detail">
-        <h2>{list.name}</h2>
+        <h2 data-proposal-path="name">{list.name}</h2>
+        <Proposals key={`p${list.id}`} uri={`hoard://mopple/reading-list/${encodeURIComponent(list.id)}`} root=".mp-reading-lists" onApplied={() => setReload(value => value + 1)} />
         {!!list.entries.length && <ReferenceCopy key={list.id} list={list} />}
         {!!list.entries.length && <ProjectReference key={list.entries.map(entry => entry.id).join('-')} listId={list.id} />}
         {!list.entries.length && <p className="fs-muted">{t('This list has no sources yet.')}</p>}
-        <ul className="mp-list">
-          {list.entries.map(entry => <li className="mp-reading-lists__entry" key={entry.id} data-hoard-thing={entry.uri} data-hoard-title={entry.title}>
+        <ul className="mp-list" data-proposal-path="entries">
+          {list.entries.map(entry => <li className="mp-reading-lists__entry" key={entry.id} data-proposal-path={`entries/${encodeURIComponent(entry.id)}`} data-hoard-thing={entry.uri} data-hoard-title={entry.title}>
             <Link to={itemHref(entry.uri, entry.scope, entry.locator, entry.revision ?? undefined)}
               state={{readingList: listHref(id), readingListName: list.name}}>{entry.title}</Link>
             {entry.locator && <span className="fs-muted">{readableLocator(entry.locator)}</span>}

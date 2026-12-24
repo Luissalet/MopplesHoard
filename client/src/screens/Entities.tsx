@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router';
 import { EmptyState, Skeleton } from '../components';
 import { loadEntities, type EntitySummary } from '../adapters/brain';
 import { EntityPanel } from './brain/EntityPanel';
+import { Known } from '../components/Known';
+import { Proposals } from '../components/Proposals';
 import { t, tn } from '../i18n';
 
 /**
@@ -18,6 +20,7 @@ export function EntitiesScreen() {
   const [items, setItems] = useState<EntitySummary[] | null>(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -77,7 +80,11 @@ export function EntitiesScreen() {
       </div>
       <div className="mp-split__detail">
         {selected ? (
-          <EntityPanel key={selected} entityId={selected} onChanged={() => setReload((n) => n + 1)} />
+          <>
+            <Proposals key={`p${selected}`} uri={`hoard://mopple/entity/${selected}`} root="#mp-person-text" onApplied={() => { setReload((n) => n + 1); setVersion((n) => n + 1); }} />
+            <div id="mp-person-text"><EntityPanel key={`${selected}|${version}`} entityId={selected} onChanged={() => setReload((n) => n + 1)} /></div>
+            <Known key={selected} uri={`hoard://mopple/entity/${selected}`} title={items?.find((e) => e.id === selected)?.name ?? ''} parts="differs,facts,made,links,mentions,ahead,notes" />
+          </>
         ) : (
           items && items.length > 0 && <EmptyState title={t('No entity selected')} body={t('Pick one from the list to see its relations and history.')} />
         )}

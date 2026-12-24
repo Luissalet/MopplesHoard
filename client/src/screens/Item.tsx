@@ -23,6 +23,9 @@ import { CaptureNote, type Citation, type NoteDraft } from './CaptureNote';
 import { ProjectReference } from './ProjectReference';
 import { RelatedItems } from './RelatedItems';
 import { RevisionLineage } from './RevisionLineage';
+import { Known } from '../components/Known';
+import { Proposals } from '../components/Proposals';
+import { World } from '../components/World';
 import { t, tn } from '../i18n';
 import './item.css';
 
@@ -376,9 +379,15 @@ export function ItemScreen() {
       {!viewingOldRevision && page.text.trim() && (
         <section data-testid="item-text">
           <h2>{t('Text')}</h2>
-          <p className="mp-item__text"><FamilyText text={page.text} scope={card.scope} /></p>
+          <p className="mp-item__text" id="mp-item-text" data-proposal-path="text"><FamilyText text={page.text} scope={card.scope} /></p>
         </section>
       )}
+
+      {!viewingOldRevision && <>
+        <Proposals key={`p${card.uri}`} uri={card.uri} root=".mp-item" onApplied={() => setRetry((n) => n + 1)} />
+        <Known key={card.uri} uri={card.uri} title={card.title} textFrom="#mp-item-text" parts="differs,facts,names,ahead,notes" />
+        <World key={`w${card.uri}`} uri={card.uri} />
+      </>}
 
       {citation && typeof citation.uri === 'string' && (
         <p data-testid="item-citation">
